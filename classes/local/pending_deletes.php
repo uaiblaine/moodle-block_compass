@@ -24,7 +24,6 @@
 
 namespace block_compass\local;
 
-
 /**
  * Collects the user ids whose calendarstrip and news entries, and the details keys, events asked to drop,
  * and deletes them with one delete_many per definition.
