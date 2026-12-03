@@ -1,0 +1,42 @@
+# CAMP listing (camp-registry.org): read with its screenshots from git at each `v*` tag.
+# Validate with `mdl camp lint`; the screenshots block is rewritten by `mdl shots` from
+# docs/screenshots/shots.json. Template: moodle-dev/templates/camp/listing.yml.
+name: Compass
+summary: Your courses by relevance in three tiers, with a calendar strip above them, built for very large Moodle sites.
+description: |
+  Compass sorts a learner's enrolments by relevance instead of by time, so a site where most
+  courses have no end date or completion rule does not turn into one long "in progress" list. It
+  is a block for the Dashboard and for a page of its own, and it is built for very large sites.
+
+  - **Calendar strip** (optional): a scrolling row of days coloured by what each holds and weighted
+    by relevance, with a day card that offers the actions of the Timeline block. Closed, it is one
+    line of counts by period. Teachers get a Teaching view with the submissions waiting to be graded.
+  - **Tier 1, attention**: full course cards in four strips, *Continue where you left off*, *New
+    enrolments*, *Starts soon* and *My favourites*.
+  - **Tier 2, frontier**: one ghost card that counts the other courses instead of rendering them.
+  - **Tier 3, exploration**: *All courses* grouped by category, with one filter line (scope, search
+    that suggests as you type, favourites, course custom field filters, grouping, sort, list or cards).
+  - **Open for enrolment** (optional): a line telling each user which courses they could join start
+    soon.
+
+  Requires Moodle 5.3.1 or later (one branch per Moodle version), PHP 8.3 or
+  later and the `local_unlistedcourses` plugin, which decides what each enrolment means. Optional:
+  `enrol_apply`, `block_feedback_tracker`. A shared cache store such as Redis is recommended.
+
+  Personal data: no database tables. Four user preferences (the view, the filter line, the strip's
+  state and the first strips' shape) and per-user MUC caches that expire within 24 hours, all
+  exported and deleted through the Privacy API. Nothing is sent to an external service, and the
+  block sets no cookie.
+labels:
+  - fully-free
+links:
+  docs: https://github.com/uaiblaine/moodle-block_compass#readme
+  issues: https://github.com/uaiblaine/moodle-block_compass/issues
+  changelog: https://github.com/uaiblaine/moodle-block_compass/blob/MOODLE_503_STABLE/CHANGELOG.md
+screenshots:
+  - path: docs/screenshots/camp/01-dashboard.png
+    caption: "The Dashboard block: a line of counts by period above strips of course cards, led by Continue where you left off"
+  - path: docs/screenshots/camp/02-all-courses.png
+    caption: "All courses on the block's own page: category index, one filter line and two-line rows with progress"
+  - path: docs/screenshots/camp/03-search.png
+    caption: "The search suggests filters and courses as you type, each filter with the number of courses it leaves"
