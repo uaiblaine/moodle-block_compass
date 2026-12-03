@@ -9,6 +9,7 @@
 # excluded directory reports "unspecified" while the directory keeps it out of
 # the archive — measured on mutations/gates.conf and docs/perf/bench.sql.
 /.DS_Store             export-ignore
+/.camp                export-ignore
 /.claude               export-ignore
 /.gitattributes        export-ignore
 /.github               export-ignore
