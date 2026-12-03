@@ -271,28 +271,19 @@ final class course_card_rules_test extends \basic_testcase {
     /**
      * A card's title keeps no underline at rest in dark mode, and the hover and the keyboard's focus underline it.
      *
-     * Core's dark mode underlines every link of #region-main at (1,6,1), read here from core's own stylesheet, and a
-     * plugin's sheet is compiled before the theme's, so the card's two rules must outweigh it outright.
+     * Core's dark mode underlines every link of #region-main, read here from core's own stylesheet, and a plugin's
+     * sheet is compiled before the theme's, so the card's rules must outweigh it outright: #page is their second id.
      *
-     * Changes that must make it fail: the dark rest rule dropped or made lighter; the hover or focus twin dropped.
+     * Changes that must make it fail: the dark rest rule dropped or made lighter; the hover or focus twin dropped;
+     * #page dropped from the rules.
      *
      * @return void
      */
     public function test_the_card_title_outranks_cores_dark_underline(): void {
-        global $CFG;
-
-        $core = (string) file_get_contents($CFG->dirroot . '/theme/boost/scss/moodle/dark.scss');
-        $link = 'a:not(.btn):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link)';
-        $this->assertStringContainsString(
-            $link . " {\n            text-decoration: underline;",
-            $core,
-            "Precondition: core's rule, as read on 5.3."
-        );
-        $cores = self::specificity('[data-bs-theme="dark"] #region-main ' . $link);
-        $this->assertSame([1, 6, 1], $cores, 'The helper reads core\'s weight as a browser does.');
+        $cores = $this->cores_dark_underline('#region-main');
 
         $css = preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css'));
-        $card = '#region-main .block_compass .compass-card.card';
+        $card = '#page #region-main .block_compass .compass-card.card';
         $link = ' a.compass-card-link[href]:not(.btn)';
         $scopes = ['body[data-bs-theme="dark"] ', '[data-bs-theme="dark"] body '];
         [$onbody, $underhtml] = $scopes;
@@ -317,6 +308,43 @@ final class course_card_rules_test extends \basic_testcase {
             $weight = self::specificity($state);
             $this->assertGreaterThan(0, $weight <=> $atrest, 'Hover and focus must outweigh the rest: ' . implode(',', $weight));
         }
+    }
+
+    /**
+     * The weight of core's dark-mode underline of a region's links, read from core's stylesheet in either spelling 5.3
+     * has shipped, as the heavier, today's selector weighs: the weight a plugin rule must outweigh on any 5.3 core.
+     *
+     * Core's rule (theme/boost/scss/moodle/dark.scss) underlines the links of #page-header, #region-main and
+     * #page-footer. Up to 5.3.1+ of 2026-11-17 it spared every .btn, at (1,6,1); from 5.3.1+ of 2026-12-03 it spares a
+     * .btn but a .btn-link, and a .btn-icon, at (1,8,1), and underlines a button.btn-link at (1,7,1) as well.
+     *
+     * @param string $region The id core's rule names, with its '#'.
+     * @return array The three counts of today's selector under that id, ids first: [1, 8, 1].
+     */
+    private function cores_dark_underline(string $region): array {
+        global $CFG;
+        $core = (string) file_get_contents($CFG->dirroot . '/theme/boost/scss/moodle/dark.scss');
+        $old = 'a:not(.btn):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link)';
+        $new = 'a:not(.btn:not(.btn-link)):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link)'
+            . ':not(.btn-icon)';
+        $spelt = [
+            $old . " {\n            text-decoration: underline;",
+            "a:not(.btn:not(.btn-link)),\n        button.btn-link {\n"
+                . "            &:not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link):not(.btn-icon) {\n"
+                . "                text-decoration: underline;",
+        ];
+        $this->assertTrue(
+            str_contains($core, $spelt[0]) || str_contains($core, $spelt[1]),
+            "Precondition: core's dark-mode underline of links, in one of the two spellings 5.3 has shipped."
+        );
+        $this->assertStringContainsString("    {$region},\n", $core, "Precondition: core's rule reaches {$region}.");
+
+        $this->assertSame([0, 2, 0], self::specificity(':not(.btn:not(.btn-link))'), 'A nested :not() counts its argument.');
+        $this->assertSame([1, 6, 1], self::specificity('[data-bs-theme="dark"] ' . $region . ' ' . $old));
+        $cores = self::specificity('[data-bs-theme="dark"] ' . $region . ' ' . $new);
+        $this->assertSame([1, 8, 1], $cores, 'The helper reads core\'s weight as a browser does.');
+
+        return $cores;
     }
 
     /**
