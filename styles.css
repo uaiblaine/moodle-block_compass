@@ -16,6 +16,8 @@
 .block_compass {
     /* Brand-coloured text: links and the words of quiet buttons. Dark mode moves it (below). */
     --block_compass-accent-text: var(--dimensions-accent, var(--bs-primary, #0f6cbf));
+    /* The same text under the pointer: the link buttons' hover ink (the Design System's D175). */
+    --block_compass-accent-hover: var(--dimensions-accent-hover, var(--bs-link-hover-color, #0c5699));
     /* The brand as ink for marks and strokes: dots, the needle, rings, focus outlines, the checked
        switch and the outline of a card's button. The family's accent, an ink; the theme's primary
        under Boost in light mode, where dark mode moves it (below). */
@@ -783,6 +785,7 @@ body[data-bs-theme="dark"] .block_compass .btn-outline-secondary:not(:hover):not
     z-index: 2;
     line-height: 1;
     color: var(--block_compass-accent-text);
+    text-decoration: none;
 }
 
 .block_compass .compass-card .compass-star {
@@ -1396,6 +1399,7 @@ body.jsenabled .block_compass .compass-preload + .compass-noscript {
     min-height: 1.5rem;
     line-height: 1;
     color: var(--block_compass-muted);
+    text-decoration: none;
 }
 
 .block_compass .compass-archive:hover,
@@ -2117,7 +2121,20 @@ body.jsenabled .block_compass .compass-preload + .compass-noscript {
     color: var(--block_compass-ink);
     font-size: 0.8125rem;
     font-weight: 600;
-    text-decoration: underline;
+    text-decoration: none;
+}
+
+/* "Clear all" is the Design System's link button (chip.md, D176): the ink at rest, the brand's ink under the pointer,
+   no underline in either state. A plain button, not a .btn-link, so core's dark-mode underline does not reach it;
+   the two ids keep it that way whatever core's rule grows to. */
+#page-wrapper #page .block_compass .compass-line-clearall {
+    text-decoration: none;
+}
+
+.block_compass .compass-line-clearall:hover,
+#page-wrapper #page .block_compass .compass-line-clearall:hover {
+    color: var(--block_compass-brand-ink);
+    text-decoration: none;
 }
 
 /* ---- The preview (ADR-015 decision 6) -------------------------------------
@@ -5158,4 +5175,56 @@ body[data-bs-theme="dark"] .block_compass .compass-news-crestbox,
     .block_compass .compass-news-tip {
         transition: none;
     }
+}
+
+/* The block's link buttons are actions that stand on their own, never a link inside prose: "Show more", the strip's
+   "see all", the Up next and retry controls, the star and the archive icon. They carry no underline, at rest or
+   hovered, in either colour mode (the Design System's D175); the pointer changes the ink of the three that read as
+   links, and the focus ring marks the keyboard. The star and the archive icon keep the ink their own rules give them.
+   Core's dark mode underlines a .btn-link of #region-main, #page-header and #page-footer at (1,8,1) (a button at
+   (1,7,1); theme/boost/scss/moodle/dark.scss) and Bootstrap underlines every .btn-link:hover at (0,2,0). The two ids
+   outweigh the first wherever the block sits on a page; Boost's block drawer is inside #page-wrapper but beside #page,
+   where only Bootstrap reaches, so each kind has its own selector there, and its :hover outweighs Bootstrap's. The
+   block's controls never open in a dialogue. Every btn-link the client draws is in these lists:
+   tests/local/link_buttons_css_test.php enumerates them from the tree. */
+#page-wrapper #page .block_compass .compass-linkbtn,
+#page-wrapper #page .block_compass .compass-showmore,
+#page-wrapper #page .block_compass .compass-strip-more,
+.block_compass .compass-linkbtn,
+.block_compass .compass-showmore,
+.block_compass .compass-strip-more {
+    text-decoration: none;
+}
+
+#page-wrapper #page .block_compass .compass-linkbtn:hover,
+#page-wrapper #page .block_compass .compass-linkbtn:focus,
+#page-wrapper #page .block_compass .compass-showmore:hover,
+#page-wrapper #page .block_compass .compass-showmore:focus,
+#page-wrapper #page .block_compass .compass-strip-more:hover,
+#page-wrapper #page .block_compass .compass-strip-more:focus,
+.block_compass .compass-linkbtn:hover,
+.block_compass .compass-linkbtn:focus,
+.block_compass .compass-showmore:hover,
+.block_compass .compass-showmore:focus,
+.block_compass .compass-strip-more:hover,
+.block_compass .compass-strip-more:focus {
+    color: var(--block_compass-accent-hover);
+    text-decoration: none;
+}
+
+/* The icon-only controls: the colour is theirs (the star's disc, the archive's muted ink and its hover), so only the
+   underline is taken off, at rest in their own rules above and here under the two ids and on hover. This rule's list
+   holds a pseudo-class on purpose: the target-size test reads the archive's base rule as the last one whose
+   selector list has none. */
+#page-wrapper #page .block_compass .compass-star,
+#page-wrapper #page .block_compass .compass-star:hover,
+#page-wrapper #page .block_compass .compass-star:focus,
+#page-wrapper #page .block_compass .compass-archive,
+#page-wrapper #page .block_compass .compass-archive:hover,
+#page-wrapper #page .block_compass .compass-archive:focus,
+.block_compass .compass-star:hover,
+.block_compass .compass-star:focus,
+.block_compass .compass-archive:hover,
+.block_compass .compass-archive:focus {
+    text-decoration: none;
 }

@@ -11,10 +11,13 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026042047)
+## Unreleased (2026042048)
 
 ### Changed
 
+- The block's link-style buttons ("Show more", the strip's "See all", Up next's and the retry notice's links, the star
+  and the archive icon) and the filter line's "Clear all" carry no underline, at rest or under the pointer, in light and
+  dark mode (fleet design system D175, D176): the pointer changes their ink instead. No schema change and no new string.
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
