@@ -94,6 +94,9 @@ final class preference_route_test extends route_testcase {
     /**
      * Post one preference the way core_user/repository's setUserPreferences() does.
      *
+     * The session key header is what core/fetch adds to every write; core refuses a cookie
+     * session's POST without it with HTTP 403 (MDL-90728).
+     *
      * @param string $name The preference.
      * @param string $value Its value.
      * @return \Psr\Http\Message\ResponseInterface
@@ -102,6 +105,7 @@ final class preference_route_test extends route_testcase {
         return $this->process_api_request(
             'POST',
             '/current/preferences',
+            headers: ['X-Moodle-Sesskey' => sesskey()],
             body: Utils::streamFor(json_encode(['preferences' => [$name => $value]])),
         );
     }
