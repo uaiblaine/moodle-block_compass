@@ -384,7 +384,9 @@ body[data-bs-theme="dark"] .block_compass .btn-outline-secondary:not(:hover):not
     line-height: 1.4;
 }
 
-.block_compass .compass-state-scheduled {
+/* A course the learner's program still holds back reads as a later start: the scheduled triple. */
+.block_compass .compass-state-scheduled,
+.block_compass .compass-state-locked {
     border-color: var(--block_compass-scheduled-edge);
     background: var(--block_compass-scheduled-bg);
     color: var(--block_compass-scheduled-text);

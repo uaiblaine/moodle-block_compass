@@ -1,0 +1,1 @@
+s/ \|\| isset\(\$hiddenset\[\$courseid\]\)//;

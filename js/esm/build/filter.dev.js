@@ -44,7 +44,7 @@ const relativeTime = /* @__PURE__ */ __name((timestamp, now, lang) => {
   }
   return formatter.format(0, "second");
 }, "relativeTime");
-const isEnrolled = /* @__PURE__ */ __name((row) => !row.pend && (row.sched === void 0 || row.sched === false), "isEnrolled");
+const isEnrolled = /* @__PURE__ */ __name((row) => !row.pend && (row.sched === void 0 || row.sched === false) && row.lock === void 0, "isEnrolled");
 const passesChip = /* @__PURE__ */ __name((chip, row) => {
   if (chip === "new") {
     return row.new;
@@ -57,6 +57,9 @@ const passesChip = /* @__PURE__ */ __name((chip, row) => {
   }
   if (chip === "scheduled") {
     return row.sched;
+  }
+  if (chip === "programs") {
+    return row.prog;
   }
   return true;
 }, "passesChip");

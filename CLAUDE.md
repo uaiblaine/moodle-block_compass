@@ -176,7 +176,8 @@ filters, 010 the maintainer's twelve, 011 one bundle and preload hints, 012 the 
 page, 013 enrolment state from `local_unlistedcourses`, 014 the calendar strip, 015 the filter
 line in tier 3, 023 the compact filter bar, 024 the menus, the panel and the containers in the Design
 System's form, 025 Organise's Group by and Sort by and the bar's icon tooltips, 026 every list row two lines of one
-height (table with dates in the long form).
+height (table with dates in the long form), 030 courses locked in a program, the Programs scope and a
+release as the enrolment date.
 
 ## Code layout
 
@@ -423,6 +424,11 @@ forbids two-modifier members in `db/upgrade.php`, the lang file and `block_compa
   never on generated names; `set_config()` is seen at once because `local\config` memoises
   nothing. Matcher parity fixture pins `matcher.php` to `filter.ts` ("Strøm" must not match
   "strom"). A test listing eligible custom fields asserts about the fields it created.
+- **A program's enrolment row counts from its release** (ADR-030): enrol_muprog creates every row suspended at
+  the allocation and activating it moves `status` and `timemodified` alone, so New, the counts and dormancy read
+  `inventory::since()` / `attention::since_sql()`, never `timecreated`, on a row of the `muprog` method. The
+  program's lock comes from `classes/local/programs.php` alone, for the current user, never cached. Its tests
+  need tool_muprog: they skip on GitHub and run under `mdl ci` through `.mdl-ci.yml`.
 - Behat: seven smoke scenarios at most (five until the maintainer kept the seventh, Up next's, on
   2026-10-21), every one with core's axe step scoped to the block;
   `accessibility_rules_test` (24 static rules with vacuity guards) is the other half; a hidden

@@ -62,6 +62,7 @@ type GroupProps = {
     onArchive: (courseid: number, name: string, archived: boolean) => void,
     onToggleFavourite: (courseid: number, favourite: boolean, fullname: string) => Promise<void>,
     busy: boolean,
+    scope: string,
 };
 
 /**
@@ -69,14 +70,14 @@ type GroupProps = {
  *
  * @param {object} props The group's identity and rows, its open and paging state, the
  *     block config, the view, the column count, the details store, the kinds a row's kd
- *     indexes, whether a hidden row says so here, the archive and star actions and the
- *     callbacks; see GroupProps.
+ *     indexes, whether a hidden row says so here, the archive and star actions, the callbacks and
+ *     the scope the line is on; see GroupProps.
  * @returns {object} The rendered disclosure.
  */
 const Group = ({
     id, name, count, rows, open, loading, failed, hasmore, config, now, lang, view, columns, details,
     onToggle, onShowMore, onRetry, focusfrom, anchor, toolbar, kinds, markhidden, archived, onArchive, onToggleFavourite,
-    busy,
+    busy, scope,
 }: GroupProps) => {
     const {labels, icons} = config;
     const more = useRef<HTMLButtonElement>(null);
@@ -179,6 +180,7 @@ const Group = ({
                     onArchive={onArchive}
                     onToggleFavourite={onToggleFavourite}
                     busy={busy}
+                    scope={scope}
                 />
             </div>
             {/* Not beside the notice: a failed page keeps its cursor, and "Show more" would resume

@@ -1,0 +1,1 @@
+s/ && row\.lock === undefined;/;/;

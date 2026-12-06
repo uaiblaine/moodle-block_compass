@@ -29,7 +29,8 @@ const RowList = /* @__PURE__ */ __name(({
   archived,
   onArchive,
   onToggleFavourite,
-  busy
+  busy,
+  scope
 }) => {
   const { records, waiting, observe } = details;
   if (view === "cards") {
@@ -49,22 +50,23 @@ const RowList = /* @__PURE__ */ __name(({
         archived,
         onArchive,
         onToggleFavourite,
-        busy
+        busy,
+        scope
       },
       void 0,
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/RowList.tsx",
-        lineNumber: 71,
+        lineNumber: 72,
         columnNumber: 25
       }
     ) }, row.id, false, {
       fileName: "public/blocks/compass/js/esm/src/RowList.tsx",
-      lineNumber: 70,
+      lineNumber: 71,
       columnNumber: 21
     })) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/RowList.tsx",
-      lineNumber: 68,
+      lineNumber: 69,
       columnNumber: 13
     });
   }
@@ -83,22 +85,23 @@ const RowList = /* @__PURE__ */ __name(({
       archived,
       onArchive,
       onToggleFavourite,
-      busy
+      busy,
+      scope
     },
     void 0,
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/RowList.tsx",
-      lineNumber: 97,
+      lineNumber: 99,
       columnNumber: 21
     }
   ) }, row.id, false, {
     fileName: "public/blocks/compass/js/esm/src/RowList.tsx",
-    lineNumber: 96,
+    lineNumber: 98,
     columnNumber: 17
   })) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/RowList.tsx",
-    lineNumber: 94,
+    lineNumber: 96,
     columnNumber: 9
   });
 }, "RowList");

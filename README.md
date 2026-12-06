@@ -217,7 +217,12 @@ and previews nothing, and a control that would only widen the list previews noth
 
 An enrolment that starts later is a row with an *Access from {date}* status label; an application through
 *Enrolment on application* (`enrol_apply`) is a row with an *Application under review* or *On the
-waiting list* status label. Every row and card carries the star and an archive control; *Dormant* has an
+waiting list* status label; a course a program (`tool_muprog`) still holds back is a row with a *Not yet
+released* status label and the date it opens, or "Released after the previous step", and leads to the page of
+the learner's program. A **Programs** scope, drawn only for a learner in a program, lists every course of
+their programs, released or not, and a course a program has just released counts as new from the release.
+Compass asks `local_unlistedcourses` for the learner's programs on every request, keeps no copy and prints
+no program name. Every row and card carries the star and an archive control; *Dormant* has an
 **Archive all** control. A course hidden from students (`visible = 0`) is listed only to a viewer
 holding `moodle/course:viewhiddencourses` in that course, as core lists it, and then only in the
 *Hidden* group, never in its category: the group shows its count with the others and loads its
@@ -268,7 +273,7 @@ client is React, which core builds and serves from 5.2 on.
 
 - **Required: [`local_unlistedcourses`](https://github.com/uaiblaine/moodle-local_unlistedcourses)**
   from the branch matching your Moodle version (`MOODLE_502_STABLE` for 5.2, version 2026042003
-  or later; `MOODLE_503_STABLE`, its `main`, for 5.3, version 2026100505 or later). It decides
+  or later; `MOODLE_503_STABLE`, its `main`, for 5.3, version 2026100517 or later). It decides
   what each enrolment means (enrolled, starting later, awaiting approval, on the waiting list),
   and Compass asks it rather than keeping a rule of its own. Install it first.
 - PHP's `intl` extension, which Moodle itself requires.
@@ -297,6 +302,8 @@ client is React, which core builds and serves from 5.2 on.
   set without that rewrite, every call answers 404.
 - Recommended: a shared in-memory cache store, Redis by preference (see *Cache stores*).
 - Optional: *Enrolment on application* (`enrol_apply`) for the applications awaiting approval;
+  *Programs* (`tool_muprog`, with its `enrol_muprog`) for the courses a program still holds back and the
+  *Programs* scope;
   `block_feedback_tracker` for the academic calendar of the strip; a theme or plugin that answers
   the block's `course_badges` or `category_badges` hook for the institutional crests (*Course crests*, under
   *Settings*).

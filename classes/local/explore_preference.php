@@ -60,10 +60,16 @@ final class explore_preference {
     /** @var string[] The one sort of three a state stored before ADR-025 carries, "category" being the grouping. */
     public const LEGACY_SORTS = ['category', 'name', 'recent'];
 
-    /** @var string[] The scope cells, the pending one only while the feature is on; explore::CHIPS without favourites. */
-    public const SCOPES = ['all', 'new', 'pending', 'scheduled'];
+    /**
+     * @var string[] The scope cells, the pending one only while the feature is on and the programs one only for a viewer
+     *     with programs (decided in the browser, from the inventory's programs flag); explore::CHIPS without favourites.
+     */
+    public const SCOPES = ['all', 'new', 'pending', 'scheduled', 'programs'];
 
-    /** @var string[] The status chips a state stored before ADR-015 may carry; explore::CHIPS's vocabulary. */
+    /**
+     * @var string[] The status chips a state stored before ADR-015 may carry: explore::CHIPS's vocabulary of that day,
+     *     before the programs chip.
+     */
     public const CHIPS = ['all', 'new', 'favourites', 'pending', 'scheduled'];
 
     /**

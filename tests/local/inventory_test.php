@@ -238,8 +238,9 @@ final class inventory_test extends advanced_testcase {
             inventory::ISFAVOURITE,
             inventory::APPLYINSTANCE,
             inventory::COMPLETED,
+            inventory::PROGRAM,
         ];
-        $this->assertSame(range(0, 11), $documentedorder, 'the row fields are the first twelve integers, in order');
+        $this->assertSame(range(0, 12), $documentedorder, 'the row fields are the first thirteen integers, in order');
         $this->assertSame($documentedorder, array_keys($entry['rows'][$openedue]));
 
         $emodified = (int) $this->enrol_instance((int) $opened->id)->timemodified;
@@ -256,6 +257,7 @@ final class inventory_test extends advanced_testcase {
             inventory::ISFAVOURITE => 0,
             inventory::APPLYINSTANCE => 0,
             inventory::COMPLETED => 0,
+            inventory::PROGRAM => 0,
         ];
         $this->assertSame($expectedrow, $entry['rows'][$openedue]);
         $this->assertSame(1, $entry['rows'][$starredue][inventory::ISFAVOURITE]);

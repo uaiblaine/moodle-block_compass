@@ -44,6 +44,8 @@ export type RowFacts = {
     fav: boolean,
     pend: boolean,
     sched: boolean,
+    prog: boolean,
+    lock?: string,
     cf: number[],
 };
 
@@ -131,17 +133,17 @@ export const relativeTime = (timestamp: number, now: number, lang: string): stri
 };
 
 /**
- * Whether a row is a course the learner can enter now: neither an application nor an enrolment
- * that starts later.
+ * Whether a row is a course the learner can enter now: neither an application, nor an enrolment
+ * that starts later, nor a course they wait for in a program.
  *
  * Only such a row carries a star, progress and an archive control, registers for details and
  * links into the course. The PHP twin is explore::is_enrolled(); keep the two in step.
  *
- * @param {object} row A row, or its facts: pend and sched are all it reads.
+ * @param {object} row A row, or its facts: pend, sched and lock are all it reads.
  * @returns {boolean} Whether it can be entered.
  */
-export const isEnrolled = (row: {pend?: boolean, sched?: string | boolean}): boolean =>
-    !row.pend && (row.sched === undefined || row.sched === false);
+export const isEnrolled = (row: {pend?: boolean, sched?: string | boolean, lock?: string}): boolean =>
+    !row.pend && (row.sched === undefined || row.sched === false) && row.lock === undefined;
 
 /**
  * Whether a row passes the chip filter.
@@ -150,7 +152,8 @@ export const isEnrolled = (row: {pend?: boolean, sched?: string | boolean}): boo
  * enrolment that starts later may carry a lit star, and is reachable through All or through its
  * own chip only. The PHP twin is explore::passes_chip(); keep the two in step.
  *
- * @param {string} chip all, new, favourites, pending or scheduled.
+ * @param {string} chip all, new, favourites, pending, scheduled or programs (every course of the viewer's
+ *     programs, released or locked).
  * @param {object} row The row facts, under the get_inventory row keys.
  * @returns {boolean} Whether it passes.
  */
@@ -166,6 +169,9 @@ export const passesChip = (chip: string, row: RowFacts): boolean => {
     }
     if (chip === 'scheduled') {
         return row.sched;
+    }
+    if (chip === 'programs') {
+        return row.prog;
     }
 
     return true;
