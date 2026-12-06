@@ -51,7 +51,7 @@ import RetryNotice from './RetryNotice';
 import RowList from './RowList';
 import type {ScopeCell} from './ScopeGroup';
 import {
-    holdsWords, isEnrolled, normalise, passesChip, passesCriteria, passesPairs, passesSelection, passesStar, wordsOf,
+    holdsWords, normalise, passesChip, passesCriteria, passesPairs, passesSelection, passesStar, wordsOf,
 } from './filter';
 import type {Criteria, RowFacts, Selection} from './filter';
 import {sectionTag} from './heading';
@@ -63,6 +63,7 @@ import {
     setViewPreference,
 } from './repository';
 import {useRowDetails} from './rowdetails';
+import {rowUrl} from './rowlink';
 import {GROUP_ARCHIVED, GROUP_DORMANT, GROUP_INVISIBLE} from './types';
 import type {
     BlockConfig, ExploreState, FilterField, FilterParam, Inventory, InventoryRow, KeptToolbar, Reconnecting, RowKind,
@@ -71,9 +72,10 @@ import type {
 
 /**
  * The scope's cells, in the order the line draws them: explore::CHIPS without favourites, which is
- * the star (ADR-015 decision 1); the pending one only when the feature is on.
+ * the star (ADR-015 decision 1); the pending one only when the feature is on, the programs one only when
+ * the viewer has a course in a program (the payload's programs flag).
  */
-const SCOPES = ['all', 'new', 'pending', 'scheduled'];
+const SCOPES = ['all', 'new', 'pending', 'scheduled', 'programs'];
 
 /** Full mode: the browser answers a keystroke, so it may answer it soon. */
 const DEBOUNCE_MS = 150;
@@ -164,6 +166,8 @@ const keptBy = (scope: string, star: boolean, row: InventoryRow): boolean => {
         fav: row.fav,
         pend: !!row.pend,
         sched: row.sched !== undefined,
+        prog: row.purl !== undefined,
+        lock: row.lock,
         cf: row.cf ?? [],
     };
 
@@ -822,6 +826,8 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         fav: row.fav,
         pend: !!row.pend,
         sched: row.sched !== undefined,
+        prog: row.purl !== undefined,
+        lock: row.lock,
         cf: row.cf ?? [],
     }), [normalised]);
 
@@ -1103,8 +1109,21 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     }, [selection, paged, resetGroups]);
 
     // The scope a heading link opened on may be one the line does not draw - pending, with the
-    // feature off - and then it means All.
-    const scopes = config.pendingenabled ? SCOPES : SCOPES.filter((key) => key !== 'pending');
+    // feature off - and then it means All. Programs is drawn only for a viewer the payload says has a
+    // course in a program.
+    const programs = !!data?.programs;
+    const scopes = useMemo(
+        () => SCOPES.filter((key) => (key !== 'pending' || config.pendingenabled) && (key !== 'programs' || programs)),
+        [config.pendingenabled, programs]
+    );
+
+    // A remembered Programs scope outlives the viewer's programs: once a payload says they have none, the
+    // line no longer draws the cell, so the scope falls back to All instead of keeping an empty list.
+    useEffect(() => {
+        if (data !== null && !programs && scope === 'programs') {
+            chooseCriteria('all', star);
+        }
+    }, [data, programs, scope, star, chooseCriteria]);
 
     // The last press the effect below has acted on.
     const revealed = useRef(0);
@@ -1498,17 +1517,6 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         [hits, scope, star]
     );
 
-    /**
-     * The link a row opens, as Row.tsx builds it: the course, or its enrolment page for a course the
-     * learner cannot enter yet.
-     *
-     * @param {object} row The row.
-     * @returns {string} The URL.
-     */
-    const urlOf = (row: InventoryRow): string => (isEnrolled(row)
-        ? `${window.M.cfg.wwwroot}/course/view.php?id=${row.id}`
-        : `${window.M.cfg.wwwroot}/enrol/index.php?id=${row.id}`);
-
     // Every row held, by id, for the preview's verdicts: the payload's, the pages', the hits'.
     const held = useMemo(() => {
         const map = new Map<number, InventoryRow>();
@@ -1578,6 +1586,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         "new": labels.chip_new,
         pending: labels.chip_pending,
         scheduled: labels.chip_scheduled,
+        programs: labels.chip_programs,
     };
     const scopecells: ScopeCell[] = scopes.map((key) => {
         const count = facets.status === null ? null : facets.status[key] ?? 0;
@@ -1631,8 +1640,8 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         });
 
         return offer;
-        // The labels and the scopes follow from the shell's config, which never changes.
-    }, [scope, star, fields, selection, untyped, config]);
+        // The labels follow from the shell's config, which never changes.
+    }, [scope, scopes, star, fields, selection, untyped, config]);
 
     // The courses the suggestions may offer: in full mode the rows held that the criteria keep and
     // whose names match what is typed; in paged mode the last search's hits. From the deferred copy of
@@ -1646,8 +1655,8 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             ? keptHits ?? NO_ROWS
             : Array.from(visible.values()).flat().filter((row) => holdsWords(normalised.get(row.id) || '', typedwords));
 
-        return rows.slice(0, 50).map((row) => ({id: row.id, name: row.name, url: urlOf(row)}));
-    }, [typed, paged, keptHits, visible, normalised]);
+        return rows.slice(0, 50).map((row) => ({id: row.id, name: row.name, url: rowUrl(row, scope)}));
+    }, [typed, paged, keptHits, visible, normalised, scope]);
 
     // The chips under the line: one per field value in force.
     const linechips = useMemo((): LineChip[] => fields.flatMap((field) => {
@@ -1967,6 +1976,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                                     onArchive={archive}
                                     onToggleFavourite={toggleFavourite}
                                     busy={busy}
+                                    scope={scope}
                                     toolbar={group.id === GROUP_DORMANT ? archiveallbar : undefined}
                                 />
                             );
@@ -1998,6 +2008,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                             onArchive={archive}
                             onToggleFavourite={toggleFavourite}
                             busy={busy}
+                            scope={scope}
                         />
                     </div>
                 )}

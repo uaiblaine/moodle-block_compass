@@ -11,7 +11,20 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026100552)
+## Unreleased (2026100553)
+
+### Added
+
+- **Courses locked in a program** (ADR-030). A course a program (tool_muprog) still holds back is listed in tier 3
+  with the *Not yet released* status label and the date it opens, or "after the previous step", and leads to the page
+  that takes the learner to their program. A **Programs** scope lists every course of the viewer's programs, locked or
+  released (a released one opens the course), and is drawn only for a viewer who has one. Compass asks `local_unlistedcourses` (now 2026100517 or later)
+  for the current user's programs on every request, never caches the answer, and prints no program name.
+- A course a program releases is **new from the release**: an enrolment row on a program's method counts from its last
+  change, not from the allocation, in New, the counts and dormancy (tiers 1 and 3).
+
+Four new strings (`chip_programs`, `state_locked`, `lockedmeta_step`, `lockedmeta_until`); the inventory cache's rows
+gain a field, emptied by the upgrade's cache purge. No schema change. tool_muprog stays optional.
 
 ### Changed
 

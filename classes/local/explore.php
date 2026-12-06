@@ -44,10 +44,13 @@ use local_unlistedcourses\access;
  * There are three populations: the listed visible courses, grouped by category with the dormant
  * ones gathered into a group of their own, which also hold the enrolments that start later (rows
  * carrying sched) and, when that feature is on, the learner's enrolment applications awaiting
- * approval or on the waiting list (rows carrying pend, and wait for the waiting list); the listed
+ * approval or on the waiting list (rows carrying pend, and wait for the waiting list), and the courses
+ * the viewer waits for in a program (rows carrying lock, {@see programs}); the listed
  * hidden courses (visible = 0) the viewer may see, in the Hidden group; and the archived courses.
  * The last two travel as a header alone and page on first open (ADR-007, ADR-021). Which situation
- * a course is in is the provider's answer per row, through relationship. Every row may carry the
+ * a course is in is the provider's answer per row, through relationship, and for a program's lock its
+ * answer per course, through programs, asked on every request after the cached entry; a course of the
+ * viewer's programs, locked or released, carries purl, the page that leads to its program. Every row may carry the
  * values of the course custom fields configured as filters and the course's kind, both read from
  * the coursefields layer. No SQL of its own: the inventory entry and the shared layers are the only
  * sources, so the inventory stamp is the single validity check in both modes.
@@ -67,7 +70,7 @@ final class explore {
     public const SEARCH_MIN_LENGTH = 2;
 
     /** @var string[] The chips a listing can be narrowed by, in the order the Status group draws them. */
-    public const CHIPS = ['all', 'new', 'favourites', 'pending', 'scheduled'];
+    public const CHIPS = ['all', 'new', 'favourites', 'pending', 'scheduled', 'programs'];
 
     /**
      * The get_inventory payload for one user: full mode, or headers only above the threshold.
@@ -93,8 +96,9 @@ final class explore {
      * @param bool|null $pending Whether applications awaiting approval are listed; null for the setting.
      * @param array|null $filterfields Shortnames of the custom fields offered as filters; null for the setting.
      * @return array mode (full or paged), total, fields, groups (id, name, count, courses: id, name,
-     *     opened, new, fav, dorm, and pend, wait, sched, comp, cf and kd when they apply), and kinds
-     *     (list of key and name) only while a kind other than the default can be drawn.
+     *     opened, new, fav, dorm, and pend, wait, sched, lock, purl, comp, cf and kd when they apply), kinds
+     *     (list of key and name) only while a kind other than the default can be drawn, and programs (true) only
+     *     while a course of the viewer's programs is listed.
      */
     public static function build(
         int $userid,
@@ -121,6 +125,7 @@ final class explore {
             'courses' => $courses,
             'meta' => $meta,
             'invisiblemeta' => $invisiblemeta,
+            'archived' => $archived,
             'archivedmeta' => $archivedmeta,
             'categories' => $categories,
             'groupof' => $groupof,
@@ -237,9 +242,9 @@ final class explore {
             $groups[] = $invisible;
         }
         if (!empty($archivedmeta)) {
-            $archived = self::special_group(dormancy::GROUP_ARCHIVED);
-            $archived['count'] = count($archivedmeta);
-            $groups[] = $archived;
+            $archivedgroup = self::special_group(dormancy::GROUP_ARCHIVED);
+            $archivedgroup['count'] = count($archivedmeta);
+            $groups[] = $archivedgroup;
         }
 
         $payload = [
@@ -252,8 +257,30 @@ final class explore {
         if (!empty($kinds['kinds'])) {
             $payload['kinds'] = $kinds['kinds'];
         }
+        // Present only while a course of the viewer's programs is listed in some group, so the line draws the
+        // Programs scope for them alone, in paged mode too, where it holds no rows to count.
+        if (self::lists_programs($courses, $meta + $invisiblemeta) || self::lists_programs($archived, $archivedmeta)) {
+            $payload['programs'] = true;
+        }
 
         return $payload;
+    }
+
+    /**
+     * Whether a population lists a course of the viewer's programs among the courses the viewer may see.
+     *
+     * @param array $population resolve()'s 'courses' or 'archived'.
+     * @param array $meta The course_meta entries of the courses of that population the viewer may see.
+     * @return bool
+     */
+    private static function lists_programs(array $population, array $meta): bool {
+        foreach (array_keys($meta) as $courseid) {
+            if (!empty($population[$courseid]['program'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -302,8 +329,9 @@ final class explore {
      * @param int $after Id of the last row the client holds; 0 for the first page.
      * @param string $chip 'all', 'new' (never opened, enrolled inside the new window), 'favourites'
      *     (the core star, on a course the user can enter), 'pending' (an application awaiting
-     *     approval or on the waiting list) or 'scheduled' (an enrolment that starts later); anything
-     *     else reads as 'all', as filter.ts passesChip() does.
+     *     approval or on the waiting list), 'scheduled' (an enrolment that starts later) or 'programs' (a
+     *     course of the viewer's live programs, released or locked); anything else reads as 'all', as filter.ts
+     *     passesChip() does.
      * @param string $sort 'name' or 'recent'; anything else reads as 'name'.
      * @param array $filters List of ['field' => shortname, 'value' => int], one per configured field at most.
      * @param int|null $pagesize Rows per page; null for PAGE_SIZE.
@@ -312,7 +340,8 @@ final class explore {
      * @param int|null $dormantmonths Months of silence before a course is dormant; null for the setting.
      * @param bool|null $pending Whether applications awaiting approval are listed; null for the setting.
      * @param array|null $filterfields Shortnames of the custom fields offered as filters; null for the setting.
-     * @return array groupid, rows (id, name, opened, new, fav, dorm, pend, wait, sched, comp, cf, invis, kd), hasmore,
+     * @return array groupid, rows (id, name, opened, new, fav, dorm, pend, wait, sched, lock, purl, comp, cf, invis, kd),
+     *     hasmore,
      *     after (id of the last row, 0 when none).
      * @throws \core\exception\invalid_parameter_exception On a filter outside the allowlist.
      */
@@ -565,7 +594,8 @@ final class explore {
      * @param int $groupdepth Category depth that forms the groups, at least 1.
      * @param bool|null $pending Whether applications awaiting approval are listed; null for the setting.
      * @return array 'courses' (course id => inventory row plus 'situation', one of the
-     *     access::RELATIONSHIP_* values relationship::SHOWN lists, the listed population), 'meta'
+     *     access::RELATIONSHIP_* values relationship::SHOWN lists or programs::LOCKED, the listed population,
+     *     with 'program' true on a course of the viewer's programs and 'opensat' on a locked one), 'meta'
      *     (course id => course_meta entry of a listed visible course), 'invisiblemeta' (the same for
      *     a listed hidden course the viewer may see; its row is in 'courses'), 'archived' and
      *     'archivedmeta' (the same pair for the courses the user archived, visible or hidden),
@@ -603,6 +633,32 @@ final class explore {
             foreach (inventory::pending($entry, $now, $hidden, $stronger) as $courseid => $course) {
                 $course['situation'] = $course['waitlisted'] ? access::RELATIONSHIP_WAITLISTED : access::RELATIONSHIP_PENDING;
                 $courses[$courseid] = $course;
+            }
+        }
+        // The viewer's programs, asked on every request after the cached entry and never kept (programs): a course
+        // another population listed is marked as one of them, and a course the provider calls locked, which no
+        // other population can list (its strongest row is a suspended one), joins the listed ones in a situation of
+        // its own. The archived set is honoured as the other populations honour it.
+        $hiddenset = array_flip(array_map('intval', $hidden));
+        foreach (programs::of_viewer($userid, $entry) as $courseid => $program) {
+            if (isset($courses[$courseid])) {
+                $courses[$courseid]['program'] = true;
+                continue;
+            }
+            if (isset($archived[$courseid])) {
+                $archived[$courseid]['program'] = true;
+                continue;
+            }
+            if (!$program['locked'] || isset($hiddenset[$courseid])) {
+                continue;
+            }
+            $course = inventory::any_row($entry, $courseid);
+            if ($course !== null) {
+                $courses[$courseid] = $course + [
+                    'situation' => programs::LOCKED,
+                    'program' => true,
+                    'opensat' => $program['opensat'],
+                ];
             }
         }
         if (empty($courses) && empty($archived)) {
@@ -834,12 +890,14 @@ final class explore {
     /**
      * Whether a course passes a chip — filter.ts passesChip(), on the row facts.
      *
-     * The favourites chip keeps only a course the learner can enter: an application or an
-     * enrolment that starts later may carry a lit star (core's star service does not test
-     * enrolment), and is reachable through All or through its own chip only. The Status group
-     * takes one value, so the chips of the four situations exclude each other.
+     * The favourites chip keeps only a course the learner can enter: an application, an
+     * enrolment that starts later or a course locked in a program may carry a lit star (core's star
+     * service does not test enrolment), and is reachable through All or through its own chip only.
+     * The Status group takes one value, so the chips of the four situations exclude each other; the
+     * programs chip cuts across them, keeping a program's released courses and its locked ones alike.
      *
-     * @param string $chip 'new', 'favourites', 'pending', 'scheduled', or anything else for all.
+     * @param string $chip 'new', 'favourites', 'pending', 'scheduled', 'programs' (every course of the viewer's live
+     *     programs, released or locked), or anything else for all.
      * @param array $course A resolve() course row.
      * @param int $now Unix time to treat as now.
      * @param int $newwindow Seconds during which a never-opened enrolment is new.
@@ -857,6 +915,9 @@ final class explore {
         }
         if ($chip === 'scheduled') {
             return $course['situation'] === access::RELATIONSHIP_SCHEDULED;
+        }
+        if ($chip === 'programs') {
+            return !empty($course['program']);
         }
 
         return true;
@@ -985,7 +1046,9 @@ final class explore {
     /**
      * One tier 3 row, the shape {@see \block_compass\external\get_inventory_rows::row_fields()} pins:
      * id, name, opened, new, fav, dorm, then pend only on an application (with wait when it is on
-     * the waiting list), sched only on an enrolment that starts later, comp only when the course's
+     * the waiting list), sched only on an enrolment that starts later, lock only on a course locked in a
+     * program (its release date formatted for the reader, or '' when it opens after the previous step), purl
+     * only on a course of the viewer's programs (the program page, as the provider builds it), comp only when the course's
      * details will carry completion, cf only when the row holds a field value, invis only on a hidden
      * course (visible = 0), kd only on a course whose kind is drawn, and ev only on a course of a dated
      * kind that has a start date.
@@ -1041,6 +1104,14 @@ final class explore {
         }
         if ($course['situation'] === access::RELATIONSHIP_SCHEDULED) {
             $row['sched'] = userdate($course['timestart'], get_string('strftimedatefullshort', 'langconfig'));
+        }
+        if ($course['situation'] === programs::LOCKED) {
+            $row['lock'] = $course['opensat'] > 0
+                ? userdate($course['opensat'], get_string('strftimedatefullshort', 'langconfig'))
+                : '';
+        }
+        if (!empty($course['program'])) {
+            $row['purl'] = programs::url($course['courseid'])->out(false);
         }
         if (cards::tracks_completion($course['situation'] === access::RELATIONSHIP_ENROLLED, $entrymeta)) {
             $row['comp'] = true;

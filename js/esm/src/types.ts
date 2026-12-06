@@ -647,8 +647,10 @@ export const DEFAULT_KIND_ICON = 'fa-graduation-cap';
  * present only on a course of a kind other than the default, as its index in the kinds array of the
  * get_inventory answer the client holds, whichever service sent the row; ev is present only on a
  * course of a dated kind with a start date, as its start, or first and last day, already formatted
- * for the reader (ADR-029). All eight are omitted rather than sent false or empty, because omission
- * costs nothing on the wire.
+ * for the reader (ADR-029); lock is present only on a course the viewer waits for in a program, as the date the
+ * program releases it already formatted for the reader, or empty when it is released after the previous step; purl
+ * is present only on a course of the viewer's live programs, released or locked, as the page that leads to its
+ * program. All ten are omitted rather than sent false or empty, because omission costs nothing on the wire.
  */
 export type InventoryRow = {
     id: number,
@@ -660,6 +662,8 @@ export type InventoryRow = {
     pend?: boolean,
     wait?: boolean,
     sched?: string,
+    lock?: string,
+    purl?: string,
     comp?: boolean,
     cf?: number[],
     invis?: boolean,
@@ -704,6 +708,8 @@ export type Inventory = {
     fields: FilterField[],
     groups: InventoryGroup[],
     kinds?: RowKind[],
+    // Present, and true, only while a course of the viewer's programs is listed: the Programs scope is drawn then.
+    programs?: boolean,
 };
 
 /** One page of one group, in paged mode. */

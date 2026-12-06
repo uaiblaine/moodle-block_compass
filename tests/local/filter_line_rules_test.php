@@ -150,7 +150,10 @@ final class filter_line_rules_test extends basic_testcase {
             $filter,
             'the criteria do not AND the scope, the star and the selection'
         );
-        $this->assertStringContainsString("const SCOPES = ['all', 'new', 'pending', 'scheduled'];", $this->source('Explore.tsx'));
+        $this->assertStringContainsString(
+            "const SCOPES = ['all', 'new', 'pending', 'scheduled', 'programs'];",
+            $this->source('Explore.tsx')
+        );
     }
 
     /**

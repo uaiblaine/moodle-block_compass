@@ -248,7 +248,8 @@ final class attention {
      * New: enrolled inside the window, never accessed, not completed, one row per course.
      *
      * The derived table yields the earliest active enrolment time of each course
-     * (MIN(timecreated), the same aggregate the counts use), and the join picks
+     * (MIN of since_sql(): the creation, or a program row's release; the same aggregate the counts use), and the
+     * join picks
      * the row carrying it — tie-broken by the lowest id — so the method, the date
      * and the deadline shown all come from one row and a course with two methods
      * is "new" only if its first enrolment is. Index: user_enrolments (userid) for
@@ -270,9 +271,10 @@ final class attention {
             'lauser' => $this->userid,
             'ccuser' => $this->userid,
         ];
-        $sql = "SELECT " . course_meta::select_sql() . ", ue.timecreated, ue.timeend, e.enrol, e.enrolenddate, "
-                    . $this->favourite_flag_sql('fa') . "
-                  FROM (" . $this->per_course_enrolments_sql('MIN(uex.timecreated) AS timecreated', 'x', $params) . ") x
+        $since = 'MIN(' . self::since_sql('uex', 'ex', 'nx', $params) . ') AS timecreated';
+        $sql = "SELECT " . course_meta::select_sql() . ", " . self::since_sql('ue', 'e', 'ns', $params) . " AS timecreated,
+                       ue.timeend, e.enrol, e.enrolenddate, " . $this->favourite_flag_sql('fa') . "
+                  FROM (" . $this->per_course_enrolments_sql($since, 'x', $params) . ") x
                   JOIN {user_enrolments} ue ON ue.id = " . $this->earliest_enrolment_row_sql('x', 'z', $params) . "
                   JOIN {enrol} e ON e.id = ue.enrolid
                   JOIN {course} c ON c.id = x.courseid
@@ -297,7 +299,7 @@ final class attention {
 
     /**
      * Scalar subquery: the id of the active enrolment row that carries the course's
-     * earliest active timecreated (lowest id on a tie). inventory::keep_earliest() applies
+     * earliest active since_sql() (lowest id on a tie). inventory::keep_earliest() applies
      * the same rule in PHP, so the New strip and the inventory describe the same row.
      *
      * @param string $derivedalias Alias of the per-course derived table exposing courseid and timecreated.
@@ -316,10 +318,31 @@ final class attention {
                    FROM {user_enrolments} ue{$suffix}
                    JOIN {enrol} e{$suffix} ON e{$suffix}.id = ue{$suffix}.enrolid
                   WHERE e{$suffix}.courseid = {$derivedalias}.courseid AND ue{$suffix}.userid = :u{$suffix}
-                    AND ue{$suffix}.timecreated = {$derivedalias}.timecreated
+                    AND " . self::since_sql("ue{$suffix}", "e{$suffix}", "ne{$suffix}", $params) . " = {$derivedalias}.timecreated
                     AND ue{$suffix}.status = :ua{$suffix} AND e{$suffix}.status = :ee{$suffix}
                     AND ue{$suffix}.timestart <= :n1{$suffix}
                     AND (ue{$suffix}.timeend = 0 OR ue{$suffix}.timeend > :n2{$suffix}))";
+    }
+
+    /**
+     * The instant a row gave the learner the course: the row's creation, or for a program's row its last
+     * modification, which is the release.
+     *
+     * A program's row (enrol_muprog) is created suspended at the allocation and made active when the program
+     * releases the course, a write of its status that moves timemodified alone; its creation is the allocation date.
+     * The method is the instance's own recorded name, read from the row's enrol instance. The PHP twin is
+     * {@see inventory::since()}; keep the two in step.
+     *
+     * @param string $ue Alias of {user_enrolments} in the statement.
+     * @param string $e Alias of the row's {enrol} in the statement.
+     * @param string $suffix Placeholder suffix, unique within the statement.
+     * @param array $params Placeholders, extended in place.
+     * @return string A CASE expression.
+     */
+    private static function since_sql(string $ue, string $e, string $suffix, array &$params): string {
+        $params["pm{$suffix}"] = programs::METHOD;
+
+        return "CASE WHEN {$e}.enrol = :pm{$suffix} THEN {$ue}.timemodified ELSE {$ue}.timecreated END";
     }
 
     /**
@@ -356,7 +379,7 @@ final class attention {
      * Counts in one statement: active courses, new-and-never-accessed, favourited, and the visible
      * archived ones.
      *
-     * The derived table has one row per course (earliest timecreated), so a
+     * The derived table has one row per course (earliest since_sql()), so a
      * course with two methods counts once; the LEFT JOIN to favourite matches
      * at most one row thanks to its unique index and the single course-context
      * write path of the core star. Index: user_enrolments (userid).
@@ -423,7 +446,8 @@ final class attention {
         }
         $rule[] = 'x.vis = 1';
         $counted = implode(' AND ', $rule);
-        $columns = "MIN(uex.timecreated) AS timecreated, MAX(c.visible) AS vis, {$archived} AS arch";
+        $columns = 'MIN(' . self::since_sql('uex', 'ex', 'cx', $params) . ") AS timecreated, MAX(c.visible) AS vis, "
+            . "{$archived} AS arch";
         $sql = "SELECT SUM(CASE WHEN {$counted} THEN 1 ELSE 0 END) AS total,
                        SUM(CASE WHEN {$counted} AND x.timecreated > :since AND la.id IS NULL AND cc.id IS NULL
                                 THEN 1 ELSE 0 END) AS newcount,

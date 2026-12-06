@@ -6,7 +6,8 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * a sentence.
  *
  * The state area the theme's course card and local_dimensions draw too, with the theme's wording,
- * colour families and icons: Access from a date for an enrolment that starts later, Application
+ * colour families and icons: Access from a date for an enrolment that starts later, Not yet released for a course
+ * the learner waits for in a program (the theme's tone for it, the scheduled one, and its key), Application
  * under review for one awaiting a decision, On the waiting list for one a manager deferred. A row
  * the learner can enter draws none, because every course Compass lists is the learner's own and
  * Enrolled would be said on every card. Beside it, InvisiblePill says a tier 3 course is hidden from students.
@@ -21,21 +22,39 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  */
 import { fill } from "./str";
 const StatePill = /* @__PURE__ */ __name(({ row, labels, complete = false }) => {
-  if (row.sched !== void 0) {
-    return /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-scheduled", children: [
-      /* @__PURE__ */ jsxDEV("i", { className: "fa fa-calendar", "aria-hidden": "true" }, void 0, false, {
-        fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 60,
-        columnNumber: 17
-      }),
-      /* @__PURE__ */ jsxDEV("span", { children: fill(labels.state_scheduled, row.sched) }, void 0, false, {
+  if (row.lock !== void 0) {
+    return /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-locked", children: [
+      /* @__PURE__ */ jsxDEV("i", { className: "fa fa-unlock-keyhole", "aria-hidden": "true" }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
         lineNumber: 61,
+        columnNumber: 17
+      }),
+      /* @__PURE__ */ jsxDEV("span", { children: labels.state_locked }, void 0, false, {
+        fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
+        lineNumber: 62,
         columnNumber: 17
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-      lineNumber: 59,
+      lineNumber: 60,
+      columnNumber: 13
+    });
+  }
+  if (row.sched !== void 0) {
+    return /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-scheduled", children: [
+      /* @__PURE__ */ jsxDEV("i", { className: "fa fa-calendar", "aria-hidden": "true" }, void 0, false, {
+        fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
+        lineNumber: 69,
+        columnNumber: 17
+      }),
+      /* @__PURE__ */ jsxDEV("span", { children: fill(labels.state_scheduled, row.sched) }, void 0, false, {
+        fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
+        lineNumber: 70,
+        columnNumber: 17
+      })
+    ] }, void 0, true, {
+      fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
+      lineNumber: 68,
       columnNumber: 13
     });
   }
@@ -43,17 +62,17 @@ const StatePill = /* @__PURE__ */ __name(({ row, labels, complete = false }) => 
     return /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-waitlisted", children: [
       /* @__PURE__ */ jsxDEV("i", { className: "fa fa-list-ul", "aria-hidden": "true" }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 68,
+        lineNumber: 77,
         columnNumber: 17
       }),
       /* @__PURE__ */ jsxDEV("span", { children: labels.state_waitlisted }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 69,
+        lineNumber: 78,
         columnNumber: 17
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-      lineNumber: 67,
+      lineNumber: 76,
       columnNumber: 13
     });
   }
@@ -61,17 +80,17 @@ const StatePill = /* @__PURE__ */ __name(({ row, labels, complete = false }) => 
     return /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-pending", children: [
       /* @__PURE__ */ jsxDEV("i", { className: "fa fa-hourglass-half", "aria-hidden": "true" }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 76,
+        lineNumber: 85,
         columnNumber: 17
       }),
       /* @__PURE__ */ jsxDEV("span", { children: labels.state_pending }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 77,
+        lineNumber: 86,
         columnNumber: 17
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-      lineNumber: 75,
+      lineNumber: 84,
       columnNumber: 13
     });
   }
@@ -79,17 +98,17 @@ const StatePill = /* @__PURE__ */ __name(({ row, labels, complete = false }) => 
     return /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-done", children: [
       /* @__PURE__ */ jsxDEV("i", { className: "fa fa-check", "aria-hidden": "true" }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 84,
+        lineNumber: 93,
         columnNumber: 17
       }),
       /* @__PURE__ */ jsxDEV("span", { children: labels.completed }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-        lineNumber: 85,
+        lineNumber: 94,
         columnNumber: 17
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-      lineNumber: 83,
+      lineNumber: 92,
       columnNumber: 13
     });
   }
@@ -98,17 +117,17 @@ const StatePill = /* @__PURE__ */ __name(({ row, labels, complete = false }) => 
 const InvisiblePill = /* @__PURE__ */ __name(({ label }) => /* @__PURE__ */ jsxDEV("span", { className: "compass-state compass-state-invisible", children: [
   /* @__PURE__ */ jsxDEV("i", { className: "fa fa-eye-slash", "aria-hidden": "true" }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-    lineNumber: 108,
+    lineNumber: 117,
     columnNumber: 9
   }),
   /* @__PURE__ */ jsxDEV("span", { children: label }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-    lineNumber: 109,
+    lineNumber: 118,
     columnNumber: 9
   })
 ] }, void 0, true, {
   fileName: "public/blocks/compass/js/esm/src/StatePill.tsx",
-  lineNumber: 107,
+  lineNumber: 116,
   columnNumber: 5
 }), "InvisiblePill");
 var StatePill_default = StatePill;

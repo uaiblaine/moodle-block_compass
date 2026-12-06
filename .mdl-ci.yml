@@ -1,0 +1,16 @@
+# Local-only extra plugins for moodle-dev's `mdl ci` (bin/lib/local-extras.sh there).
+# GitHub's CI never reads this file, and it is export-ignored. The block asks each of these
+# plugins at run time and declares none of them, and its ci.yml installs none, so the tests
+# that need one skip on GitHub and the mutation gates that only those tests can redden read
+# green there.
+extra-plugins:
+  # tool_muprog holds the programs whose courses local_unlistedcourses calls locked (access::get_program_courses()):
+  # the block's "locked in a program" tests (tests/local/programs_test.php and the program cases of the explore,
+  # attention and inventory tests) drive its generator and skip wherever it is absent (GitHub's CI, which never
+  # installs it), as do the program gates of mutations/gates.conf. Its own dependencies (tool_mulib, enrol_muprog,
+  # tool_mucatalog, tool_mureport) arrive through its $plugin->dependencies. `ref` is the commit local_unlistedcourses'
+  # program tests were written against.
+  - repo: moodle-tool_muprog
+    path: admin/tool/muprog
+    branches: [MOODLE_503_STABLE]
+    ref: b624e05d6948c804b4632e2bd3485a843e028471

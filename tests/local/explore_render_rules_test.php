@@ -232,7 +232,7 @@ final class explore_render_rules_test extends advanced_testcase {
         $body = substr($explore, $start, $end - $start);
         $this->assertStringContainsString('wordsOf(typed)', $body);
         $this->assertDoesNotMatchRegularExpression('/\bquery\b/', $body, 'the suggestions filter every row on every keystroke');
-        $this->assertStringContainsString('}, [typed, paged, keptHits, visible, normalised]);', $explore);
+        $this->assertStringContainsString('}, [typed, paged, keptHits, visible, normalised, scope]);', $explore);
 
         $this->assertStringContainsString('const answer = await searchInventory(applied, filters);', $explore);
         $this->assertStringContainsString('const DEBOUNCE_MS = 150;', $explore);

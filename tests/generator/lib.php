@@ -134,6 +134,60 @@ class block_compass_generator extends testing_block_generator {
     }
 
     /**
+     * A row on a program's enrolment method, as enrol_muprog's sync leaves one, with its two dates apart.
+     *
+     * A {user_enrolments} row on an enabled instance of the "muprog" method: enrol_muprog creates it suspended
+     * when the learner is allocated (timecreated) and its sync activates it when the program releases the course,
+     * which changes only the status and timemodified. Both rows go straight to the tables, as apply_at() writes
+     * enrol_apply's, so the fixture works without enrol_muprog or tool_muprog installed (GitHub's CI): the
+     * block decides on the method's name alone, and without an allocation the provider lists no program for
+     * the row. One instance per course, reused.
+     *
+     * @param int $userid The learner.
+     * @param int $courseid The course.
+     * @param int $timecreated user_enrolments.timecreated: the allocation.
+     * @param int $timemodified user_enrolments.timemodified: the release, for an active row.
+     * @param int $status ENROL_USER_ACTIVE once released, ENROL_USER_SUSPENDED while the program holds it back.
+     * @param int $timestart Enrolment start, 0 for none.
+     * @return int The user_enrolments id.
+     */
+    public function program_row_at(
+        int $userid,
+        int $courseid,
+        int $timecreated,
+        int $timemodified,
+        int $status = ENROL_USER_ACTIVE,
+        int $timestart = 0
+    ): int {
+        global $DB;
+
+        $method = \block_compass\local\programs::METHOD;
+        $instanceid = $DB->get_field('enrol', 'id', ['courseid' => $courseid, 'enrol' => $method]);
+        if (!$instanceid) {
+            $instanceid = $DB->insert_record('enrol', (object) [
+                'enrol' => $method,
+                'status' => ENROL_INSTANCE_ENABLED,
+                'courseid' => $courseid,
+                'sortorder' => 0,
+                'customint1' => 0,
+                'timecreated' => $timecreated,
+                'timemodified' => $timecreated,
+            ]);
+        }
+
+        return (int) $DB->insert_record('user_enrolments', (object) [
+            'status' => $status,
+            'enrolid' => (int) $instanceid,
+            'userid' => $userid,
+            'timestart' => $timestart,
+            'timeend' => 0,
+            'modifierid' => 0,
+            'timecreated' => $timecreated,
+            'timemodified' => $timemodified,
+        ]);
+    }
+
+    /**
      * A course custom field, through core's own generator, in a category of this generator's.
      *
      * @param string $type select, checkbox, text...

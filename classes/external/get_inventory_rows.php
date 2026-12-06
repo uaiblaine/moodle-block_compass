@@ -74,7 +74,7 @@ class get_inventory_rows extends external_api {
         return new external_function_parameters([
             'groupid' => new external_value(PARAM_INT, 'Category id of the group, or a reserved negative id'),
             'after' => new external_value(PARAM_INT, 'Id of the last row held; 0 for the first page', VALUE_DEFAULT, 0),
-            'chip' => new external_value(PARAM_ALPHA, 'all, new, favourites, pending or scheduled', VALUE_DEFAULT, 'all'),
+            'chip' => new external_value(PARAM_ALPHA, 'all, new, favourites, pending, scheduled or programs', VALUE_DEFAULT, 'all'),
             'sort' => new external_value(PARAM_ALPHA, 'name or recent', VALUE_DEFAULT, 'name'),
             'filters' => self::filters_parameter(),
         ]);
@@ -126,7 +126,7 @@ class get_inventory_rows extends external_api {
      *
      * @param int $groupid Category id of the group.
      * @param int $after Id of the last row the client holds; 0 for the first page.
-     * @param string $chip all, new, favourites, pending or scheduled.
+     * @param string $chip all, new, favourites, pending, scheduled or programs.
      * @param string $sort name or recent.
      * @param array $filters Custom-field filters: list of ['field' => shortname, 'value' => int].
      * @return array groupid, rows, hasmore, after.
@@ -221,6 +221,18 @@ class get_inventory_rows extends external_api {
             'sched' => new external_value(
                 PARAM_TEXT,
                 'Present only on an enrolment that starts later: its start date, formatted for the reader',
+                VALUE_OPTIONAL
+            ),
+            'lock' => new external_value(
+                PARAM_TEXT,
+                'Present only on a course locked in one of the viewer\'s programs: the date the program releases it, '
+                    . 'formatted for the reader, or empty when it is released after the previous step',
+                VALUE_OPTIONAL
+            ),
+            'purl' => new external_value(
+                PARAM_LOCALURL,
+                'Present only on a course of the viewer\'s live programs, released or locked: the page that leads to '
+                    . 'its program',
                 VALUE_OPTIONAL
             ),
             'comp' => new external_value(

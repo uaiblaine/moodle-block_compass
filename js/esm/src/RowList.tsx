@@ -46,6 +46,7 @@ type RowListProps = {
     onArchive: (courseid: number, name: string, archived: boolean) => void,
     onToggleFavourite: (courseid: number, favourite: boolean, fullname: string) => Promise<void>,
     busy: boolean,
+    scope: string,
 };
 
 /**
@@ -53,13 +54,13 @@ type RowListProps = {
  *
  * @param {object} props The rows, the view, the column count, how to name a row's category,
  *     the block config, the instant "ago" is measured from, the page language, the details
- *     store, the kinds a row's kd indexes, whether a hidden row says so here, and the archive and
- *     star actions; see RowListProps.
+ *     store, the kinds a row's kd indexes, whether a hidden row says so here, the archive and star
+ *     actions and the scope the line is on; see RowListProps.
  * @returns {object} The rendered list.
  */
 const RowList = ({
     rows, view, columns, categoryof, config, now, lang, details, kinds, markhidden, archived, onArchive, onToggleFavourite,
-    busy,
+    busy, scope,
 }: RowListProps) => {
     const {records, waiting, observe} = details;
 
@@ -83,6 +84,7 @@ const RowList = ({
                             onArchive={onArchive}
                             onToggleFavourite={onToggleFavourite}
                             busy={busy}
+                            scope={scope}
                         />
                     </div>
                 ))}
@@ -108,6 +110,7 @@ const RowList = ({
                         onArchive={onArchive}
                         onToggleFavourite={onToggleFavourite}
                         busy={busy}
+                        scope={scope}
                     />
                 </div>
             ))}
