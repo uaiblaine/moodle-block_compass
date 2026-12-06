@@ -1,1 +1,1 @@
-s/if \(\$url === ''\) \{\n                    continue;\n                \}//;
+s/\n\s*if \(\$url === ''\) \{\n\s*return null;\n\s*\}//;

@@ -22,9 +22,11 @@ use block_compass\fixtures\course_kinds_listener;
 use block_compass\fixtures\open_courses_fixture;
 use block_compass\hook\category_link as category_link_hook;
 use block_compass\local\calendar_preference;
+use block_compass\local\news_cache;
 use core\hook\manager;
 use core_external\external_api;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -537,5 +539,63 @@ final class get_news_test extends advanced_testcase {
 
         $this->assertSame('Evento', $event['one']);
         $this->assertSame('Eventos', $event['many']);
+    }
+
+    /**
+     * A role definition or override changed after the entry was built refuses it: the course its category no
+     * longer lists is not offered (audit 2026-12-06, F-02).
+     *
+     * The entry is the viewer's, built when moodle/category:viewcourselist held at the course's category, and
+     * the change is made through core's API, which raises capability_assigned or capability_unassigned and names
+     * no user, so no per-user delete happens. The convenient fact: the entry is still cached, built from the same
+     * catalogue, after the change. The control is the answer before it, offering the course.
+     *
+     * @param string $change assigned (a prohibit at the category) or unassigned (the allow of the one role
+     *     that granted it removed).
+     * @return void
+     */
+    #[DataProvider('capability_change_provider')]
+    public function test_a_capability_change_refuses_the_entry(string $change): void {
+        global $CFG;
+
+        // Observers run after the commit; the test transaction would hold the capability events back.
+        $this->preventResetByRollback();
+        $category = $this->category_with(1);
+        $context = \core\context\coursecat::instance((int) $category->id);
+        $system = \core\context\system::instance();
+        $user = $this->getDataGenerator()->create_user();
+        $granting = 0;
+        if ($change === 'unassigned') {
+            // The authenticated role may not list the category; a role held at the system context (never on
+            // the course's path, so it excludes nothing) allows it, until its allow is removed.
+            $granting = $this->getDataGenerator()->create_role();
+            assign_capability('moodle/category:viewcourselist', CAP_PREVENT, (int) $CFG->defaultuserroleid, $context);
+            assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $granting, $system);
+            role_assign($granting, (int) $user->id, $system->id);
+            accesslib_clear_all_caches_for_unit_testing();
+        }
+        $this->setUser($user);
+        $this->assertSame(1, $this->call()['total'], 'Control: the course is offered before the change.');
+        $digest = news_cache::get((int) $user->id)['digest'];
+
+        $this->new_request();
+        if ($change === 'unassigned') {
+            unassign_capability('moodle/category:viewcourselist', $granting, $system);
+        } else {
+            assign_capability('moodle/category:viewcourselist', CAP_PROHIBIT, (int) $CFG->defaultuserroleid, $context);
+        }
+        accesslib_clear_all_caches_for_unit_testing();
+
+        $this->assertSame($digest, news_cache::get((int) $user->id)['digest'], 'The entry is still cached, same catalogue.');
+        $this->assertSame(0, $this->call()['total']);
+    }
+
+    /**
+     * The two capability events a role change raises.
+     *
+     * @return array Name => [change].
+     */
+    public static function capability_change_provider(): array {
+        return ['assigned' => ['assigned'], 'unassigned' => ['unassigned']];
     }
 }

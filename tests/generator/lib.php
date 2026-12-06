@@ -298,6 +298,8 @@ class block_compass_generator extends testing_block_generator {
         global $USER, $FILTERLIB_PRIVATE;
 
         $FILTERLIB_PRIVATE = null;
+        // A request starts without having moved the capability generation yet.
+        \core\di::set(\block_compass\local\capability_generation::class, new \block_compass\local\capability_generation());
         \core_filters\filter_manager::reset_caches();
         \core_cache\cache::make('core', 'coursecatrecords')->purge();
         unset($USER->preference);

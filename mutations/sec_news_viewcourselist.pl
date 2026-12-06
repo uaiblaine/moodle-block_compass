@@ -1,1 +1,1 @@
-s/&& has_capability\('moodle\/category:viewcourselist', category_meta::context_of\(\$entries\[\$id\]\)\);/;/;
+s/category_meta::lists_courses\(\$entries\[\$id\]\)/category_meta::sees(\$entries[\$id])/;

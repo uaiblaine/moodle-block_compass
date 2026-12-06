@@ -1,7 +1,9 @@
 # Screenshot tools
 
 How the pictures in `docs/screenshots/` are made, and how to use the demo site they come from.
-Development sites only; written for the m502b stack (`http://localhost:9502`, container
+Development sites only: `seed_demo.php` and `session.php` refuse to run unless the site's debugging is
+set to Developer (`php admin/cli/cfg.php --name=debug --set=32767` and `--name=debugdisplay --set=1`, or
+the admin setting), and `session.php` signs in only usernames starting with `demo.`. Written for the m502b stack (`http://localhost:9502`, container
 `m502b-webserver-1`, plugin at `/var/www/html/public/blocks/compass`).
 
 | File | What it does |
@@ -20,8 +22,8 @@ learner in two courses), plus eight classmates `demo.priya`, `demo.marcus`, `dem
 `demo.daniel`, `demo.emma`, `demo.lucas`, `demo.hannah` and `demo.omar`.
 
 Their passwords were generated at random by the first run of `seed_demo.php` and are written
-only to **`docs/screenshots/tools/demo-credentials.txt`** (one `username password` per line,
-ignored by git, present only in the checkout that ran the seeder). Sign in at
+only to **`<dataroot>/block_compass-demo-credentials.txt`** (one `username password` per line, mode 0600, outside the
+web root; `--credentials=FILE` chooses another path). Sign in at
 `http://localhost:9502/login/index.php`; while `auth_loginsteps` is enabled on the stack and asks
 for a CPF first, use `http://localhost:9502/login/index.php?nocpf=1`. The site theme is
 a Boost Union child theme; the screenshots show Boost, which `session.php` puts in the session (any

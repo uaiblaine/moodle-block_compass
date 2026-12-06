@@ -40,14 +40,17 @@ caches, and stores two user preferences. It depends on `local_unlistedcourses`, 
   Dashboard and on the block's own page; an extra start-page option). Both catch
   `\Throwable` on purpose so a half-upgraded copy cannot break every request.
 - Event observers only drop cache entries (course, category, custom field, completion and
-  user deleted events).
+  user deleted events). The capability observers (`capability_assigned`,
+  `capability_unassigned`, `role_deleted`) bump a site-wide capability generation that makes
+  every stored `news` and `calendarstrip` entry stale, since those entries embed what a
+  capability allowed.
 - One scheduled task, `warm_active_users`, which does nothing unless an admin turns on
   `enable_prewarm`; it only fills caches and keeps its own cursor in plugin config.
 - Six application caches (`db/caches.php`), keyed by course, category, field or user. They
   hold copies of data core already shows the same user.
 - Optional display of enrolment applications awaiting approval needs `enable_pending` and
   the `enrol_apply` plugin installed; otherwise the code path is inert.
-- With `show_theme_badges` on, cards show the crests that answer the block's own hook, `\block_compass\hook\course_badges`, for the courses the block asks about; the answering component applies its own rule of who may see them, the block names no theme, builds no URL, keeps at most three a course and ignores answers for courses it did not ask about.
+- With `show_theme_badges` on, cards show the crests that answer the block's own hook, `\block_compass\hook\course_badges`, for the courses the block asks about; the answering component applies its own rule of who may see them, the block names no theme, builds no URL, keeps at most three a course, drops a crest that is malformed or not an address on this site, and ignores answers for courses it did not ask about.
 - No file serving, no outbound HTTP, no SQL built from user input (every statement uses
   placeholders and `get_in_or_equal`), no evaluation of user input. The client is React
   under `js/esm`; `dangerouslySetInnerHTML` appears only for icon markup that the server

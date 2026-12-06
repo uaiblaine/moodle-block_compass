@@ -227,6 +227,42 @@ final class news_test extends \advanced_testcase {
     }
 
     /**
+     * A hidden category in the middle of the path, below the group and above the course's own category, is
+     * not offered either: only the walk over the path sees it, since the group and the own category both pass
+     * category_meta::lists_courses().
+     *
+     * @return void
+     */
+    public function test_a_course_under_a_hidden_middle_category_is_not_offered(): void {
+        global $DB;
+
+        set_config('news_depth', 1, 'block_compass');
+        $gen = $this->getDataGenerator();
+        $start = time() + DAYSECS;
+        $top = $gen->create_category();
+        $middle = $gen->create_category(['parent' => $top->id]);
+        $leaf = $gen->create_category(['parent' => $middle->id]);
+        $sibling = $gen->create_category();
+        $below = $this->open_course($start, (int) $leaf->id);
+        $this->open_course($start + 1, (int) $sibling->id);
+        $DB->set_field('course_categories', 'visible', 0, ['id' => $middle->id]);
+        $this->purge_open_caches();
+        \core_cache\cache::make('block_compass', 'categorymeta')->purge();
+        $user = $gen->create_user();
+
+        $entry = $this->entry_for($user);
+        $this->assertSame([(int) $sibling->id => 1], $this->counts($entry));
+
+        $roleid = $gen->create_role();
+        assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $roleid, \core\context\system::instance()->id);
+        role_assign($roleid, (int) $user->id, \core\context\system::instance()->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $entry = $this->entry_for($user);
+        $this->assertSame(2, $entry['total'], 'the holder of viewhiddencategories is offered both');
+        $this->assertContains((int) $below->id, array_column($entry['groups'], 'courseid'));
+    }
+
+    /**
      * A role at a parent category excludes every course below it; a role at the system context does
      * not, so a manager by system role keeps the line.
      *
