@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/../fixtures/open_courses_fixture.php');
+require_once(__DIR__ . '/programfixture.php');
 
 /**
  * The open-courses line for one viewer (ADR-017 decisions 2, 5 and 6): enough to trust the measurements.
@@ -40,6 +41,7 @@ require_once(__DIR__ . '/../fixtures/open_courses_fixture.php');
 #[CoversClass(news_cache::class)]
 final class news_test extends \advanced_testcase {
     use open_courses_fixture;
+    use programfixture;
 
     /**
      * A fresh site in a fixed site timezone.
@@ -662,5 +664,39 @@ final class news_test extends \advanced_testcase {
         ]);
         sort($expected);
         $this->assertSame($expected, $held);
+    }
+
+    /**
+     * A course of the viewer's own program is never offered, released or still held back, though it has an open self
+     * route; the same two courses are offered to a viewer outside the program (ADR-030 question 3).
+     *
+     * enrol_muprog writes the learner's row in every course of the program at the allocation, suspended until the
+     * release, so condition 4 (any {user_enrolments} row) answers the owner's rule with no program-specific code: this
+     * pins that it still does. The outsider is the control, and the provider's lock on the second course is the force.
+     *
+     * @return void
+     */
+    public function test_a_course_of_the_viewers_program_is_not_offered(): void {
+        $this->programs_or_skip();
+        set_config('enablecompletion', 1);
+        $gen = $this->getDataGenerator();
+        $start = time() + DAYSECS;
+        $category = $gen->create_category();
+        $first = $this->open_course($start, (int) $category->id, 'self', ['enablecompletion' => 1]);
+        $second = $this->open_course($start + 1, (int) $category->id, 'self', ['enablecompletion' => 1]);
+        $program = $this->program('Path program', [$first, $second]);
+        $learner = $gen->create_user();
+        $outsider = $gen->create_user();
+        $this->allocate($program, $learner);
+
+        $this->setUser($learner);
+        $this->new_request();
+        $this->assertSame(
+            [(int) $second->id],
+            programs::locked_among((int) $learner->id, [(int) $first->id, (int) $second->id])
+        );
+
+        $this->assertSame(0, $this->entry_for($learner)['total']);
+        $this->assertSame(2, $this->entry_for($outsider)['total']);
     }
 }
