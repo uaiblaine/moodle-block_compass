@@ -979,3 +979,28 @@ shared prefilter and `news::offers_route()`.
   course leads to always judges live.
 - The route kind `conditional` is enrol_conditional's; local_unlistedcourses' `conditional` next action
   stays enrol_coursecompleted's and is no route here.
+
+## Amendment 3 (2026-12-06): the entry follows role definitions, and one category rule
+
+**Status: Accepted (2026-12-06).** Amends the `news` entry's freshness and condition 4's category
+check. The new observers (`db/events.php`) come with a version bump (2026100555).
+
+- **Role definitions.** A role override or definition change names no user, so
+  `observer::access_changed()` could not drop the entries it affects. A viewer refused
+  `moodle/category:viewcourselist` at a category kept being offered its courses for up to 30 minutes, and
+  so did a viewer granted the capability. The `news` entry now stores the site-wide `capability_generation`
+  read before the build. `news_cache::is_fresh()` refuses an entry whose generation differs (ADR-014
+  amendment 16 has the token, its two writes per request and its cluster behaviour).
+- **One category rule.** `news::listable()` and the strip's category events ask the same functions,
+  `category_meta::sees()` (visible or `moodle/category:viewhiddencategories`) and
+  `category_meta::lists_courses()` (that and `moodle/category:viewcourselist`), core's
+  `can_view_category()`. Two copies of it can no longer drift.
+- **Residual.** A change that is neither an access event nor a role change still waits for the TTL,
+  as amendment 2 states (a profile field, a completion, a date). The course's own page always judges
+  live.
+
+Tests: `get_news_test::test_a_capability_change_refuses_the_entry` (assigned and unassigned, the digest
+unchanged and the offer gone, the offer present before as the control);
+`news_test::test_a_category_the_viewer_may_not_list_is_not_offered` and
+`…::test_a_course_under_a_hidden_parent_is_not_offered` now gate the shared functions. Gates
+`aud_capgen_news_fresh`, `aud_category_rule_viewcourselist`, `aud_category_rule_sees`.

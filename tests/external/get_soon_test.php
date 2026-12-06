@@ -217,6 +217,38 @@ final class get_soon_test extends advanced_testcase {
     }
 
     /**
+     * A course hidden after the entry was built is not up next (audit 2026-12-06, F-01).
+     *
+     * get_soon reads the learning courses from the strip's entry, which a hide does not drop, and core's vault
+     * does not ask whether a course is visible. The control is the answer before the hide, listing both courses'
+     * events; after it the entry is still cached (the convenient fact), and the visible course's event stays.
+     *
+     * @return void
+     */
+    public function test_a_course_hidden_since_the_build_is_not_up_next(): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/course/lib.php');
+        // Observers run after the commit; the test transaction would hold course_updated back.
+        $this->preventResetByRollback();
+        [$user, $course, $now] = $this->learner();
+        $other = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($user->id, $other->id, 'student');
+        $hidden = $this->course_event((int) $course->id, $now + HOURSECS, 0);
+        $kept = $this->course_event((int) $other->id, $now + 2 * HOURSECS, 0);
+        $this->setUser($user);
+        $stamp = \block_compass\local\inventory::stamp((int) $user->id);
+        $this->assertSame([$hidden, $kept], array_column($this->call('learning')['items'], 'id'), 'Control: both, before.');
+
+        course_change_visibility((int) $course->id, false);
+        $this->new_request();
+        $this->assertSame($stamp, \block_compass\local\inventory::stamp((int) $user->id), 'No enrolment moved: no rebuild.');
+
+        $this->assertNotFalse(calendar_cache::get((int) $user->id), 'The entry built before the hide is still cached.');
+        $this->assertSame([$kept], array_column($this->call('learning')['items'], 'id'));
+    }
+
+    /**
      * A view outside strip::VIEWS is refused as get_day refuses one; a known view is the control.
      *
      * Nothing is built for the refused view: the check comes before any domain read.

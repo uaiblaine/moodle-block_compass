@@ -134,6 +134,24 @@ $observers = [
         'callback' => '\block_compass\observer::access_changed',
         'internal' => false,
     ],
+    // What a role allows changed for every holder at once (a definition, an override, a deleted role): the
+    // strip and news entries were decided under it and are refused under a new generation. Core no longer
+    // raises role_capabilities_updated (deprecated); these three are what a role save and a deletion raise.
+    [
+        'eventname' => '\core\event\capability_assigned',
+        'callback' => '\block_compass\observer::capabilities_changed',
+        'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\capability_unassigned',
+        'callback' => '\block_compass\observer::capabilities_changed',
+        'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\role_deleted',
+        'callback' => '\block_compass\observer::capabilities_changed',
+        'internal' => false,
+    ],
     // Account deletion drops the user's inventory entry and the progress entries it lists.
     [
         'eventname' => '\core\event\user_deleted',

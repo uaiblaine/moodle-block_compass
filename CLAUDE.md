@@ -16,7 +16,8 @@ Sized for a million users, so **every endpoint has a query budget enforced by a 
 `classes/local/relationship.php` and nowhere else. No own tables: MUC entries, four user
 preferences (`block_compass_view`, `block_compass_explore`, `block_compass_calendar`: one JSON of
 `view`, `filter`, `relevance` and `open`, and `block_compass_tier1`: tier 1's settled shape per surface,
-ADR-018; each JSON validated member by member on read) and three `prewarm_*` config rows.
+ADR-018; each JSON validated member by member on read), three `prewarm_*` config rows and `capgeneration`
+(the capability generation the strip and news entries are checked against).
 Favourites are core's course star; archiving writes the Course overview block's
 `block_myoverview_hidden_course_*` preferences. CI: one MAH job (`MOODLE_503_STABLE`, full
 matrix, `plugin-dependencies: local_unlistedcourses,MOODLE_503_STABLE`). Development on m503, m503b for
@@ -112,7 +113,12 @@ Breaking one is a design change: stop and raise it with the maintainer.
   the catalogue's digest, deleted with the account). **Never invalidate `inventory`, `details`,
   `calendarstrip` or `news` from course or calendar events.** One user's role, enrolment
   (updated, deleted), group and cohort membership events drop that user's `calendarstrip` and `news` by key
-  (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. A `calendarstrip` entry is whole
+  (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. What names no
+user refuses the entries in `is_fresh()` instead (audit 2026-12-06): a role definition or override moves
+`capability_generation` (capability_assigned, capability_unassigned, role_deleted), and a strip entry carries
+`until`, the next start or end of one of the user's enrolments; a learning day and a stored day drop the items
+of a course not strictly visible now (`strip::visible_courses()`), and every category event asks
+`category_meta::lists_courses()`, news's rule too. A `calendarstrip` entry is whole
   or counted only (`past` false: no past, no days off, grading deferred without the ledger);
   `strip::complete()` adds the rest when the strip opens, the past to the entry's build instant.
   Names are formatted at response time with the filters of every shown context preloaded in one

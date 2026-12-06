@@ -83,6 +83,8 @@ final class news {
             return $entry;
         }
 
+        // Read before the build: a role changed while it runs leaves the entry under the old value, refused.
+        $capgen = capability_generation::current();
         $entry = self::build($catalogue, $depth) + [
             'from' => (string) $catalogue['from'],
             'to' => (string) $catalogue['to'],
@@ -91,6 +93,7 @@ final class news {
             'depth' => $depth,
             'digest' => (string) $catalogue['digest'],
             'built' => $now,
+            'capgen' => $capgen,
         ];
         news_cache::set($userid, $entry);
 
@@ -168,7 +171,8 @@ final class news {
      * The candidates core would list to the current user, with their group's name, by category.
      *
      * core_course_category::can_view_category() (course/classes/category.php) decides whether a category's
-     * courses are listed: viewcourselist at the category context, and viewhiddencategories when it is hidden.
+     * courses are listed: viewcourselist at the category context, and viewhiddencategories when it is hidden;
+     * {@see category_meta::lists_courses()} is that rule, the one the strip's category events use too.
      * The catalogue reads only the course's own category's visible flag, and a viewer refused the capability
      * would otherwise be told the course, its category's name and the group's. So each candidate's category
      * must be listable; every category on its path, the group's included, visible or the viewer able to see
@@ -195,21 +199,19 @@ final class news {
         }
         $entries = $own + category_meta::get_many(array_keys(array_diff_key($pathids, $own)));
 
+        // The rule is category_meta's, shared with the strip's category events; here only memoised per id.
         $seen = [];
         $lists = [];
         $sees = static function (int $id) use ($entries, &$seen): bool {
             if (!isset($seen[$id])) {
-                // An entry cached before the column joined the layer reads as hidden (the upgrade purges them).
-                $seen[$id] = isset($entries[$id]) && (!empty($entries[$id]['visible'])
-                    || has_capability('moodle/category:viewhiddencategories', category_meta::context_of($entries[$id])));
+                $seen[$id] = isset($entries[$id]) && category_meta::sees($entries[$id]);
             }
 
             return $seen[$id];
         };
         $listed = static function (int $id) use ($entries, &$lists): bool {
             if (!isset($lists[$id])) {
-                $lists[$id] = isset($entries[$id])
-                    && has_capability('moodle/category:viewcourselist', category_meta::context_of($entries[$id]));
+                $lists[$id] = isset($entries[$id]) && category_meta::lists_courses($entries[$id]);
             }
 
             return $lists[$id];

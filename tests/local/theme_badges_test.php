@@ -350,4 +350,38 @@ final class theme_badges_test extends advanced_testcase {
         $this->assertSame([], $crests);
         $this->assertSame([[31]], category_badges_listener::$asked, 'the listener was reached');
     }
+
+    /**
+     * A crest that is not an array, or whose url or alt is not a string, is skipped beside a good one.
+     *
+     * @return void
+     */
+    public function test_a_malformed_crest_is_skipped_and_the_good_one_still_comes_through(): void {
+        $this->resetAfterTest();
+        set_config('show_theme_badges', 1, 'block_compass');
+        $good = self::crest('good', 'Good');
+        // At most theme_badges::MAX (3) crests per course are read, so each id carries two malformed crests and the
+        // control last, inside the cap.
+        $this->assertSame(3, theme_badges::MAX);
+        $answer = static fn(array $asked): array => [
+            41 => [
+                (object) ['url' => self::crest('o', 'O')['url'], 'alt' => 'object crest'],
+                ['url' => self::crest('arr', 'x')['url'], 'alt' => ['not', 'a string']],
+                $good,
+            ],
+            42 => [
+                ['url' => ['not a string'], 'alt' => 'array url'],
+                'a string crest',
+                $good,
+            ],
+        ];
+
+        $courses = theme_badges::for_courses([41, 42], $answer);
+        $this->assertSame([$good], $courses[41], 'only the control crest comes through');
+        $this->assertSame([$good], $courses[42], 'only the control crest comes through');
+
+        $categories = theme_badges::for_categories([41, 42], $answer);
+        $this->assertSame($good, $categories[41], 'the category loop skips the same crests');
+        $this->assertSame($good, $categories[42], 'the category loop skips the same crests');
+    }
 }

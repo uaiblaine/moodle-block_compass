@@ -28,6 +28,7 @@ namespace block_compass;
 use advanced_testcase;
 use block_compass\local\attention;
 use block_compass\local\calendar_cache;
+use block_compass\local\capability_generation;
 use block_compass\local\cards;
 use block_compass\local\catalogue_cache;
 use block_compass\local\category_meta;
@@ -1147,5 +1148,74 @@ final class observer_test extends advanced_testcase {
 
         $this->assertFalse($this->coursemeta()->get($courseid), 'The stale build stored nothing.');
         $this->assertSame(0, (int) course_meta::get_many([$courseid])[$courseid]['visible'], 'A reader refills from the live row.');
+    }
+
+    /**
+     * Each of the three role events moves the capability generation, raised through core's own API.
+     *
+     * assign_capability() raises capability_assigned, unassign_capability() capability_unassigned and
+     * delete_role() role_deleted (lib/accesslib.php), none naming a user. Each change runs in a request of its
+     * own (the flag that saves writes is per process). The control, before each: a role assigned to a user,
+     * which is access_changed()'s and must not move it.
+     *
+     * @return void
+     */
+    public function test_each_role_change_moves_the_capability_generation(): void {
+        $gen = $this->getDataGenerator();
+        $role = $gen->create_role();
+        $other = $gen->create_role();
+        $user = $gen->create_user();
+        $system = \core\context\system::instance();
+        $changes = [
+            'capability_assigned' => fn() => assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system),
+            'capability_unassigned' => fn() => unassign_capability('moodle/category:viewcourselist', $role, $system),
+            'role_deleted' => fn() => delete_role($role),
+        ];
+        foreach ($changes as $what => $change) {
+            $gen->get_plugin_generator('block_compass')->simulate_new_request();
+            $before = capability_generation::current();
+            role_assign($other, (int) $user->id, $system->id);
+            role_unassign($other, (int) $user->id, $system->id);
+            $this->assertSame($before, capability_generation::current(), $what . ': control, a role assignment moved it');
+
+            $change();
+
+            $this->assertNotSame($before, capability_generation::current(), $what);
+        }
+    }
+
+    /**
+     * The generation moves once per request however many capabilities a save changes, and never during an
+     * upgrade, when core assigns every capability of every plugin.
+     *
+     * Control: the same assignment with the upgrade flag cleared, in a new request, moves it.
+     *
+     * @return void
+     */
+    public function test_the_generation_moves_once_per_request_and_not_during_an_upgrade(): void {
+        global $CFG;
+
+        $role = $this->getDataGenerator()->create_role();
+        $system = \core\context\system::instance();
+        $plugin = $this->getDataGenerator()->get_plugin_generator('block_compass');
+        $plugin->simulate_new_request();
+        $before = capability_generation::current();
+        assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system);
+        $first = capability_generation::current();
+        $this->assertNotSame($before, $first);
+        assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $role, $system);
+        $this->assertSame($first, capability_generation::current(), 'A second capability of the same request.');
+
+        $plugin->simulate_new_request();
+        $CFG->upgraderunning = time();
+        try {
+            assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $role, $system);
+        } finally {
+            unset($CFG->upgraderunning);
+        }
+        $this->assertSame($first, capability_generation::current(), 'During an upgrade.');
+
+        assign_capability('moodle/course:viewhiddenactivities', CAP_ALLOW, $role, $system);
+        $this->assertNotSame($first, capability_generation::current(), 'Control: the same request after the upgrade.');
     }
 }
