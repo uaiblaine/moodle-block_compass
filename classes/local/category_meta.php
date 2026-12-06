@@ -185,6 +185,43 @@ final class category_meta {
     }
 
     /**
+     * Whether the viewer sees the category of an entry: it is visible, or they hold
+     * moodle/category:viewhiddencategories at it.
+     *
+     * The first half of core's core_course_category::can_view_category() (course/classes/category.php),
+     * which {@see lists_courses()} completes; news::listable() also asks it of every category on a
+     * course's path. An entry cached before the column joined the layer reads as hidden (the upgrade
+     * purges them). No read: the context is rebuilt from the entry, the capability is the viewer's
+     * access data.
+     *
+     * @param array $entry An entry from get_many() or set_from_rows().
+     * @param int|null $userid The viewer; null for the current user.
+     * @return bool
+     */
+    public static function sees(array $entry, ?int $userid = null): bool {
+        return !empty($entry['visible'])
+            || has_capability('moodle/category:viewhiddencategories', self::context_of($entry), $userid);
+    }
+
+    /**
+     * Whether the viewer may see a category's items: core's can_view_category(), the one rule of every
+     * door that names a category's courses or events.
+     *
+     * sees(), and moodle/category:viewcourselist at the category. Core's calendar asks it of a category
+     * event (calendar_get_view()'s filter, through is_uservisible()); the open-courses line of a course's
+     * own category and of its group ({@see news::listable()}); the strip of every category event it
+     * counts or lists ({@see calendar\strip::collect()}), so the two doors cannot drift.
+     *
+     * @param array $entry An entry from get_many() or set_from_rows().
+     * @param int|null $userid The viewer; null for the current user.
+     * @return bool
+     */
+    public static function lists_courses(array $entry, ?int $userid = null): bool {
+        return self::sees($entry, $userid)
+            && has_capability('moodle/category:viewcourselist', self::context_of($entry), $userid);
+    }
+
+    /**
      * The category at the group depth on an entry's path: the entry itself when it is that
      * shallow, otherwise its ancestor at that depth.
      *

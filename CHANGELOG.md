@@ -11,7 +11,40 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026042048)
+## Unreleased (2026042049)
+
+Ported from the 5.3 branch (#233).
+
+### Security
+
+- **The calendar strip refuses its entry once an enrolment ends or starts** (external audit 2026-12-06,
+  F-01; ADR-014 amendment 16). An enrolment's end date passing writes no row, so a day stored before it kept
+  naming the course's events for up to 30 minutes. The entry now stores `until`, the next start or end of one
+  of the viewer's enrolments, and is refused from that instant.
+- **A course hidden since the strip was built leaves every day and Up next** (F-01). A learning day, a
+  stored day and Up next keep only the events of a course visible now
+  (`strip::visible_courses()`). Counts and course ids of such a course remain until the entry's TTL; they
+  carry no name.
+- **A role override or definition change refuses the strip and open-courses entries** (F-02; ADR-014
+  amendment 16, ADR-017 amendment 3). `capability_assigned`, `capability_unassigned` and `role_deleted`
+  move a site-wide generation (`capgeneration` in the plugin's configuration), which both entries carry and
+  check. It is written at most once per request and again at shutdown, never during install or upgrade.
+- **A category event needs the category listable to the viewer** (F-03). Core's calendar lists a
+  category's events to a member of any course below it. The strip now asks the same rule as the
+  open-courses line, `category_meta::lists_courses()` (visible or `viewhiddencategories`, and
+  `viewcourselist`, core's `can_view_category()`), one function for both.
+- **A malformed crest no longer takes the first paint with it** (F-07). A course or category crest a listener
+  answers as an object, or with an `alt` that is not a string, reached the crest loops outside the dispatch's
+  catch and threw, failing `get_attention`, `get_card_details` and `get_news` for everyone. Such a crest is
+  skipped (`theme_badges::clean_crest()`, shared by both loops) and the others are kept.
+- **Up next is never hidden under a sign-in of 0** (F-07), as the open-courses line already refused.
+- **The screenshot tools run only on a development site** (F-05). `seed_demo.php` and `session.php` refuse
+  unless debugging is Developer; the seeder writes the demo credentials to the dataroot with mode 0600, never
+  beside itself under the web root; `session.php` signs in `demo.*` accounts only. They are not in the release
+  package (`/docs` is export-ignored).
+- **ADR-001 records how long a cron process can hold queued cache deletes** (F-06): past `cron_keepalive` while
+  one task runs, and lost on a SIGKILL or an OOM kill, so the entries' TTL is the bound; run cron with
+  `--keep-alive=0`. No code changed. `.mdlshield/context.md` names the capability observers and the crest check (F-08).
 
 ### Changed
 

@@ -28,6 +28,9 @@
  *   php public/blocks/compass/docs/screenshots/tools/session.php --username=demo.student [--theme=boost]
  *   php public/blocks/compass/docs/screenshots/tools/session.php --destroy=SID
  *
+ * Both scripts refuse unless the site is in developer debug mode, and this one signs in only the
+ * seeder's demo accounts (usernames starting with "demo.").
+ *
  * Destroy each session once the capture is done: it is a live sign-in until it times out.
  *
  * @package    block_compass
@@ -50,6 +53,11 @@ if ($unrecognised || $options['help'] || ($options['username'] === '' && $option
     exit($options['help'] ? 0 : 1);
 }
 
+// Development sites only: this prints a live sign-in for a user without a password.
+if (empty($CFG->debugdeveloper)) {
+    cli_error('Refusing to run: this site is not a development site (set debug to DEVELOPER).');
+}
+
 $class = \core\session\manager::get_handler_class();
 $handler = new $class();
 $handler->init();
@@ -58,6 +66,12 @@ if ($options['destroy'] !== '') {
     $handler->destroy(clean_param($options['destroy'], PARAM_ALPHANUM));
     echo 'Destroyed.' . PHP_EOL;
     exit(0);
+}
+
+// Only the seeder's demo accounts: never a real user, never an administrator.
+$username = (string) $options['username'];
+if (strpos($username, 'demo.') !== 0 || $username !== clean_param($username, PARAM_USERNAME)) {
+    cli_error('Only the demo accounts (username starting with "demo.") are allowed.');
 }
 
 $user = get_complete_user_data('username', $options['username']);

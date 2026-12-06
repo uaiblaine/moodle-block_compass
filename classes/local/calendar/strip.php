@@ -25,6 +25,8 @@
 namespace block_compass\local\calendar;
 
 use block_compass\local\calendar_cache;
+use block_compass\local\capability_generation;
+use block_compass\local\category_meta;
 use block_compass\local\config;
 use block_compass\local\course_meta;
 use block_compass\local\hidden_courses;
@@ -237,6 +239,8 @@ final class strip {
         string $firstday,
         bool $whole = true
     ): array {
+        // Read before the build: a role changed while it runs leaves the entry under the old value, refused.
+        $capgen = capability_generation::current();
         $built = self::compute($userid, $now, $tz, $whole);
         $entry = calendar_cache::entry(
             $built['payload'],
@@ -250,7 +254,9 @@ final class strip {
             $built['grading'],
             current_language(),
             $built['upcoming'],
-            $built['events']
+            $built['events'],
+            $built['until'],
+            $capgen
         );
         calendar_cache::set($userid, $entry);
 
@@ -545,10 +551,12 @@ final class strip {
      * The stamp's last access is compared only for a bounded set ({@see self::stamp_compared()}): it moves
      * on every course visit, and an unbounded set does not depend on it.
      *
-     * Residual: the strip's counts (numbers and course ids, never names) and the days already opened
-     * are served from the entry as they were until TTL or until the next day opening finds a difference;
-     * a hidden-course or role change is not in the stamp or the group set and reaches the
-     * sets only at the next rebuild, and so does a visit's recency in an item's weight.
+     * What the stamp cannot see is refused elsewhere, for every door (ADR-014 amendment 16): an enrolment
+     * that ends or starts with no write by the entry's until ({@see until()}), a role definition or
+     * override by its capability generation ({@see calendar_cache::is_fresh()}), a hidden course by the
+     * learning events' filter and the stored days' ({@see visible_courses()}). Residual: the strip's counts
+     * (numbers and course ids, never names) keep a hidden course's items until TTL or the next rebuild, and
+     * so does a visit's recency in an item's weight.
      *
      * @param int $userid The current user.
      * @param array $entry A fresh entry from {@see entry()}.
@@ -666,7 +674,7 @@ final class strip {
      *     the grading source the build counted under (tracker or core), which the entry records; and
      *     upcoming: per view, the counted deadline times of today and tomorrow from $now on ({@see upcoming()});
      *     and events: per view, the standard events of today and tomorrow not over at $now, as [start, end]
-     *     pairs ({@see events()}).
+     *     pairs ({@see events()}); and until: the first enrolment instant after $now ({@see until()}).
      */
     public static function compute(int $userid, int $now, \DateTimeZone $tz, bool $whole = true): array {
         self::require_core();
@@ -779,7 +787,62 @@ final class strip {
             'grading' => $gradingsource,
             'upcoming' => $upcoming,
             'events' => $events,
+            'until' => self::until($inventory, $now),
         ];
+    }
+
+    /**
+     * The first instant after $now at which one of the user's enrolment rows starts or ends, 0 when none.
+     *
+     * An enrolment whose timeend passes, or whose timestart arrives, changes who may read a course's events
+     * (local_unlistedcourses' relationship: ended at timeend, active from timestart), and core writes nothing
+     * then: no event, no timemodified, so the inventory stamp does not move ({@see revalidated()}). The entry
+     * records this instant and is refused from it on ({@see calendar_cache::is_fresh()}), whichever door
+     * reads it. Every row of the inventory counts, a superset of the rows behind the sets (an archived
+     * course's row too): an instant that would have changed nothing costs one rebuild. No read: the rows are
+     * the ones the build already holds.
+     *
+     * @param array $inventory An inventory entry ({@see inventory::get()}).
+     * @param int $now The build instant.
+     * @return int Unix time, or 0.
+     */
+    public static function until(array $inventory, int $now): int {
+        $until = 0;
+        foreach ($inventory['rows'] ?? [] as $row) {
+            foreach ([(int) $row[inventory::TIMESTART], (int) $row[inventory::TIMEEND]] as $instant) {
+                if ($instant > $now && ($until === 0 || $instant < $until)) {
+                    $until = $instant;
+                }
+            }
+        }
+
+        return $until;
+    }
+
+    /**
+     * Of the given courses, those the strip may name an item of: strictly visible.
+     *
+     * The rule strip::courses() applies in SQL at a build (c.visible = 1, for every viewer, ADR-028), asked
+     * again of the course layer for a learning day's events ({@see day::learning_kept()}, shared by get_day
+     * and get_soon) and for a stored day's items ({@see day::get()}), because the entry's sets outlive a
+     * hide: core's course_updated drops the course layer's entry, never the user's (ADR-001), and core's
+     * calendar vault does not ask whether a course is visible. Strict visible, never visible_to(): a viewer
+     * with viewhiddencourses gets no more here than strip::courses() gave the sets. Reads: none while the
+     * course layer holds the courses (strip::courses() warms it at the build), one statement for the misses,
+     * which a hide's own delete makes.
+     *
+     * @param int[] $courseids Course ids.
+     * @return int[] The ids kept, as a list.
+     */
+    public static function visible_courses(array $courseids): array {
+        $kept = [];
+        foreach (course_meta::get_many($courseids) as $id => $course) {
+            if ((int) $course['visible'] === 1) {
+                $kept[] = (int) $id;
+            }
+        }
+
+        return $kept;
     }
 
     /**
@@ -1208,8 +1271,9 @@ final class strip {
      * Sources ({@see config::CALENDAR_SOURCES}): without deadlines branch one is not run; branch
      * two keeps activity events when course is on and the non-activity events whose eventtype is
      * among the other sources. Category events are asked for only with category ids, and kept only
-     * when their category is visible: core's day view asks is_uservisible(), whose
-     * viewhiddencategories exception the strip does not make (as it makes none for courses).
+     * when their category is visible, a prefilter that fails closed: collect() then asks core's whole
+     * rule, viewcourselist included ({@see listable_categories()}), whose viewhiddencategories
+     * exception this statement does not make (as it makes none for courses).
      *
      * Index: event (groupid, courseid, categoryid, visible, userid) for the course, group and
      * category filters and event (userid) for the personal one, as E1 measured on both
@@ -1489,7 +1553,8 @@ final class strip {
      *   reads it), to do without a grade item, graded otherwise, graded and due soon on today's
      *   or tomorrow's date; in a teaching course it is a class deadline, informational, never
      *   through the callbacks (decision 11);
-     * - a standard event is an event of its course's view, or of both views without one;
+     * - a standard event is an event of its course's view, or of both views without one; a category
+     *   event only where the viewer may see the category's items ({@see listable_categories()});
      * - visibility is core's uservisible ({@see \core_course\cm_info::update_user_visible()},
      *   course/classes/cm_info.php:1500-1540 and :1665) for every row with a course module:
      *   mod/<modname>:view at the module context, dropped without it (can_view_module());
@@ -1571,6 +1636,10 @@ final class strip {
             }
             $candidates[] = ['row' => $row, 'role' => $role, 'teacher' => $isteaching, 'context' => $context, 'view' => $view];
         }
+
+        // A category event: core's calendar shows it only where the viewer may see the category's items
+        // (can_view_category(), through calendar_get_view()'s filter); the statement asked visible alone.
+        $candidates = self::listable_categories($candidates, $userid);
 
         // Visibility: the view capability and the teacher's rule per row, then the rows restricted by
         // their own or their section's availability asked of modinfo in one pass.
@@ -1675,6 +1744,46 @@ final class strip {
         }
 
         return [$items, $cut, $deferred];
+    }
+
+    /**
+     * The candidates without the category events whose category the viewer may not see the items of.
+     *
+     * A category event (an event category and no course module) is kept only when
+     * {@see category_meta::lists_courses()} holds at its category: visible or viewhiddencategories, and
+     * moodle/category:viewcourselist, the rule core's calendar asks (core_course_category::is_uservisible())
+     * and the open-courses line asks ({@see \block_compass\local\news}). The statement's cat.visible = 1 stays
+     * as a prefilter that fails closed. Reads: the category layer, nothing while it is warm, one statement
+     * for its misses, and only when a category event is among the rows.
+     *
+     * @param array $candidates collect()'s candidates, each with its row.
+     * @param int $userid The current user.
+     * @return array The candidates kept, keys preserved.
+     */
+    private static function listable_categories(array $candidates, int $userid): array {
+        $ids = [];
+        foreach ($candidates as $candidate) {
+            $row = $candidate['row'];
+            if ($row->cmid === null && (int) ($row->eventcategoryid ?? 0) > 0) {
+                $ids[(int) $row->eventcategoryid] = (int) $row->eventcategoryid;
+            }
+        }
+        if (!$ids) {
+            return $candidates;
+        }
+        $categories = category_meta::get_many($ids);
+        foreach ($candidates as $i => $candidate) {
+            $row = $candidate['row'];
+            $categoryid = (int) ($row->eventcategoryid ?? 0);
+            if ($row->cmid !== null || $categoryid <= 0) {
+                continue;
+            }
+            if (!isset($categories[$categoryid]) || !category_meta::lists_courses($categories[$categoryid], $userid)) {
+                unset($candidates[$i]);
+            }
+        }
+
+        return $candidates;
     }
 
     /**
