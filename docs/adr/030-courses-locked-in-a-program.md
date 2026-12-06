@@ -1,7 +1,8 @@
 # ADR-030: Courses locked in a program, the Programs scope and a release as the enrolment date
 
 **Status:** Accepted (2026-12-06). Written with the code, on the owner's three requests of 2026-12-05 (below); the
-owner answered question 1 on 2026-12-06: under the Programs scope a released course opens the course.
+owner answered the three questions on 2026-12-06: under the Programs scope a released course opens the course; tier 1
+shows no locked card; the open-courses line offers a course of a program only to a viewer outside it.
 **Date:** 2026-12-06
 **Phase:** phase 3 of the fleet's "locked in a program" effort (phase 1 in `local_unlistedcourses`, phase 2 in
 `theme_dimensions`). 5.3 only (`main` = `MOODLE_503_STABLE`): programs are a 5.3 plugin family.
@@ -93,9 +94,17 @@ learner to their program (`access::program_page_url()`). The theme reads the sam
 
 1. ~~Under the Programs scope, where does a released course lead?~~ Answered 2026-12-06: the course. The constant
    `RELEASED_UNDER_PROGRAMS` in `js/esm/src/rowlink.ts` keeps the other answer one word away.
-2. Tier 1: should a locked course show anywhere beyond the ghost's line (amendment 1), as a card or beside *Awaiting*?
-3. The open-courses line (ADR-017) may list a course whose enrolment the program holds back, if it also has an open
-   route; is that wanted?
+2. ~~Tier 1: should a locked course show anywhere beyond the ghost's line (amendment 1), as a card or beside
+   *Awaiting*?~~ Answered 2026-12-06: no. Tier 1 keeps the ghost's line and count only, as built.
+3. ~~The open-courses line (ADR-017) may list a course whose enrolment the program holds back, if it also has an open
+   route; is that wanted?~~ Answered 2026-12-06: only when the course has another enrolment method and the viewer is
+   in no program that holds the course. That is the line as built, with no program-specific code: condition 3 of
+   ADR-017 decision 2 asks for an open route of another method (`muprog` is not one of them), and condition 4
+   excludes any course where the viewer holds a `{user_enrolments}` row, whatever its status; enrol_muprog writes
+   that row, suspended, in every course of the program as soon as the learner is allocated, and removes it only
+   with the allocation. A course of a program the viewer is not in is offered like any other.
+   `news_test::test_a_course_of_the_viewers_program_is_not_offered` pins both halves. An archived allocation keeps
+   its suspended rows, so its courses stay out of the line too: the line errs towards not offering.
 
 ## Evidence
 

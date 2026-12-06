@@ -13,6 +13,13 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
 
 ## Unreleased (2026100554)
 
+### Documentation
+
+- **ADR-030's last two questions answered** (2026-12-06). Tier 1 shows no locked card beyond the *Explore all*
+  line. The open-courses line offers a course of a program only when it has another open enrolment method and the
+  viewer is in no program that holds it, which is the line as built: the program's suspended row excludes the course
+  for its learners. `news_test::test_a_course_of_the_viewers_program_is_not_offered` pins it.
+
 ### Fixed
 
 - **A learner whose other courses all fit tier 1 can reach the courses a program holds back** (ADR-030 amendment 1).
