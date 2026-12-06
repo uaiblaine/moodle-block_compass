@@ -89,15 +89,17 @@ const CHIP_OF_KIND: Record<GhostKind, string | null> = {
 };
 
 /**
- * The ghost's line naming tier 3's special groups that hold something, in their order there: Hidden, then Archived.
+ * The ghost's line naming what tier 3 holds beyond the active courses: the courses a program still holds back
+ * (ADR-030 amendment 1), then the special groups in their order there, Hidden, then Archived.
  *
- * Only the non-zero parts, each with its own singular string (ADR-022); empty when both groups are empty.
+ * Only the non-zero parts, each with its own singular string (ADR-022); empty when all three are.
  *
  * @param {object} labels The translated labels.
  * @param {object} counts Tier 1's counts.
  * @returns {string} The line, or the empty string.
  */
 const specialLine = (labels: Record<string, string>, counts: Counts): string => [
+    counts.locked > 0 ? fillCount(labels, 'ghost_locked', counts.locked) : '',
     counts.invisible > 0 ? fillCount(labels, 'ghost_invisible', counts.invisible) : '',
     counts.archived > 0 ? fillCount(labels, 'ghost_archived', counts.archived) : '',
 ].filter((part) => part !== '').join(' · ');

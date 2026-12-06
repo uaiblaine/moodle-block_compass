@@ -126,6 +126,7 @@ class get_attention extends external_api {
                 'scheduledmore' => max(0, $counts['scheduled'] - count($strips[cards::SCHEDULED_STRIP])),
                 'invisible' => $tier['special']['invisible'],
                 'archived' => $tier['special']['archived'],
+                'locked' => $counts['locked'],
             ],
             'favouritesenabled' => $favouritesenabled,
         ];
@@ -208,6 +209,10 @@ class get_attention extends external_api {
                 'archived' => new external_value(
                     PARAM_INT,
                     'Archived courses tier 3 lists in its Archived group, a hidden one only where the viewer may see it'
+                ),
+                'locked' => new external_value(
+                    PARAM_INT,
+                    'Visible courses a program of the viewer still holds back, which tier 3 lists as not yet released'
                 ),
             ]),
             'favouritesenabled' => new external_value(PARAM_BOOL, 'Whether the favourites feature is on'),

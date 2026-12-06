@@ -94,6 +94,33 @@ final class programs {
     }
 
     /**
+     * The courses the provider calls locked for the current user among those given, for tier 1's door to tier 3.
+     *
+     * The caller passes the courses it holds a program's row in (attention reads them from its situations rows, at no
+     * read); an empty list asks nothing, so a learner without such a row pays no statement.
+     *
+     * @param int $userid The viewer; anybody but the current user gets nothing.
+     * @param array $courseids Course ids (int).
+     * @return array The locked course ids (int), in the order given.
+     */
+    public static function locked_among(int $userid, array $courseids): array {
+        global $USER;
+
+        if ($userid !== (int) ($USER->id ?? 0) || $courseids === []) {
+            return [];
+        }
+        $answer = access::get_program_courses($courseids);
+        $locked = [];
+        foreach ($courseids as $courseid) {
+            if (!empty($answer[(int) $courseid]['locked'])) {
+                $locked[] = (int) $courseid;
+            }
+        }
+
+        return $locked;
+    }
+
+    /**
      * The release date of a locked course: the first entry's `opensat`, in the order the provider gives them (entries
      * waiting for the previous step first, then by date). Every entry of a locked course is locked: a program that
      * released the course holds an active row there, and an active row is never locked.

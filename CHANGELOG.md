@@ -11,7 +11,16 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026100553)
+## Unreleased (2026100554)
+
+### Fixed
+
+- **A learner whose other courses all fit tier 1 can reach the courses a program holds back** (ADR-030 amendment 1).
+  Tier 1 drew the *Explore all* card only for active courses left over or for the Hidden and Archived groups, so a
+  learner with one released step and the rest locked had no way into tier 3. `get_attention` now counts the visible,
+  unarchived courses the provider calls locked (`counts.locked`, read from the program rows the situations statement
+  already brings, so only a program learner pays the provider's statements) and the card is drawn for them with a
+  line of its own, "N not yet released" / "N a liberar".
 
 ### Added
 
