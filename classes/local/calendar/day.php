@@ -55,8 +55,10 @@ use core_course\output\activity_icon;
  * Up next ({@see soon}, ADR-016 decision 4) a range of its own, through the same steps.
  *
  * A day opened once in a sign-in is kept in the strip's cache entry, so reopening it costs
- * nothing (decision 8, {@see get()}). Residual: a kept day, like the strip's counts, can lag an
- * enrolment, group, hidden-course or role change until TTL.
+ * nothing (decision 8, {@see get()}). A kept day goes with its entry when an enrolment starts or ends,
+ * the user's roles or groups change, or a role's capabilities do ({@see calendar_cache::is_fresh()},
+ * {@see \block_compass\observer::access_changed()}); its items of a course hidden since are left out
+ * ({@see shown()}). Residual: a kept day lags an edit of its events until TTL (ADR-014).
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
@@ -114,12 +116,45 @@ final class day {
         $entry = strip::entry($userid, $now, $signin, $tz, false);
         $key = calendar_cache::day_key($view, $date);
         if (isset($entry['days'][$key])) {
-            return $entry['days'][$key];
+            // Kept under the entry's sets: a course hidden since then names nothing.
+            return self::shown($entry['days'][$key]);
         }
         // A new day is built from sets checked against the enrolment stamp and the groups (two reads).
         $entry = strip::revalidated($userid, $entry, $now, $signin, $tz);
         $day = self::build($userid, $date, $view, $entry['sets'], $now, $tz, $output instanceof \Closure ? $output() : $output);
         calendar_cache::set_day($userid, $entry, $key, $day);
+
+        return $day;
+    }
+
+    /**
+     * A stored day without the items of a course the strip may no longer name ({@see strip::visible_courses()}).
+     *
+     * A day is kept in the entry for the sign-in (decision 8) and the entry outlives a hide: core's
+     * course_updated drops the course layer's entry, never the user's (ADR-001). An item of no course (a
+     * personal or category event, courseid 0) or of the site stays. The truncated flag is the day's as
+     * built. Reads: none while the course layer holds the items' courses; one statement for its misses,
+     * which a hide's own delete makes.
+     *
+     * @param array $day A day as get() stores it.
+     * @return array The day, its items filtered.
+     */
+    public static function shown(array $day): array {
+        $ids = [];
+        foreach ($day['items'] as $item) {
+            $courseid = (int) $item['courseid'];
+            if ($courseid !== 0 && $courseid !== (int) SITEID) {
+                $ids[$courseid] = $courseid;
+            }
+        }
+        if (!$ids) {
+            return $day;
+        }
+        $named = array_flip(strip::visible_courses($ids));
+        $day['items'] = array_values(array_filter(
+            $day['items'],
+            fn(array $item): bool => !isset($ids[(int) $item['courseid']]) || isset($named[(int) $item['courseid']])
+        ));
 
         return $day;
     }
@@ -299,7 +334,7 @@ final class day {
         int $now,
         \DateTimeZone $tz
     ): array {
-        $events = self::events($userid, $courseids, $groupids, $from, $to, $categoryids);
+        $events = self::readable(self::events($userid, $courseids, $groupids, $from, $to, $categoryids), $courseids);
         $facts = self::facts($userid, $events);
         $window = strip::window($now, $tz);
         $kept = [];
@@ -311,6 +346,38 @@ final class day {
             $kind = self::kind($event, $fact, $window, $tz);
             if ($kind !== null) {
                 $kept[] = [$event, $fact, $kind];
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The events whose course the strip may still name: none of a course hidden or being deleted since the entry's build.
+     *
+     * The learning courses are the entry's set, decided at its build (strip::courses(), c.visible = 1); core's
+     * vault filters only the event's and the module's visible flags (raw_event_retrieval_strategy), and the
+     * filter of events() asks the module's uservisible, never the course's. So an event is kept when its course
+     * (the entity's course; a module event core stored without one is given its module's,
+     * event_abstract_factory) is 0, the site, or one of $courseids that {@see strip::visible_courses()} keeps.
+     * One filter over every event, after the vault: a group event or a learner's own override is found by its
+     * group or user, not by the course ids, and goes too.
+     *
+     * @param event_interface[] $events From events().
+     * @param int[] $courseids The learning courses the events were asked for.
+     * @return event_interface[] The events kept, in order.
+     */
+    private static function readable(array $events, array $courseids): array {
+        if (!$events) {
+            return $events;
+        }
+        $named = array_flip(strip::visible_courses($courseids));
+        $kept = [];
+        foreach ($events as $event) {
+            $course = $event->get_course();
+            $courseid = $course ? (int) $course->get('id') : 0;
+            if ($courseid === 0 || $courseid === (int) SITEID || isset($named[$courseid])) {
+                $kept[] = $event;
             }
         }
 

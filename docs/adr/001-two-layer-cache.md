@@ -606,6 +606,19 @@ request ends or the CLI process does (a cron's keepalive, three minutes by defau
 still bound it (30 minutes for `calendarstrip` and `news`, one hour for `details`), and a `calendarstrip` entry
 is checked against the inventory stamp and the group set whenever a new day opens (`strip::revalidated()`).
 
+**Note (2026-12-06): how long a cron process can hold pending deletes.** The 2026-12-06 audit's finding F-06 was
+answered here, with no code change. "A cron's keepalive, three minutes by default" is not an upper bound on the
+process: `cron_keepalive` (3 minutes by default, capped at 15 minutes, `lib/classes/cron.php`) only stops the
+runner from starting another round, and a single long task is not interrupted, so the process can outlive it by the
+length of that task. What it does at the end: on SIGTERM or SIGINT core's signal handler lets the shutdown
+functions run when `pcntl` is loaded, so the flush happens; on SIGKILL or a kernel out-of-memory kill nothing runs
+and the queued deletes are lost. The bound that always holds is therefore the entries' own TTL (30 minutes for
+`calendarstrip` and `news`, one hour for `details`). A site that wants the bound to be the process runs cron with
+`--keep-alive=0` (one round per process, as the fleet's own mini cluster does), which makes the end of the process
+the end of each cron run. No code changed because core has no seam for "a task ended" (see above), and a timer that
+flushed in the middle of a long task would send Redis commands from a signal or tick handler while the same
+connection may be inside another command, which is unsafe.
+
 **Cluster.** The pending set is node-local, per-process state, held by core's DI container (`\core\di`, so
 PHPUnit resets it between tests). That is correct here: it only delays deletes of shared entries that this
 process's own events asked for; nothing else reads it and no node decides anything from it.

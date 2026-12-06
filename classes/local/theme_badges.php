@@ -119,11 +119,10 @@ final class theme_badges {
         foreach ($ids as $courseid) {
             $given = is_array($answer) ? ($answer[$courseid] ?? []) : [];
             foreach (array_slice(array_values(is_array($given) ? $given : []), 0, self::MAX) as $crest) {
-                $url = category_link::local_url($crest['url'] ?? null) ?? '';
-                if ($url === '') {
-                    continue;
+                $clean = self::clean_crest($crest);
+                if ($clean !== null) {
+                    $crests[$courseid][] = $clean;
                 }
-                $crests[$courseid][] = ['url' => $url, 'alt' => clean_param((string) ($crest['alt'] ?? ''), PARAM_TEXT)];
             }
         }
 
@@ -159,15 +158,42 @@ final class theme_badges {
         foreach ($ids as $categoryid) {
             $given = is_array($answer) ? ($answer[$categoryid] ?? []) : [];
             foreach (array_values(is_array($given) ? $given : []) as $crest) {
-                $url = category_link::local_url($crest['url'] ?? null) ?? '';
-                if ($url !== '') {
-                    $crests[$categoryid] = ['url' => $url, 'alt' => clean_param((string) ($crest['alt'] ?? ''), PARAM_TEXT)];
+                $clean = self::clean_crest($crest);
+                if ($clean !== null) {
+                    $crests[$categoryid] = $clean;
                     break;
                 }
             }
         }
 
         return $crests;
+    }
+
+    /**
+     * One crest as a listener gave it, cleaned, or null when it cannot be drawn.
+     *
+     * A listener's value is untrusted input: a crest that is not an array (an object, a string), a url that
+     * is not an address on this site (local_url() takes a string or a core url and refuses the rest), and an alt
+     * that is not a string (missing is an empty alt)
+     * are dropped here, in one place for both loops, never thrown on.
+     *
+     * @param mixed $crest One member of a listener's answer.
+     * @return array|null ['url' => string, 'alt' => string], or null to skip the crest.
+     */
+    private static function clean_crest(mixed $crest): ?array {
+        if (!is_array($crest)) {
+            return null;
+        }
+        $alt = $crest['alt'] ?? '';
+        if (!is_string($alt)) {
+            return null;
+        }
+        $url = category_link::local_url($crest['url'] ?? null) ?? '';
+        if ($url === '') {
+            return null;
+        }
+
+        return ['url' => $url, 'alt' => clean_param($alt, PARAM_TEXT)];
     }
 
     /**

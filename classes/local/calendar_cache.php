@@ -51,6 +51,12 @@ use core_cache\cache;
  * - lang: current_language() when it was built. The payload and the opened days hold localised text
  *   (days-off labels, item names through the multilang filters, core's action names, times), so an
  *   entry built in another language is a miss, rebuilt whole;
+ * - until: the first instant after the build at which an enrolment row of the user starts or ends
+ *   (user_enrolments.timestart, timeend), 0 when none ({@see calendar\strip::until()}). Core writes nothing
+ *   and raises no event when such an instant passes, and the inventory stamp does not move, so the entry
+ *   is refused from that instant on: the course set and every day it shaped were decided by it;
+ * - capgen: the site's capability generation read before the build ({@see capability_generation}); a
+ *   role definition or override changed since then refuses the entry;
  * - upcoming and events: per view, the gate of Up next (ADR-016 decision 3): the counted deadline
  *   times of today and tomorrow from the build instant on ({@see calendar\strip::upcoming()}), and the
  *   standard events of today and tomorrow not over at it, as [start, end] pairs
@@ -96,12 +102,16 @@ final class calendar_cache {
 
     /**
      * Whether an entry may be served: the four hit conditions of ADR-014 decision 8, the grading
-     * source and the language, all of them.
+     * source, the language, the enrolment instants and the capability generation, all of them.
      *
      * The same sign-in, the same first day of the window (the day has not turned), the same
      * timezone, younger than TTL, built under the grading source in force now (an admin flipping
      * the setting, or the ledger plugin appearing, would otherwise sum a count built the other way)
-     * and in the language in force now (the entry holds localised text).
+     * and in the language in force now (the entry holds localised text); no enrolment row of the
+     * user started or ended since the build (now before until, or until 0); and built under the
+     * capability generation in force now ({@see capability_generation::current()}, read here so that
+     * no door can skip it: no read of its own while core's config cache is warm). An entry stored
+     * before until and capgen existed lacks them and is refused (the upgrade purges it anyway).
      * The values are compared after a cast, because a store that
      * serialises may hand an integer back as a string.
      *
@@ -123,7 +133,7 @@ final class calendar_cache {
         string $grading,
         string $lang
     ): bool {
-        $keys = ['payload', 'sets', 'signin', 'firstday', 'timezone', 'built', 'grading', 'lang'];
+        $keys = ['payload', 'sets', 'signin', 'firstday', 'timezone', 'built', 'grading', 'lang', 'until', 'capgen'];
         foreach ($keys as $key) {
             if (!isset($entry[$key])) {
                 return false;
@@ -135,7 +145,9 @@ final class calendar_cache {
             && (string) $entry['timezone'] === $timezone
             && $now - (int) $entry['built'] < self::TTL
             && (string) $entry['grading'] === $grading
-            && (string) $entry['lang'] === $lang;
+            && (string) $entry['lang'] === $lang
+            && ((int) $entry['until'] === 0 || $now < (int) $entry['until'])
+            && (string) $entry['capgen'] === capability_generation::current();
     }
 
     /**
@@ -157,6 +169,9 @@ final class calendar_cache {
      *     tomorrow from the build instant on ({@see calendar\strip::upcoming()}); null for none.
      * @param array|null $events Per view, the [start, end] pairs of the standard events of today and
      *     tomorrow not over at the build instant ({@see calendar\strip::events()}); null for none.
+     * @param int $until The first enrolment instant after the build ({@see calendar\strip::until()}), 0 for none.
+     * @param string|null $capgen The capability generation read before the build; null reads the current one,
+     *     which only a caller that built nothing (a test) may rely on.
      * @return array The entry.
      */
     public static function entry(
@@ -171,7 +186,9 @@ final class calendar_cache {
         string $grading = 'core',
         string $lang = 'en',
         ?array $upcoming = null,
-        ?array $events = null
+        ?array $events = null,
+        int $until = 0,
+        ?string $capgen = null
     ): array {
         return [
             'payload' => $payload,
@@ -188,6 +205,8 @@ final class calendar_cache {
             'lang' => $lang,
             'upcoming' => $upcoming ?? ['learning' => [], 'teaching' => []],
             'events' => $events ?? ['learning' => [], 'teaching' => []],
+            'until' => $until,
+            'capgen' => $capgen ?? capability_generation::current(),
         ];
     }
 

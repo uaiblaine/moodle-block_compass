@@ -25,6 +25,7 @@
 namespace block_compass;
 
 use block_compass\local\calendar_cache;
+use block_compass\local\capability_generation;
 use block_compass\local\catalogue_cache;
 use block_compass\local\category_meta;
 use block_compass\local\course_fields;
@@ -202,6 +203,23 @@ final class observer {
             return;
         }
         pending_deletes::instance()->drop_access((int) $event->relateduserid);
+    }
+
+    /**
+     * What a role allows changed, at the system context or as an override anywhere, or a role was deleted:
+     * move the site-wide generation the strip and news entries are checked against.
+     *
+     * Unlike access_changed(), these events name no user: a role's definition changes what every holder may
+     * see at once, so no entry can be dropped by key and the definitions are never purged. Each entry
+     * records the generation it was built under and is refused under another
+     * ({@see \block_compass\local\capability_generation}). A role saved from its page raises one event per
+     * capability; the generation moves at most twice per process.
+     *
+     * @param \core\event\base $event A capability_assigned, capability_unassigned or role_deleted event.
+     * @return void
+     */
+    public static function capabilities_changed(\core\event\base $event): void {
+        capability_generation::instance()->bump();
     }
 
     /**

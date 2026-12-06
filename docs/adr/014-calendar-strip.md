@@ -1269,6 +1269,59 @@ with. The decision text above is kept as the maintainer reviewed it.
     `counts_test::test_completion_counts_no_grading_for_a_separate_groups_grader_in_no_group`; gates
     `cal_strip_grading_separate_excluded`, `cal_strip_grading_excluded_skip`, and
     `cal_strip_grading_separate_none` re-pointed.
+16. **An entry is refused when what it was decided under has moved, even with no event naming the user
+    (external audit, 2026-12-06; F-01, F-02, F-03).** Three facts outlived the `calendarstrip` entry's 30
+    minutes. Each one let a stored or newly built day name a course or an event the viewer can no longer
+    read.
+    - **Time.** An enrolment's `timeend` passing, or a scheduled `timestart` arriving, writes no row, so
+      the inventory stamp does not move. `local_unlistedcourses` reads the enrolment as ended or begun from
+      that instant on. The entry now stores `until`, the earliest `timestart` or `timeend` of the user's
+      enrolment rows after the build instant (`strip::until()`). `calendar_cache::is_fresh()` refuses it
+      once now reaches that instant (0: no such instant).
+    - **Role definitions.** A role override or definition change (`capability_assigned`,
+      `capability_unassigned`, `role_deleted`) names no user, so `observer::access_changed()` cannot drop
+      anyone's entry. The three events (`'internal' => false`) move a site-wide token,
+      `capability_generation` (`set_config('capgeneration', ..., 'block_compass')`, a random 20 characters).
+      The token is read before the build, stored in the entry, and compared in `is_fresh()`.
+      - It moves at most once per request, then again at shutdown. Core's role save writes capability by
+        capability with no transaction, so a build racing the save could store the token of a half-saved
+        role; the second write refuses that entry.
+      - It does not move during install or upgrade.
+      - The store is shared: the config cache is a MUC application cache, purged on `set_config()` on every
+        node.
+    - **Course visibility.** Core's vault (`api::get_events`) filters an event's own `visible` and its
+      module's, not its course's. Hiding a course writes no event this plugin observes for the user's entry.
+      A learning day now keeps only the events of a course strictly visible now (`day::readable()`), and a
+      stored day is filtered by the same rule on every read (`day::shown()`). The one rule is
+      `strip::visible_courses()`: `visible = 1` and not being deleted, from `coursemeta`, which hide and show
+      delete by key. A teaching day was already live through `c.visible = 1` in `strip::future()`, Up
+      next's learning side goes through `learning_kept()`, and its teaching side through the same SQL.
+    - **Category events.** They reached `collect()` with only core's vault behind them. Core's vault lists a
+      category's events to a member of any course below it, whatever the category's visibility. They now
+      ask `category_meta::lists_courses()`: visible or `moodle/category:viewhiddencategories`, and
+      `moodle/category:viewcourselist`, core's `can_view_category()`. `news::listable()` asks the same
+      function (ADR-017 amendment 3).
+
+    **Residuals, accepted.**
+    - A strip entry's counts, its course ids and its gate lists still name a course hidden since the
+      build, until the TTL or the user's next access event. They are numbers and times only: no name and no
+      event leaves through them, and the day the course id lights refuses the course's items.
+    - An event edited after a day was stored still shows as stored. That is decision 4's accepted lag, unchanged.
+    - An override that changes `mod/<name>:view` without moving the token cannot happen: every override write
+      is one of the three events.
+
+    Tests through the services, each with its control in the same method:
+    - `get_day_test::test_an_enrolment_that_ends_refuses_the_entry_and_its_stored_days`
+    - `…::test_a_course_hidden_since_the_build_is_named_by_no_day`
+    - `…::test_a_role_override_refuses_a_stored_teaching_day`
+    - `…::test_a_category_event_needs_the_category_listable`
+    - `get_soon_test::test_a_course_hidden_since_the_build_is_not_up_next`
+    - `observer_test::test_each_role_change_moves_the_capability_generation`
+    - `…::test_the_generation_moves_once_per_request_and_not_during_an_upgrade`
+    - `calendar_cache_test::test_until_and_the_capability_generation_make_an_entry_stale`
+    - `…::test_until_is_the_first_enrolment_instant_after_the_build`
+
+    Gates: the `aud_*` block "Audit 2026-12-06" in `mutations/gates.conf`.
 
 ## Consequences
 
