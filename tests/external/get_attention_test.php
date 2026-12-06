@@ -172,10 +172,11 @@ final class get_attention_test extends advanced_testcase {
         $this->assertSame([], $data['scheduled']);
         $this->assertSame(0, $data['counts']['invisible']);
         $this->assertSame(0, $data['counts']['archived']);
+        $this->assertSame(0, $data['counts']['locked']);
         $this->assertSame(
             [
                 'total', 'shown', 'more', 'newmore', 'favouritesmore', 'pending', 'scheduled', 'scheduledmore',
-                'invisible', 'archived',
+                'invisible', 'archived', 'locked',
             ],
             array_keys($data['counts'])
         );

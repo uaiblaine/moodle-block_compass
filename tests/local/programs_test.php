@@ -574,4 +574,137 @@ final class programs_test extends advanced_testcase {
         $this->assertArrayHasKey((int) $seed['second']->id, $this->rows_by_id($payload));
         $this->assertLessThanOrEqual(5, $reads, "a program viewer's build cost {$reads} reads; the budget is 3 + 2");
     }
+
+    /**
+     * Tier 1 counts the courses a program still holds back, so the ghost opens tier 3 for a learner whose other
+     * courses all fit the strips; the count follows the provider, so completing the previous step empties it.
+     *
+     * @return void
+     */
+    public function test_tier_one_counts_the_locked_courses_for_the_door(): void {
+        $seed = $this->seed_program();
+
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+        $this->assertSame(1, $tier['counts']['locked']);
+        $this->assertSame(0, $tier['counts']['scheduled']);
+
+        $this->complete($seed['first'], $this->user);
+        \local_unlistedcourses\access::reset_caches();
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+        $this->assertSame(0, $tier['counts']['locked']);
+    }
+
+    /**
+     * The door counts only what tier 3 lists in a category: a locked course the learner archived, or one hidden from
+     * students, is not counted; and nobody but the learner is told of their locks.
+     *
+     * @return void
+     */
+    public function test_the_door_skips_archived_hidden_and_other_viewers(): void {
+        global $DB;
+
+        $seed = $this->seed_program();
+        // Another learner of the same program, whose own answer calls the same course locked: asked for the learner,
+        // the provider would answer for them, so only the door's own guard keeps the count at zero.
+        $other = $this->getDataGenerator()->create_user();
+        $this->allocate($seed['program'], $other);
+        $this->setUser($other);
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+        $this->assertSame(0, $tier['counts']['locked'], 'another viewer was told of the learner\'s locks');
+        $this->assertSame([(int) $seed['second']->id], programs::locked_among((int) $other->id, [(int) $seed['second']->id]));
+
+        $this->setUser($this->user);
+        $this->plugingen->hide((int) $this->user->id, (int) $seed['second']->id);
+        \local_unlistedcourses\access::reset_caches();
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+        $this->assertSame(0, $tier['counts']['locked'], 'an archived locked course was counted');
+
+        unset_user_preference('block_myoverview_hidden_course_' . $seed['second']->id, $this->user);
+        $DB->set_field('course', 'visible', 0, ['id' => $seed['second']->id]);
+        \local_unlistedcourses\access::reset_caches();
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+        $this->assertSame(0, $tier['counts']['locked'], 'a hidden locked course was counted');
+
+        $DB->set_field('course', 'visible', 1, ['id' => $seed['second']->id]);
+        \local_unlistedcourses\access::reset_caches();
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+        $this->assertSame(1, $tier['counts']['locked'], 'the control: the visible, unarchived locked course counts');
+    }
+
+    /**
+     * A learner without a program's row asks the provider nothing from tier 1, even with an enrolment that starts later
+     * (a row the situations statement brings); a program learner pays at most its two statements over that twin.
+     *
+     * @return void
+     */
+    public function test_tier_one_asks_the_provider_only_for_a_program_learner(): void {
+        $this->seed_program();
+        $twin = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user((int) $twin->id, (int) $this->getDataGenerator()->create_course()->id);
+        $later = (int) $this->getDataGenerator()->create_course()->id;
+        $this->getDataGenerator()->enrol_user((int) $twin->id, $later, null, 'manual', time() + WEEKSECS);
+
+        $reads = [];
+        foreach (['twin' => $twin, 'learner' => $this->user] as $who => $user) {
+            $this->setUser($user);
+            (new attention((int) $user->id, time(), 6, 30, true))->build();
+            $asked = $this->asks_programs(fn() => (new attention((int) $user->id, time(), 6, 30, true))->build());
+            $this->assertSame($who === 'learner', $asked, $who);
+            \local_unlistedcourses\access::reset_caches();
+            $this->plugingen->simulate_new_request();
+            $meter = budget::start();
+            (new attention((int) $user->id, time(), 6, 30, true))->build();
+            $reads[$who] = $meter->reads();
+        }
+
+        $this->assertLessThanOrEqual(
+            $reads['twin'] + 2,
+            $reads['learner'],
+            "tier 1 cost a program learner {$reads['learner']} reads against {$reads['twin']} for the twin"
+        );
+    }
+
+    /**
+     * Past hidden_courses::SQL_LIMIT archived courses the statement no longer drops them, and the door drops an archived
+     * locked course in PHP: the count stays what tier 3 lists.
+     *
+     * @return void
+     */
+    public function test_the_door_skips_an_archived_locked_course_past_the_sql_limit(): void {
+        global $DB;
+
+        $seed = $this->seed_program();
+        $this->plugingen->hide((int) $this->user->id, (int) $seed['second']->id);
+        $padding = [];
+        for ($i = 0; $i < hidden_courses::SQL_LIMIT; $i++) {
+            $padding[] = [
+                'userid' => (int) $this->user->id,
+                'name' => hidden_courses::PREFIX . (900000 + $i),
+                'value' => 1,
+            ];
+        }
+        $DB->insert_records('user_preferences', $padding);
+        $this->assertGreaterThan(hidden_courses::SQL_LIMIT, count(hidden_courses::ids((int) $this->user->id)));
+
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+
+        $this->assertSame(0, $tier['counts']['locked']);
+    }
+
+    /**
+     * A course the learner also holds an enrolment in that starts later is scheduled, not locked: tier 1 reads the
+     * provider's `locked`, which its precedence decides, never the mere presence of a program's row.
+     *
+     * @return void
+     */
+    public function test_a_later_start_beside_the_program_is_scheduled_not_locked_in_tier_one(): void {
+        $seed = $this->seed_program();
+        $this->getDataGenerator()->enrol_user((int) $this->user->id, (int) $seed['second']->id, null, 'manual', time() + WEEKSECS);
+        \local_unlistedcourses\access::reset_caches();
+
+        $tier = (new attention((int) $this->user->id, time(), 6, 30, true))->build();
+
+        $this->assertSame(1, $tier['counts']['scheduled']);
+        $this->assertSame(0, $tier['counts']['locked']);
+    }
 }

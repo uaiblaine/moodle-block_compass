@@ -508,8 +508,14 @@ final class attention {
      * are ordered after every other row, so they never take the bound's room from the strip and the
      * notice; past the bound their counts are a floor too.
      *
+     * The first branch also brings the suspended rows of a program (enrol_muprog) in courses the learner holds no
+     * active enrolment in: the visible, unarchived ones are asked of the provider, and the courses it calls locked
+     * are counted, so tier 1 opens the door to tier 3 for a learner whose other courses are all held back (ADR-030
+     * amendment 1). Only a learner holding such a row pays the provider's statements; past the bound the count is a
+     * floor, like the others.
+     *
      * @return array scheduled (rows keyed by course id, soonest first, every one of them), counts
-     *               (pending, scheduled - both int), invisible (hidden courses starting later or
+     *               (pending, scheduled, locked - all int), invisible (hidden courses starting later or
      *               applied to, as tier 3 lists them: course id => row) and enrolledinvisible (hidden
      *               courses holding an active enrolment, course id => row).
      */
@@ -541,6 +547,7 @@ final class attention {
         $records = $DB->get_records_sql($sql, $params, 0, $this->situationslimit);
 
         $hidden = $this->hiddeninsql ? [] : array_flip($this->hidden);
+        $programrows = [];
         $best = [];
         $soonest = [];
         $first = [];
@@ -553,6 +560,11 @@ final class attention {
                 continue;
             }
             $type = relationship::of_record($record, $this->now);
+            // A program's row the learner cannot use yet, in a visible course they did not archive: a candidate for
+            // the door to tier 3, which lists the course as locked when the provider says so (programs::locked_among()).
+            if ($record->enrol === programs::METHOD && (int) $record->visible === 1 && !isset($hidden[$courseid])) {
+                $programrows[$courseid] = true;
+            }
             if (isset($hidden[$courseid]) || !relationship::is_shown($type)) {
                 continue;
             }
@@ -568,7 +580,7 @@ final class attention {
             }
         }
 
-        $counts = ['pending' => 0, 'scheduled' => 0];
+        $counts = ['pending' => 0, 'scheduled' => 0, 'locked' => 0];
         $scheduled = [];
         $invisible = [];
         foreach ($best as $courseid => $type) {
@@ -586,6 +598,9 @@ final class attention {
                 $counts['pending']++;
             }
         }
+
+        // A course the learner holds a scheduled or awaited row in is not locked: the provider's precedence decides.
+        $counts['locked'] = count(programs::locked_among($this->userid, array_keys($programrows)));
 
         return [
             'scheduled' => self::soonest_first($scheduled),

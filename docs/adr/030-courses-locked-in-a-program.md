@@ -9,6 +9,17 @@ owner answered question 1 on 2026-12-06: under the Programs scope a released cou
 four but its per-course program answer), ADR-015 decision 1 (the scope gains a fifth cell, drawn only for a viewer
 with programs), ADR-002 (an inventory row gains a thirteenth integer).
 
+## Amendment 1 (2026-12-06): tier 1 opens the door to the locked courses
+
+Checked in a browser with a learner holding one released step and two locked ones: the server listed the locks
+right, but the learner had no way into tier 3, because the ghost card is drawn only for active courses left over or
+for the special groups. Tier 1 now counts the courses the provider calls locked: the situations statement already
+brings a program's suspended rows in courses the learner holds no active enrolment in, so attention collects the
+visible, unarchived ones at no read and asks `programs::locked_among()` (the provider's statements, only for such a
+learner; nobody else is told of the locks). `counts.locked` draws the ghost (`ghostDrawn()`) with the line "N not yet
+released" first, before Hidden and Archived. A hidden locked course stays out of the count, as decided below. This
+answers question 2 in part: tier 1 shows no locked card, only the door and its count.
+
 ## Context
 
 The owner, 2026-12-05: in Compass the state line has "awaiting approval"; add another state, "locked in the program"
@@ -69,7 +80,8 @@ learner to their program (`access::program_page_url()`). The theme reads the sam
   rows until the upgrade's cache purge (every plugin upgrade purges MUC).
 - A program viewer's `get_inventory` costs the provider's statements over the block's budget (≤ 3 + 2 on a valid hit,
   `programs_test::test_a_program_viewer_pays_at_most_two_statements_more`); nobody else pays anything.
-- Tier 1 shows no locked course: its counts and strips read active rows. A released course is in New.
+- Tier 1 shows no locked card: its strips read active rows; it counts the locked courses for the ghost's line
+  (amendment 1). A released course is in New.
 - `timemodified` moves with any later write to a program's row (an administrator editing its end, a sync touching
   it), so such a write makes a released course new again. enrol_muprog writes the row at the allocation and at the
   release; a later edit is rare and the cost is one course back in New, never a course shown that should not be.
@@ -81,7 +93,7 @@ learner to their program (`access::program_page_url()`). The theme reads the sam
 
 1. ~~Under the Programs scope, where does a released course lead?~~ Answered 2026-12-06: the course. The constant
    `RELEASED_UNDER_PROGRAMS` in `js/esm/src/rowlink.ts` keeps the other answer one word away.
-2. Tier 1: should a locked course show anywhere (a count beside *Awaiting*, a line of its own)? Today it does not.
+2. Tier 1: should a locked course show anywhere beyond the ghost's line (amendment 1), as a card or beside *Awaiting*?
 3. The open-courses line (ADR-017) may list a course whose enrolment the program holds back, if it also has an open
    route; is that wanted?
 

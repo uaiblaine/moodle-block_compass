@@ -3,7 +3,7 @@
     "outfile": "build/bundle.js",
     "sources": {
         "src/Archive.tsx": "88c18fdbcb7206436cfaf7e8b5aa5d4375896bda",
-        "src/Block.tsx": "c217dd7656ad896a098f267060e9929893754e99",
+        "src/Block.tsx": "6fcdb432b49196bfb223cde7685e2c6d0af1c151",
         "src/CalendarCard.tsx": "a3cae7dd8c99107c5262558f06d24ab1b86a0d5a",
         "src/CalendarLine.tsx": "ab5079a1a505c364f8b7a8bdc54820d019c34be0",
         "src/CalendarStrip.tsx": "de48510b5b42fbf26a8db0e02f8d48e608a44bdf",
@@ -45,7 +45,7 @@
         "src/rowdetails.ts": "f8eafc47b0e8d6d65e075f7d0c4e7623103a90f6",
         "src/rowlink.ts": "3690880c813552e68ad7fc0e8076d96641948eef",
         "src/str.ts": "3df7637481092c21701022985a5914207e4fe7fc",
-        "src/tier1shape.ts": "05e6717c65b4050d1c5da367b59222856f70dc8d",
-        "src/types.ts": "90e8cb45418aa43202b6277a14e9c8a0b1fa880d"
+        "src/tier1shape.ts": "92694ea651d902c437e07efbb7145ae0a0a46166",
+        "src/types.ts": "6e26b5ee897fecd944eaec0642e17a6b9f91a4d1"
     }
 }

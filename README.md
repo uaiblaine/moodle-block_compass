@@ -29,8 +29,9 @@ what I was doing, what just arrived, what I marked as mine, and what is due.
   you left off*, *New enrolments*, *Starts soon* and *My favourites*. A strip that overflows
   says so in its heading ("+4 new").
 - **Tier 2, frontier.** One ghost card that only counts: "+87 other courses". Counting is
-  cheap; rendering is not. A line under the count names the *Hidden* and *Archived* groups of
-  *All courses* when they hold something ("3 hidden · 1 archived"), and when every other course
+  cheap; rendering is not. A line under the count names the courses a program still holds back and
+  the *Hidden* and *Archived* groups of *All courses* when they hold something ("2 not yet released ·
+  3 hidden · 1 archived"), and when every other course
   fits the strips the card is drawn for that line alone, as *Explore all*, so those groups are
   never out of reach.
 - **Tier 3, exploration.** *All courses*, grouped by category, with a side index and one filter
@@ -154,8 +155,8 @@ All courses and the Compass page
 
 *All courses* opens from the ghost card or from a strip's "+N" link. The ghost is there whenever
 *All courses* has something tier 1 does not show, its *Hidden* and *Archived* groups included: a
-teacher whose every course is hidden, or a learner whose other courses are all archived, gets it
-with no count, as *Explore all* over the line naming the two groups. Above it sits one compact
+teacher whose every course is hidden, or a learner whose other courses are all archived or held
+back by a program, gets it with no count, as *Explore all* over the line naming them. Above it sits one compact
 filter bar, 40 px tall, the one the plugin shares with the other Dimensions surfaces (the fleet
 Design System's), in this order:
 

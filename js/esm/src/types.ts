@@ -74,7 +74,8 @@ export type CourseCard = {
  * scheduled counts the courses whose enrolment starts later, which total never includes: they
  * are not active, and the ghost stands for active courses only. invisible and archived are tier 3's
  * Hidden and Archived headers, which total never includes either: the ghost names them on a line of
- * its own and is drawn for them alone when nothing else is left to count (ADR-022).
+ * its own and is drawn for them alone when nothing else is left to count (ADR-022); so is locked, the courses a
+ * program still holds back, listed in their categories (ADR-030 amendment 1).
  */
 export type Counts = {
     total: number,
@@ -89,6 +90,8 @@ export type Counts = {
     invisible: number,
     // Archived courses with an active enrolment, a hidden one only where it may be seen: the Archived header.
     archived: number,
+    // Visible courses a program still holds back, which tier 3 lists as not yet released (ADR-030 amendment 1).
+    locked: number,
 };
 
 /** The whole tier 1 payload. */

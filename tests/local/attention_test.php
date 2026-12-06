@@ -190,7 +190,10 @@ final class attention_test extends advanced_testcase {
         $this->assertSame(1, (int) $tier['new'][(int) $new->id]->isfavourite);
         $this->assertSame(1, (int) $tier['favourites'][(int) $continue->id]->isfavourite);
         // The counts are the true totals and do not move with the strips: five favourites, three shown.
-        $this->assertSame(['total' => 5, 'new' => 1, 'favourites' => 5, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 5, 'new' => 1, 'favourites' => 5, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
 
         // The strip hides only when there is no favourite at all: a smaller cap still lists.
         $this->assertSame([(int) $continue->id], $this->ids($this->build(1)['favourites']));
@@ -288,7 +291,10 @@ final class attention_test extends advanced_testcase {
         $reads = $meter->reads();
 
         $this->assertSame([(int) $accessed->id], $this->ids($tier['continue']));
-        $this->assertSame(['total' => 1, 'new' => 0, 'favourites' => 0, 'pending' => 1, 'scheduled' => 1], $tier['counts']);
+        $this->assertSame(
+            ['total' => 1, 'new' => 0, 'favourites' => 0, 'pending' => 1, 'scheduled' => 1, 'locked' => 0],
+            $tier['counts']
+        );
         $this->assertSame(5, $reads, "attention::build() with both notice counts cost {$reads} reads; the budget is 5.");
     }
 
@@ -342,7 +348,7 @@ final class attention_test extends advanced_testcase {
 
         $counts = $this->build(3, 30, true)['counts'];
 
-        $this->assertSame(['total' => 1, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 2], $counts);
+        $this->assertSame(['total' => 1, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 2, 'locked' => 0], $counts);
         $this->assertSame(0, (new attention($this->userid, self::NOW, 3, 30, false))->build()['counts']['pending']);
         $this->assertSame(2, (new attention($this->userid, self::NOW, 3, 30, false))->build()['counts']['scheduled']);
         // Control: at the start the later enrolments are active courses, so nothing starts later.
@@ -874,7 +880,10 @@ final class attention_test extends advanced_testcase {
         // The only active star is on the course New shows, and the favourites strip lists it too;
         // the three inactive stars are on courses the strip must not reach.
         $this->assertSame([(int) $fresh['control']->id], $this->ids($tier['favourites']));
-        $this->assertSame(['total' => 2, 'new' => 1, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 2, 'new' => 1, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
     }
 
     /**
@@ -936,7 +945,7 @@ final class attention_test extends advanced_testcase {
             $this->assertSame([], $this->ids($tier['new']), $who);
             $this->assertSame([], $this->ids($tier['favourites']), $who);
             $this->assertSame([], $this->ids($tier['scheduled']), $who);
-            $counts = ['total' => 1, 'new' => 0, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0];
+            $counts = ['total' => 1, 'new' => 0, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0, 'locked' => 0];
             $this->assertSame($counts, $tier['counts'], $who);
             // The holder meets each hidden course once, on the line; the prohibit at the category takes that away.
             $this->assertSame($who === 'holder' ? 3 : 0, $tier['special']['invisible'], $who);
@@ -1031,7 +1040,10 @@ final class attention_test extends advanced_testcase {
         $this->assertSame([(int) $continue->id], $this->ids($tier['continue']));
         $this->assertSame([(int) $new->id], $this->ids($tier['new']));
         $this->assertSame([], $this->ids($tier['favourites']));
-        $this->assertSame(['total' => 2, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 2, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
 
         // With the last access gone the site course is a candidate for New instead, and
         // is refused there too; the control is still returned, so the query did run.
@@ -1070,7 +1082,10 @@ final class attention_test extends advanced_testcase {
         $this->assertSame([(int) $fresh->id], $this->ids($tier['new']));
         $this->assertSame([], $this->ids($tier['favourites']));
         // The one star in the fixture is on an archived course, so it counts for nothing.
-        $this->assertSame(['total' => 2, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 2, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
     }
 
     /**
@@ -1131,7 +1146,10 @@ final class attention_test extends advanced_testcase {
         $this->assertArrayNotHasKey((int) $archived->id, $tier['continue']);
         // Two active courses, one archived: the chunked subtraction leaves exactly one; and of the
         // two later starts the archived one is dropped in PHP.
-        $this->assertSame(['total' => 1, 'new' => 0, 'favourites' => 0, 'pending' => 0, 'scheduled' => 1], $tier['counts']);
+        $this->assertSame(
+            ['total' => 1, 'new' => 0, 'favourites' => 0, 'pending' => 0, 'scheduled' => 1, 'locked' => 0],
+            $tier['counts']
+        );
         $this->assertSame([$listedlater], $this->ids($tier['scheduled']));
         // The Archived header's count on the same path (ADR-022): the chunk's own visible archived
         // course, and nothing of the archived later start, which tier 3's archive never lists.
@@ -1180,7 +1198,10 @@ final class attention_test extends advanced_testcase {
 
         $this->assertSame([(int) $newest->id, (int) $middle->id], $this->ids($tier['continue']));
         $this->assertSame([(int) $oldest->id], $this->ids($tier['favourites']));
-        $this->assertSame(['total' => 3, 'new' => 0, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 3, 'new' => 0, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
     }
 
     /**
@@ -1219,7 +1240,10 @@ final class attention_test extends advanced_testcase {
         $this->assertSame([(int) $twice->id], $this->ids($tier['new']));
         $this->assertSame('self', $tier['new'][(int) $twice->id]->enrol);
         $this->assertSame(self::NOW - 5 * DAYSECS, (int) $tier['new'][(int) $twice->id]->timecreated);
-        $this->assertSame(['total' => 2, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 2, 'new' => 1, 'favourites' => 0, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
     }
 
     /**
@@ -1251,7 +1275,10 @@ final class attention_test extends advanced_testcase {
 
         $tier = $this->build(5);
 
-        $this->assertSame(['total' => 2, 'new' => 1, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0], $tier['counts']);
+        $this->assertSame(
+            ['total' => 2, 'new' => 1, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
+            $tier['counts']
+        );
         // Control: the one star that counts is the one the strips can also reach.
         $this->assertSame([(int) $fresh->id], $this->ids($tier['new']));
     }
@@ -1328,7 +1355,7 @@ final class attention_test extends advanced_testcase {
         foreach ($tiers as $state => $tier) {
             $this->assertSame([(int) $accessed->id], $this->ids($tier['continue']), "continue with favourites {$state}");
             $this->assertSame(
-                ['total' => 2, 'new' => 0, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0],
+                ['total' => 2, 'new' => 0, 'favourites' => 1, 'pending' => 0, 'scheduled' => 0, 'locked' => 0],
                 $tier['counts'],
                 "counts with favourites {$state}"
             );

@@ -27,7 +27,7 @@ const VERSION = 1;
 const MAX_CARDS = 24;
 let held = null;
 const drawsCompletion = /* @__PURE__ */ __name((card) => card.hascompletion || Boolean(card.teacher), "drawsCompletion");
-const ghostDrawn = /* @__PURE__ */ __name((counts) => counts.more > 0 || counts.invisible > 0 || counts.archived > 0, "ghostDrawn");
+const ghostDrawn = /* @__PURE__ */ __name((counts) => counts.more > 0 || counts.invisible > 0 || counts.archived > 0 || counts.locked > 0, "ghostDrawn");
 const settledShape = /* @__PURE__ */ __name((data, strips, favouritesenabled, pendingenabled) => {
   const cards = strips.flatMap((strip) => data[strip.name]);
   if (cards.some((card) => card.pending)) {
