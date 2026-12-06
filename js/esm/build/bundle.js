@@ -696,7 +696,7 @@ import{Fragment as mm,useCallback as es,useEffect as io,useMemo as gi,useRef as 
  * starts later - opens its enrolment page; one they wait for in a program (lock) opens the page that leads to their
  * program (purl, built by local_unlistedcourses on the server: the one program's page, or the list of their programs
  * when several hold the course). A released course of their programs, under the Programs scope, opens what
- * RELEASED_UNDER_PROGRAMS says: the owner has not decided yet, and the recommendation, the course, is what ships.
+ * RELEASED_UNDER_PROGRAMS says: the course, the owner's answer (ADR-030 question 1).
  *
  * The program page's address comes from the server, so it is followed only when it is this site's: anything else
  * falls back to the address built from the id.

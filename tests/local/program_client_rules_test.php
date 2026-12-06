@@ -32,8 +32,8 @@ use PHPUnit\Framework\Attributes\CoversNothing;
  * Where a row leads, the Programs scope and the locked pill, read from the sources: no JavaScript runner holds them.
  *
  * One function decides where every tier 3 row leads (js/esm/src/rowlink.ts): a locked row leads to its program page,
- * and only to one of this site's; a released row under the Programs scope leads where the owner's open decision says,
- * the course until they answer. The Programs scope is drawn only for a viewer the payload says has programs, and falls
+ * and only to one of this site's; a released row under the Programs scope leads to the course, the owner's answer
+ * (ADR-030 question 1). The Programs scope is drawn only for a viewer the payload says has programs, and falls
  * back to All when a remembered one outlives their programs. A locked row is not enrolled, so it gets no progress, no
  * star and no archive action, and its pill is the scheduled triple.
  *
@@ -59,7 +59,7 @@ final class program_client_rules_test extends advanced_testcase {
 
     /**
      * A locked row leads to the program page the server sent, only when it is this site's; a released row under
-     * the Programs scope leads to the course until the owner decides otherwise.
+     * the Programs scope leads to the course, as the owner decided.
      *
      * @return void
      */

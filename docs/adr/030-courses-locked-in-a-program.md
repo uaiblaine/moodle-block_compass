@@ -1,7 +1,7 @@
 # ADR-030: Courses locked in a program, the Programs scope and a release as the enrolment date
 
-**Status:** Proposed (2026-12-06). Written with the code, on the owner's three requests of 2026-12-05 (below); it flips
-to Accepted in the implementation commit, once the owner has read it and answered question 1.
+**Status:** Accepted (2026-12-06). Written with the code, on the owner's three requests of 2026-12-05 (below); the
+owner answered question 1 on 2026-12-06: under the Programs scope a released course opens the course.
 **Date:** 2026-12-06
 **Phase:** phase 3 of the fleet's "locked in a program" effort (phase 1 in `local_unlistedcourses`, phase 2 in
 `theme_dimensions`). 5.3 only (`main` = `MOODLE_503_STABLE`): programs are a 5.3 plugin family.
@@ -53,7 +53,8 @@ learner to their program (`access::program_page_url()`). The theme reads the sam
    `explore::CHIPS` and the scope gain `programs`; the payload carries `programs: true` only while a course of the
    viewer's programs is listed in some group (archived included), in paged mode too, and the line draws the cell for
    that viewer alone. A remembered Programs scope whose viewer no longer has programs falls back to All. Under the
-   scope a released course opens what `RELEASED_UNDER_PROGRAMS` says (question 1); everywhere else it opens the course.
+   scope a released course opens the course too (the owner's answer, `RELEASED_UNDER_PROGRAMS = 'course'`); only a
+   locked one opens the program page.
 5. **A program's row is received when it is released.** `inventory::since()` (PHP) and `attention::since_sql()` (its
    SQL twin, a `CASE` on `e.enrol`, the same on PostgreSQL and MariaDB) answer `timemodified` for a row on the
    `muprog` method and `timecreated` for any other; New (tiers 1 and 3), the counts, the row each course keeps, the
@@ -78,8 +79,8 @@ learner to their program (`access::program_page_url()`). The theme reads the sam
 
 ## Questions for the owner
 
-1. **Under the Programs scope, where does a released course lead: the course (shipped) or the program page?** One
-   constant, `RELEASED_UNDER_PROGRAMS` in `js/esm/src/rowlink.ts`, answers it.
+1. ~~Under the Programs scope, where does a released course lead?~~ Answered 2026-12-06: the course. The constant
+   `RELEASED_UNDER_PROGRAMS` in `js/esm/src/rowlink.ts` keeps the other answer one word away.
 2. Tier 1: should a locked course show anywhere (a count beside *Awaiting*, a line of its own)? Today it does not.
 3. The open-courses line (ADR-017) may list a course whose enrolment the program holds back, if it also has an open
    route; is that wanted?

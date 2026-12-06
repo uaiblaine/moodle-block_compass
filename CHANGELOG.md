@@ -18,7 +18,7 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
 - **Courses locked in a program** (ADR-030). A course a program (tool_muprog) still holds back is listed in tier 3
   with the *Not yet released* status label and the date it opens, or "after the previous step", and leads to the page
   that takes the learner to their program. A **Programs** scope lists every course of the viewer's programs, locked or
-  released, and is drawn only for a viewer who has one. Compass asks `local_unlistedcourses` (now 2026100517 or later)
+  released (a released one opens the course), and is drawn only for a viewer who has one. Compass asks `local_unlistedcourses` (now 2026100517 or later)
   for the current user's programs on every request, never caches the answer, and prints no program name.
 - A course a program releases is **new from the release**: an enrolment row on a program's method counts from its last
   change, not from the allocation, in New, the counts and dormancy (tiers 1 and 3).
