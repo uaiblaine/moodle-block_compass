@@ -412,6 +412,80 @@ final class get_strip_test extends advanced_testcase {
     }
 
     /**
+     * A learner's own override in a course outside the strip's learning set adds no past work (audit 2026-12-07,
+     * round 3, N-01).
+     *
+     * Core stores a user override of a quiz with no course id and the learner's user id (quiz_update_events()),
+     * so the vault finds it by the user, whatever course ids it was asked for, and gives it its module's course
+     * afterwards (event_abstract_factory). Two courses, each with a quiz the learner was given an override for,
+     * opened two days ago with no close: an open action, late. One course is hidden, so strip::courses() leaves
+     * it out of the learning set; the learner holds moodle/course:viewhiddencourses there, so core's vault keeps
+     * the event (container.php, the bail-out check: the activity is uservisible and the hidden course viewable).
+     * The convenient fact, asserted: core's own calendar API returns the hidden course's override to this
+     * learner. The control, in the same answer: the visible course's override counts as late work.
+     *
+     * @return void
+     */
+    public function test_an_override_of_a_course_outside_the_learning_set_adds_no_past_work(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $quizgen = $gen->get_plugin_generator('mod_quiz');
+        $now = time();
+        $user = $gen->create_user();
+        $courses = [];
+        $quizzes = [];
+        foreach (['kept' => 1, 'outside' => 0] as $name => $visible) {
+            $courses[$name] = $gen->create_course(['visible' => $visible]);
+            $gen->enrol_user($user->id, $courses[$name]->id, 'student');
+            $quizzes[$name] = $quizgen->create_instance(['course' => $courses[$name]->id, 'timeopen' => 0, 'timeclose' => 0]);
+            $quizgen->create_override([
+                'quiz' => $quizzes[$name]->id,
+                'userid' => $user->id,
+                'timeopen' => $now - 2 * DAYSECS,
+            ]);
+        }
+        $ids = array_map(fn(\stdClass $course): int => (int) $course->id, $courses);
+        $outsidectx = \core\context\course::instance($ids['outside']);
+        $studentrole = (int) $DB->get_field('role', 'id', ['shortname' => 'student']);
+        assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $studentrole, $outsidectx);
+        $this->setUser($user);
+
+        $this->assertSame(
+            0,
+            (int) $DB->get_field('event', 'courseid', ['modulename' => 'quiz', 'instance' => $quizzes['outside']->id,
+                'userid' => $user->id]),
+            'Core stores the override with no course id.'
+        );
+        $vault = \core_calendar\local\api::get_events(
+            $now - 3 * DAYSECS,
+            $now,
+            null,
+            null,
+            null,
+            null,
+            0,
+            CALENDAR_EVENT_TYPE_ACTION,
+            [(int) $user->id],
+            [],
+            [$ids['kept']],
+            []
+        );
+        $this->assertContains(
+            $ids['outside'],
+            array_map(fn($event): int => (int) $event->get_course()->get('id'), $vault),
+            'The convenient fact: core\'s vault returns the hidden course\'s override, asked only for the kept course.'
+        );
+
+        $data = $this->call();
+
+        $learning = array_merge(...array_column($data['views']['learning']['days'], 'courseids'));
+        $this->assertContains($ids['kept'], $learning, 'Control: the kept course\'s override is late work.');
+        $this->assertSame(1, array_sum(array_column($data['views']['learning']['days'], 'late')), 'One late item alone.');
+        $this->assertNotContains($ids['outside'], $learning);
+    }
+
+    /**
      * A submitted submission, latest attempt, written as mod_assign stores it.
      *
      * @param int $assignid The assignment instance.
