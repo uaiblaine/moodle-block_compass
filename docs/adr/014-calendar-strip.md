@@ -1365,6 +1365,22 @@ with. The decision text above is kept as the maintainer reviewed it.
 
     Gates: the `aud2_*` block "Re-audit 2026-12-07" in `mutations/gates.conf`. `aud_capgen_once`,
     `aud_stored_day_shown` and `aud_visible_courses_rule` were re-pointed at the moved code.
+18. **The past's own overrides (audit round 3, 2026-12-07; N-01).** `strip::past()` asks core's vault with the
+    user's id, so the vault also returns the learner's own overrides, which core stores with no course
+    (`quiz_update_events()`, `lesson_update_events()`, an assignment's extension) whatever course ids were
+    asked; the factory then gives each its module's course. Core's bail-out check refuses an activity that is
+    not uservisible and a hidden course to a viewer without `moodle/course:viewhiddencourses`, but asks
+    `is_enrolled()` without `onlyactive` and nothing about the strip's learning set. So an override in a
+    hidden course the learner may view, or in any course the set leaves out, was counted late or done and
+    named in the day's `courseids`. `past()` now keeps an event only when its course is 0, the site or one of
+    the courses it was asked for: the rule `day::readable()` already applies to a day's events. The finding's
+    second half (ask `uservisible` again) was not taken: core's bail-out asks it before the event exists, so
+    a second check could never be the one that refuses, and its mutation would redden nothing. No read is
+    added.
+
+    Test: `get_strip_test::test_an_override_of_a_course_outside_the_learning_set_adds_no_past_work`, with the
+    kept course's override as its control and core's vault returning the hidden course's override asserted
+    first. Gate: `aud3_past_course_set` in `mutations/gates.conf`.
 
 ## Consequences
 

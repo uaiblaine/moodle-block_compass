@@ -11,6 +11,17 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100557)
+
+### Security
+
+- **The strip's past counts no override of a course outside the learning set** (audit round 3, 2026-12-07, N-01;
+  ADR-014 amendment 18). Core stores a learner's own override (a quiz's or a lesson's dates, an assignment's
+  extension) with no course and finds it by the user, whatever courses were asked. So `strip::past()` counted
+  the override as late or done work and named its course in the day, for a hidden course the learner may view
+  or any course the strip leaves out. The past now keeps an event only of the site or of a course it was asked
+  for, the rule a day's events already follow. No read is added.
+
 ## Unreleased (2026100556)
 
 ### Security

@@ -2065,11 +2065,17 @@ final class strip {
      * still open. Every other past action event is dropped, or counted done when completion
      * recorded it: one statement over the remaining events' course modules, only when there are
      * any. gradingdue is skipped: grading work comes from the counted statement.
+     * The vault finds a learner's own override by the user, not by the course ids: core stores it with
+     * no course (quiz_update_events(), lesson_update_events(), an assignment's extension) and gives it its
+     * module's course afterwards (event_abstract_factory). So an event counts only when its course is 0,
+     * the site, or one of $courseids, the rule of {@see day::readable()} (audit 2026-12-07, round 3,
+     * N-01). Whether the activity is uservisible and its course viewable is core's own bail-out check
+     * (container.php), asked before the event exists; the plugin does not ask it again.
      * Index (the completion read): course_modules_completion unique (userid, coursemoduleid).
      * Bound: the ids asked.
      *
      * @param int $userid The current user.
-     * @param int[] $courseids The learning courses; SITEID is added here.
+     * @param int[] $courseids The learning courses, as the caller narrowed them; SITEID is added here.
      * @param int[] $groupids The user's groups in them.
      * @param int $from First instant, inclusive.
      * @param int $to Last instant, inclusive (the vault's timesort upper bound is <=).
@@ -2096,6 +2102,7 @@ final class strip {
             true,
             true
         );
+        $named = array_flip(array_map('intval', $courseids));
         $items = [];
         $pending = [];
         foreach ($events as $event) {
@@ -2103,6 +2110,9 @@ final class strip {
                 continue;
             }
             $courseid = $event->get_course() ? (int) $event->get_course()->get('id') : 0;
+            if ($courseid !== 0 && $courseid !== (int) SITEID && !isset($named[$courseid])) {
+                continue;
+            }
             $day = self::local_day($event->get_times()->get_sort_time()->getTimestamp(), $tz);
             if ($event instanceof action_event_interface && $event->get_action()->is_actionable()) {
                 $items[] = ['day' => $day, 'kind' => 'late', 'courseid' => $courseid];
