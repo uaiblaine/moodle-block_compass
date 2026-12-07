@@ -11,6 +11,31 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100556)
+
+### Security
+
+- **A long process moves the capability generation for every later role change** (re-audit 2026-12-07, R-01;
+  ADR-014 amendment 17). The generation was written once per process. A cron run with keepalive, or a sync
+  script, wrote it at its first role change and never again until it ended, so entries built under that token
+  outlived a later revocation. A change now writes unless the process wrote less than a second ago (core's
+  clock), and a role save still writes once. The write at the process's end is kept, registered once.
+- **Opening a counted strip adds nothing of a course hidden since the count** (R-02). Completing a counted-only
+  entry counted the deferred grading work and the past work of a course hidden between `get_strip_counts` and
+  `get_strip`. Both now ask the stored days' rule (`strip::visible_courses()`). The completion budget is
+  unchanged.
+- **A stored day drops the events of a category no longer listable to the viewer** (R-02). A category event has
+  no course, so a day opened before its category was hidden, or before the viewer lost
+  `moodle/category:viewcourselist` there, kept listing it for up to 30 minutes. The day now records each
+  category event's category in a member that never leaves the server. A reopened day asks
+  `category_meta::lists_courses()` again, the rule of the strip's build and of the open-courses line, and
+  still costs two reads.
+- **The shell's props carry no raw `<`, `>`, `&`, `'` or `"` inside a value** (R-03). The block's JSON is
+  encoded with `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`. Core's react helper already
+  re-encodes it, so this is defence in depth. An encoding failure still never takes the Dashboard down.
+- **`session.php` refuses a site administrator** (R-03), as its comment promised. Before, a `demo.*` account
+  holding the role was signed in. The tool ships in no release package.
+
 ## Unreleased (2026100555)
 
 ### Security

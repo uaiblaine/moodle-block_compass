@@ -1317,11 +1317,54 @@ with. The decision text above is kept as the maintainer reviewed it.
     - `…::test_a_category_event_needs_the_category_listable`
     - `get_soon_test::test_a_course_hidden_since_the_build_is_not_up_next`
     - `observer_test::test_each_role_change_moves_the_capability_generation`
-    - `…::test_the_generation_moves_once_per_request_and_not_during_an_upgrade`
+    - `…::test_the_generation_moves_once_a_second_and_not_during_an_upgrade` (renamed by amendment 17)
     - `calendar_cache_test::test_until_and_the_capability_generation_make_an_entry_stale`
     - `…::test_until_is_the_first_enrolment_instant_after_the_build`
 
     Gates: the `aud_*` block "Audit 2026-12-06" in `mutations/gates.conf`.
+17. **What amendment 16's fixes left open (re-audit, 2026-12-07; R-01, R-02).** Three gaps, each a door the
+    previous round did not reach.
+    - **R-01: the generation in a long process.** Amendment 16 wrote the token at the first capability
+      event of a process and then never again until shutdown. A web request ends within seconds, but a
+      long CLI process does not (cron with keepalive, a sync script): a revocation an hour after an earlier
+      change in the same process left every entry built under the first token current until the process
+      ended, or until the TTL if it was killed. The once-per-process flag is now a one-second cooldown on
+      core's clock (`\core\clock`): a change writes at once unless this process wrote less than
+      `capability_generation::COOLDOWN` seconds ago. A role save, which raises its events within a second,
+      still writes once. The shutdown write is kept and registered once per process. The window left is an
+      entry built in the same second as a write while a change of that second followed it, until the next
+      write or the process's end. No write during install or upgrade, as before.
+    - **R-02: completing a counted-only entry.** `strip::complete()` turned the entry's deferred grading
+      candidates and its learning set into items with no visibility check. A course hidden between
+      `get_strip_counts` and `get_strip` contributed grading work and past work. `deferred_grading()` now
+      skips a course the strip may not name, through the same rule as `strip::visible_courses()` (one private
+      function, `names_course()`), and the past part runs over `visible_courses($sets['learning'])`. The
+      budget is unchanged (6 to complete, 7 with `block_feedback_tracker`): the course layer is warm there.
+    - **R-02: a stored day's category events.** `day::shown()` filtered only items with a course, so a
+      category event (courseid 0) in a day stored before its category was hidden, or before the viewer lost
+      `moodle/category:viewcourselist` there, stayed listed until the TTL. The owner chose option A: a built
+      day records each category event's category in an internal member, `day::CATEGORIES` (event id =>
+      category id; the learning view from core's entity, the teaching view from the counted statement's
+      row), stored with the day and never returned. `day::get()` removes it from a fresh day, and `shown()`
+      from a reopened one. `shown()` drops each recorded event whose category `category_meta::lists_courses()`
+      no longer allows the viewer, or that the category layer no longer holds. That is the rule
+      `strip::collect()` and `news::listable()` ask. A reopened day stays at 2 reads with the category layer
+      warm; a cold layer costs one statement for its misses. A day stored before this version has no member
+      and keeps its category events, but the upgrade purges every cache.
+
+    Tests through the services, each with its control in the same method:
+    - `observer_test::test_a_later_change_in_the_same_process_moves_the_generation_again`
+    - `…::test_the_shutdown_write_is_registered_once_per_process`
+    - `…::test_the_generation_moves_once_a_second_and_not_during_an_upgrade`
+    - `get_strip_test::test_a_course_hidden_before_the_open_strip_completes_the_count_adds_nothing`
+    - `get_day_test::test_a_category_hidden_since_a_day_was_stored_lists_none_of_its_events`
+    - `…::test_a_category_no_longer_listable_since_a_day_was_stored_lists_none_of_its_events`. The override
+      moves the generation, which refuses the whole entry, so the test puts the old token back to prove that
+      `shown()` filters by itself.
+    - `get_day_budget_test::test_a_reopened_day_with_a_category_event_costs_two_reads_with_the_category_layer_warm`
+
+    Gates: the `aud2_*` block "Re-audit 2026-12-07" in `mutations/gates.conf`. `aud_capgen_once`,
+    `aud_stored_day_shown` and `aud_visible_courses_rule` were re-pointed at the moved code.
 
 ## Consequences
 

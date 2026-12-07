@@ -1,1 +1,1 @@
-s/if \(\(int\) \$course\['visible'\] === 1 && !course_meta::is_being_deleted/if (!course_meta::is_being_deleted/;
+s/return \(int\) \$course\['visible'\] === 1 && !course_meta::is_being_deleted/return !course_meta::is_being_deleted/;
