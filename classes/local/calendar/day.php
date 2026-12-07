@@ -430,7 +430,8 @@ final class day {
      * (the entity's course; a module event core stored without one is given its module's,
      * event_abstract_factory) is 0, the site, or one of $courseids that {@see strip::visible_courses()} keeps.
      * One filter over every event, after the vault: a group event or a learner's own override is found by its
-     * group or user, not by the course ids, and goes too.
+     * group or user, not by the course ids, and goes too. The strip's past applies the same rule
+     * ({@see strip::past()}).
      *
      * @param event_interface[] $events From events().
      * @param int[] $courseids The learning courses the events were asked for.
