@@ -317,7 +317,10 @@ class block implements renderable, templatable {
         }
 
         return [
-            'props' => json_encode($props),
+            // Printed raw into an attribute by the template: every character that could close the attribute or
+            // open a tag leaves as a \u escape. No JSON_THROW_ON_ERROR: a label that fails to encode must not
+            // take the Dashboard down.
+            'props' => json_encode($props, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT),
             'tier1' => $skeleton,
             'calendarhead' => $calendar === null ? null : self::calendar_head($calendar, $props['icons']),
         ];

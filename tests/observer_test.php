@@ -1155,7 +1155,7 @@ final class observer_test extends advanced_testcase {
      *
      * assign_capability() raises capability_assigned, unassign_capability() capability_unassigned and
      * delete_role() role_deleted (lib/accesslib.php), none naming a user. Each change runs in a request of its
-     * own (the flag that saves writes is per process). The control, before each: a role assigned to a user,
+     * own (the cooldown that saves writes is per process). The control, before each: a role assigned to a user,
      * which is access_changed()'s and must not move it.
      *
      * @return void
@@ -1185,16 +1185,18 @@ final class observer_test extends advanced_testcase {
     }
 
     /**
-     * The generation moves once per request however many capabilities a save changes, and never during an
+     * The generation moves once a second however many capabilities a save changes, and never during an
      * upgrade, when core assigns every capability of every plugin.
      *
-     * Control: the same assignment with the upgrade flag cleared, in a new request, moves it.
+     * The clock is frozen, so the two assignments fall in one second whatever the machine's speed. Control: the
+     * same assignment with the upgrade flag cleared, in a new request, moves it.
      *
      * @return void
      */
-    public function test_the_generation_moves_once_per_request_and_not_during_an_upgrade(): void {
+    public function test_the_generation_moves_once_a_second_and_not_during_an_upgrade(): void {
         global $CFG;
 
+        $this->mock_clock_with_frozen();
         $role = $this->getDataGenerator()->create_role();
         $system = \core\context\system::instance();
         $plugin = $this->getDataGenerator()->get_plugin_generator('block_compass');
@@ -1204,7 +1206,7 @@ final class observer_test extends advanced_testcase {
         $first = capability_generation::current();
         $this->assertNotSame($before, $first);
         assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $role, $system);
-        $this->assertSame($first, capability_generation::current(), 'A second capability of the same request.');
+        $this->assertSame($first, capability_generation::current(), 'A second capability in the same second.');
 
         $plugin->simulate_new_request();
         $CFG->upgraderunning = time();
@@ -1217,5 +1219,71 @@ final class observer_test extends advanced_testcase {
 
         assign_capability('moodle/course:viewhiddenactivities', CAP_ALLOW, $role, $system);
         $this->assertNotSame($first, capability_generation::current(), 'Control: the same request after the upgrade.');
+    }
+
+    /**
+     * A long process (cron with keepalive, a sync script) moves the generation again for a change a second or
+     * more after its last write (re-audit 2026-12-07, R-01).
+     *
+     * One process throughout: no simulated request between the changes, so a per-process "already bumped" flag
+     * would keep the first token until shutdown, and every entry built under it would stay current after the
+     * revocation. The convenient fact: the change in the same second as the write does not move it (the
+     * cooldown); the control is the clock moved a second on, the same kind of change, which must.
+     *
+     * @return void
+     */
+    public function test_a_later_change_in_the_same_process_moves_the_generation_again(): void {
+        $clock = $this->mock_clock_with_frozen();
+        $role = $this->getDataGenerator()->create_role();
+        $system = \core\context\system::instance();
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+        assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system);
+        $first = capability_generation::current();
+        assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $role, $system);
+        $this->assertSame($first, capability_generation::current(), 'The same second: the cooldown holds the write.');
+
+        $clock->bump(1);
+        unassign_capability('moodle/category:viewcourselist', $role, $system);
+
+        $second = capability_generation::current();
+        $this->assertNotSame($first, $second, 'A revocation a second later in the same process.');
+        $clock->bump(HOURSECS);
+        unassign_capability('moodle/category:viewhiddencategories', $role, $system);
+        $this->assertNotSame($second, capability_generation::current(), 'And an hour later, as cron with keepalive runs.');
+    }
+
+    /**
+     * The write at the end of the process is registered once, however many seconds the bumps span.
+     *
+     * The control is the first bump, which registers it; the later ones, each in a second of its own and each
+     * writing at once, add nothing to core's shutdown list.
+     *
+     * @return void
+     */
+    public function test_the_shutdown_write_is_registered_once_per_process(): void {
+        $clock = $this->mock_clock_with_frozen();
+        $role = $this->getDataGenerator()->create_role();
+        $system = \core\context\system::instance();
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+        $registered = function (): int {
+            $callbacks = (new \ReflectionProperty(\core_shutdown_manager::class, 'callbacks'))->getValue();
+
+            return count(array_filter(
+                $callbacks,
+                fn(array $callback): bool => $callback[0] === [capability_generation::class, 'write']
+            ));
+        };
+        $before = $registered();
+
+        assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system);
+        $this->assertSame($before + 1, $registered(), 'Control: the first bump registers the shutdown write.');
+        foreach (['moodle/category:viewhiddencategories', 'moodle/course:viewhiddencourses'] as $capability) {
+            $clock->bump(1);
+            $generation = capability_generation::current();
+            assign_capability($capability, CAP_ALLOW, $role, $system);
+            $this->assertNotSame($generation, capability_generation::current(), $capability . ': written at once.');
+        }
+
+        $this->assertSame($before + 1, $registered());
     }
 }

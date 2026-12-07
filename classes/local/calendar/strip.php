@@ -272,7 +272,9 @@ final class strip {
      * future part counted it, and never twice. The candidates carry their module context's preload
      * columns, its path rebuilt from the course layer's current entry, and mod/assign:grade is asked
      * again under it, so a course moved or a capability lost since the build counts no grading work;
-     * the capability checks read nothing. Reads: the course layer's misses (none while it is warm),
+     * the capability checks read nothing. A course hidden since the count contributes
+     * neither grading work nor past work ({@see visible_courses()}, the rule of a stored day too; re-audit
+     * 2026-12-07, R-02). Reads: the course layer's misses (none while it is warm),
      * those of grading_groups() and of the grading source when there are candidates, past(), and
      * days_off::read().
      *
@@ -298,9 +300,12 @@ final class strip {
             [$day, $kind, $weight] = [$item['day'], $item['kind'], $item['weight']];
             self::add($views['teaching'], 'teaching', $day, $kind, $weight, $item['courseid'], $item['waiting']);
         }
-        if ($sets['learning'] && in_array('deadlines', config::calendar_sources(), true)) {
-            $groupids = self::groups_in($sets['groups'], $sets['learning']);
-            foreach (self::past($userid, $sets['learning'], $groupids, $window['from'], $built - 1, $tz) as $item) {
+        // The entry's learning set was decided at the count, and core's vault asks no course whether it is
+        // visible: a course hidden since then contributes no past work.
+        $learning = $sets['learning'] ? self::visible_courses($sets['learning']) : [];
+        if ($learning && in_array('deadlines', config::calendar_sources(), true)) {
+            $groupids = self::groups_in($sets['groups'], $learning);
+            foreach (self::past($userid, $learning, $groupids, $window['from'], $built - 1, $tz) as $item) {
                 $weight = self::weight($item['kind'], null, false, $built);
                 self::add($views['learning'], 'learning', $item['day'], $item['kind'], $weight, $item['courseid'], 0);
             }
@@ -348,7 +353,9 @@ final class strip {
         $courses = course_meta::get_many(array_column($deferred, 'courseid'));
         foreach ($deferred as $fact) {
             $course = $courses[(int) $fact['courseid']] ?? null;
-            if ($course === null) {
+            // The count deferred the candidate while its course was visible; a hide since then (course_updated
+            // drops the course layer's entry, never this user's) names no grading work of it.
+            if ($course === null || !self::names_course($course)) {
                 continue;
             }
             // A module context's path is its course's plus its own id. The course entry is kept current by
@@ -837,12 +844,23 @@ final class strip {
     public static function visible_courses(array $courseids): array {
         $kept = [];
         foreach (course_meta::get_many($courseids) as $id => $course) {
-            if ((int) $course['visible'] === 1) {
+            if (self::names_course($course)) {
                 $kept[] = (int) $id;
             }
         }
 
         return $kept;
+    }
+
+    /**
+     * Whether the strip may name an item of a course: the one rule of {@see visible_courses()}, for a caller
+     * that holds the course layer's entry already ({@see deferred_grading()}).
+     *
+     * @param array $course An entry from course_meta::get_many().
+     * @return bool Strictly visible (this branch has no course deletion flag).
+     */
+    private static function names_course(array $course): bool {
+        return (int) $course['visible'] === 1;
     }
 
     /**

@@ -37,12 +37,15 @@ namespace block_compass\local;
  *
  * Core raises capability_assigned and capability_unassigned once per capability (a role saved from
  * its definition page raises one per changed row, outside any transaction) and role_deleted once
- * ({@see \block_compass\observer::capabilities_changed()}). The value is written at the first of them
- * in a process, at once, so another node's next read sees it; and once more when the process ends, so
- * an entry another request built between the first change and the last one of the same save, under
- * the value of the first write, is refused as well. Two writes per process at most, however many
- * capabilities the save changed. Nothing is written during the initial install or an upgrade: core
- * assigns every capability of every plugin then, and the upgrade purges every cache anyway.
+ * ({@see \block_compass\observer::capabilities_changed()}). The value is written at once, so another
+ * node's next read sees it, at every change that comes a second or more after this process's last write
+ * (COOLDOWN): a save of many capabilities, raised within a second, writes once, and a long process (cron
+ * with keepalive, a sync script) still moves the value for a revocation an hour after an earlier one,
+ * which a once-per-process write never did. It is written once more when the process ends, so an entry
+ * another request built under the last write while a change of the same second followed is refused as
+ * well; until then, that entry's window is the changes of one second after a write. Nothing is written
+ * during the initial install or an upgrade: core assigns every capability of every plugin then, and the
+ * upgrade purges every cache anyway.
  *
  * Store: a config value of this plugin (shared: the config table, served by core's config cache in
  * MUC, which set_config() invalidates on every node). Reading it is part of get_config('block_compass'),
@@ -50,8 +53,9 @@ namespace block_compass\local;
  * after a bump. The value is a random token, never a counter: two nodes bumping at once must not both
  * write the same next number and leave an entry built between them current.
  *
- * Cluster: the "already bumped" flag is per process, held by core's DI container (reset between
- * PHPUnit tests); it only saves writes, and nothing decides anything from it.
+ * Cluster: the last write's second and the shutdown registration are per process, held by core's DI
+ * container (reset between PHPUnit tests); they only save writes, and nothing decides anything from them.
+ * The time is core's clock (\core\clock), so a test can freeze and move it.
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
@@ -61,8 +65,14 @@ class capability_generation {
     /** @var string The config name under this plugin. */
     public const NAME = 'capgeneration';
 
-    /** @var bool Whether this process has bumped the value once already. */
-    private bool $bumped = false;
+    /** @var int Seconds after a write in which a further change of the same process writes nothing more now. */
+    public const COOLDOWN = 1;
+
+    /** @var int|null The clock's second of this process's last write; null before the first. */
+    private ?int $writtenat = null;
+
+    /** @var bool Whether this process has registered the write at its end. */
+    private bool $registered = false;
 
     /**
      * The process's instance, from core's DI container.
@@ -83,19 +93,29 @@ class capability_generation {
     }
 
     /**
-     * A role's capabilities changed: move the generation, at most once now and once at the end of the process.
+     * A role's capabilities changed: move the generation now, unless this process wrote it less than COOLDOWN
+     * seconds ago, and once more at the end of the process.
      *
      * @return void
      */
     public function bump(): void {
         global $CFG;
 
-        if (during_initial_install() || !empty($CFG->upgraderunning) || $this->bumped) {
+        if (during_initial_install() || !empty($CFG->upgraderunning)) {
             return;
         }
-        $this->bumped = true;
+        $now = \core\di::get(\core\clock::class)->time();
+        // A clock set back (a frozen test clock moved, NTP) is no reason to hold a write: only the same
+        // forward window is.
+        if ($this->writtenat !== null && $now >= $this->writtenat && $now - $this->writtenat < self::COOLDOWN) {
+            return;
+        }
+        $this->writtenat = $now;
         self::write();
-        \core_shutdown_manager::register_function([self::class, 'write']);
+        if (!$this->registered) {
+            $this->registered = true;
+            \core_shutdown_manager::register_function([self::class, 'write']);
+        }
     }
 
     /**

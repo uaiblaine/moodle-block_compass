@@ -78,6 +78,10 @@ $user = get_complete_user_data('username', $options['username']);
 if (!$user) {
     cli_error('No such user: ' . $options['username']);
 }
+// The prefix is a convention, not a role: an account named "demo.x" may still be an administrator.
+if (is_siteadmin($user)) {
+    cli_error('Refusing to sign in a site administrator.');
+}
 
 $handler->set_requires_write_lock(true);
 $sid = bin2hex(random_bytes(16));

@@ -587,6 +587,145 @@ final class get_day_test extends advanced_testcase {
     }
 
     /**
+     * A category hidden after a day was stored lists none of its events when the day is reopened, in either view
+     * (re-audit 2026-12-07, R-02).
+     *
+     * Core's course_category_updated drops the category layer's entry, never the user's strip entry (ADR-001),
+     * and a category event carries no course, so the course rule of a stored day never reached it. Two
+     * categories, a course taught and a course learnt in each, an event in each. The convenient fact: after the
+     * hide the entry and its stored day are still cached and still hold the event, before and after the
+     * reopen (no rebuild happened). The control, in the same answer: the other category's event.
+     *
+     * @return void
+     */
+    public function test_a_category_hidden_since_a_day_was_stored_lists_none_of_its_events(): void {
+        $this->preventResetByRollback();
+        [$learner, $closing, $open, $date] = $this->category_fixture();
+
+        $this->setAdminUser();
+        \core_course_category::get((int) $closing['category'], MUST_EXIST, true)->hide();
+        $this->setUser($learner);
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+
+        $this->assert_category_dropped((int) $learner->id, $date, $closing['event'], $open['event']);
+    }
+
+    /**
+     * A viewer refused moodle/category:viewcourselist at a category after a day was stored no longer sees its
+     * events there when the day is reopened, in either view (re-audit 2026-12-07, R-02).
+     *
+     * The override moves the capability generation, which refuses the whole entry; that write is put back here,
+     * as a change in the cooldown second after another write leaves it ({@see capability_generation}), so only
+     * the stored day's own filter, {@see day::shown()}, can drop the event. Convenient facts: the category is
+     * still visible and the stored day still holds the event after the reopen. Control in the same answer: the
+     * other category's event.
+     *
+     * @return void
+     */
+    public function test_a_category_no_longer_listable_since_a_day_was_stored_lists_none_of_its_events(): void {
+        global $CFG, $DB;
+
+        // The capability observer runs after the commit; the test transaction would hold it back.
+        $this->preventResetByRollback();
+        [$learner, $closing, $open, $date] = $this->category_fixture();
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+        $generation = \block_compass\local\capability_generation::current();
+        assign_capability(
+            'moodle/category:viewcourselist',
+            CAP_PROHIBIT,
+            (int) $CFG->defaultuserroleid,
+            \core\context\coursecat::instance((int) $closing['category'])->id
+        );
+        $this->assertNotSame($generation, \block_compass\local\capability_generation::current(), 'The override moved it.');
+        set_config(\block_compass\local\capability_generation::NAME, $generation, 'block_compass');
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+        $this->assertSame(1, (int) $DB->get_field('course_categories', 'visible', ['id' => $closing['category']]));
+
+        $this->assert_category_dropped((int) $learner->id, $date, $closing['event'], $open['event']);
+    }
+
+    /**
+     * Two categories, each with a course the user teaches, a course they learn and a category event on one day;
+     * the day opened in both views while both categories are listable, and stored.
+     *
+     * Asserts the control: each view lists both events, the answer carries no internal member, and the stored
+     * day records each event's category under day::CATEGORIES.
+     *
+     * @return array The user, the closing category's [category, event], the open one's, and the day.
+     */
+    private function category_fixture(): array {
+        global $PAGE, $USER;
+
+        set_config('calendar_sources', 'deadlines,course,group,site,category', 'block_compass');
+        $gen = $this->getDataGenerator();
+        $at = $this->noon_in_three_days();
+        $user = $gen->create_user();
+        $made = [];
+        foreach (['closing' => 0, 'open' => HOURSECS] as $name => $offset) {
+            $category = $gen->create_category();
+            foreach (['editingteacher', 'student'] as $role) {
+                $gen->enrol_user($user->id, $gen->create_course(['category' => $category->id])->id, $role);
+            }
+            $made[$name] = [
+                'category' => (int) $category->id,
+                'event' => $this->category_event((int) $category->id, $at + $offset),
+            ];
+        }
+        $this->setUser($user);
+        $tz = \core_date::get_user_timezone_object();
+        $date = strip::local_day($at, $tz);
+        $PAGE->set_context(\core\context\system::instance());
+        foreach (strip::VIEWS as $view) {
+            // Opened through the domain first, so the fresh day's own answer is seen whole; then reopened by the service.
+            $output = $PAGE->get_renderer('core');
+            $fresh = day::get((int) $USER->id, $date, $view, time(), (int) $USER->currentlogin, $tz, $output);
+            $this->assertArrayNotHasKey(day::CATEGORIES, $fresh, "{$view}: a fresh day carries no internal member.");
+            $data = $this->call($date, $view);
+            $this->assertSame(['date', 'view', 'items', 'truncated'], array_keys($data));
+            $ids = array_column($data['items'], 'id');
+            $this->assertContains($made['closing']['event'], $ids, "Control: {$view} lists the event before the change.");
+            $this->assertContains($made['open']['event'], $ids, $view);
+            $stored = calendar_cache::get((int) $USER->id)['days'][calendar_cache::day_key($view, $date)];
+            $this->assertSame($made['closing']['category'], $stored[day::CATEGORIES][$made['closing']['event']], $view);
+            $this->assertSame($made['open']['category'], $stored[day::CATEGORIES][$made['open']['event']], $view);
+        }
+
+        return [$user, $made['closing'], $made['open'], $date];
+    }
+
+    /**
+     * Reopen the day in both views: the closing category's event is gone from the answer though the stored day
+     * still holds it; the open category's stays; neither the service nor day::get() returns the internal member.
+     *
+     * @param int $userid The viewer, the current user.
+     * @param string $date The day.
+     * @param int $closed The event of the category no longer listable.
+     * @param int $kept The event of the category still listable.
+     * @return void
+     */
+    private function assert_category_dropped(int $userid, string $date, int $closed, int $kept): void {
+        global $USER;
+
+        $tz = \core_date::get_user_timezone_object();
+        foreach (strip::VIEWS as $view) {
+            $key = calendar_cache::day_key($view, $date);
+            $this->assertArrayHasKey($key, calendar_cache::get($userid)['days'], "{$view}: the stored day survived.");
+
+            $ids = array_column($this->call($date, $view)['items'], 'id');
+            $norenderer = fn() => $this->fail('A reopened day asks for no renderer.');
+            $direct = day::get($userid, $date, $view, time(), (int) $USER->currentlogin, $tz, $norenderer);
+
+            $this->assertContains($kept, $ids, "Control: {$view} keeps the listable category's event.");
+            $this->assertNotContains($closed, $ids, $view);
+            $this->assertSame($ids, array_column($direct['items'], 'id'), $view);
+            $this->assertArrayNotHasKey(day::CATEGORIES, $direct, $view);
+            $stored = calendar_cache::get($userid)['days'][$key];
+            $this->assertContains($closed, array_column($stored['items'], 'id'), "{$view}: reopened, not rebuilt.");
+        }
+    }
+
+    /**
      * A category event created the way core's tests create one.
      *
      * @param int $categoryid The category.

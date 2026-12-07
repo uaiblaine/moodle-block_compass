@@ -320,4 +320,117 @@ final class get_strip_test extends advanced_testcase {
         $this->expectException(\moodle_exception::class);
         get_strip::execute();
     }
+
+    /**
+     * A course hidden between the closed strip's count and the open strip's completion adds neither grading work
+     * nor past work (re-audit 2026-12-07, R-02).
+     *
+     * The count (get_strip_counts) stores a counted-only entry: core's grading count deferred (calendar_grading
+     * core) and no past. Then two of the four courses are hidden: one taught, with a submission waiting, and one
+     * learnt, with late work two days back. The convenient facts: the stored entry is still counted only and still
+     * names both hidden courses (its deferred candidate and its learning set); core's course_updated dropped the
+     * course layer's entry, never the user's. get_strip completes that entry. The control, in the same answer:
+     * the two courses left visible, each with the same kind of work, contribute theirs. The learner holds
+     * moodle/course:viewhiddencourses in the hidden learnt course: without it core's vault already drops a hidden
+     * course's action events (the activity is not uservisible), and only the strip's own rule (ADR-028: no hidden
+     * course for anyone) is left to refuse them.
+     *
+     * @return void
+     */
+    public function test_a_course_hidden_before_the_open_strip_completes_the_count_adds_nothing(): void {
+        global $CFG, $DB, $USER;
+
+        require_once($CFG->dirroot . '/course/lib.php');
+        require_once($CFG->dirroot . '/mod/assign/locallib.php');
+        // Observers run after the commit; the test transaction would hold course_updated back.
+        $this->preventResetByRollback();
+        set_config('calendar_grading', 'core', 'block_compass');
+        $gen = $this->getDataGenerator();
+        $now = time();
+        $user = $gen->create_user();
+        $courses = [];
+        $assigns = [];
+        foreach (['teachhidden' => 2, 'teachkept' => 3] as $name => $days) {
+            $courses[$name] = $gen->create_course();
+            $gen->enrol_user($user->id, $courses[$name]->id, 'editingteacher');
+            $assigns[$name] = $gen->create_module(
+                'assign',
+                ['course' => $courses[$name]->id, 'gradingduedate' => $now + $days * DAYSECS]
+            );
+            $student = $gen->create_user();
+            $gen->enrol_user($student->id, $courses[$name]->id, 'student');
+            $this->submission((int) $assigns[$name]->id, (int) $student->id, $now - HOURSECS);
+        }
+        foreach (['learnhidden' => 2, 'learnkept' => 3] as $name => $days) {
+            $courses[$name] = $gen->create_course();
+            $gen->enrol_user($user->id, $courses[$name]->id, 'student');
+            $assigns[$name] = $gen->create_module('assign', [
+                'course' => $courses[$name]->id,
+                'duedate' => $now - $days * DAYSECS,
+                'assignsubmission_onlinetext_enabled' => 1,
+            ]);
+        }
+        $ids = array_map(fn(\stdClass $course): int => (int) $course->id, $courses);
+        $hiddenctx = \core\context\course::instance($ids['learnhidden']);
+        $studentrole = (int) $DB->get_field('role', 'id', ['shortname' => 'student']);
+        assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $studentrole, $hiddenctx);
+        $this->setUser($user);
+
+        $_POST['sesskey'] = sesskey();
+        $result = external_api::call_external_function('block_compass_get_strip_counts', [], true);
+        $this->assertFalse($result['error'], json_encode($result['exception'] ?? null));
+        $this->setAdminUser();
+        course_change_visibility($ids['teachhidden'], false);
+        course_change_visibility($ids['learnhidden'], false);
+        $this->setUser($user);
+        $gen->get_plugin_generator('block_compass')->simulate_new_request();
+
+        $this->assertTrue(
+            has_capability('moodle/course:viewhiddencourses', $hiddenctx),
+            'The convenient fact: core still lets this learner see the hidden course and its activity.'
+        );
+        $entry = calendar_cache::get((int) $USER->id);
+        $this->assertNotFalse($entry, 'The counted entry outlived the hide.');
+        $this->assertFalse(calendar_cache::is_complete($entry), 'It is still counted only: the open completes it.');
+        $this->assertContains((int) $assigns['teachhidden']->id, array_column($entry['deferred'], 'instance'));
+        $this->assertContains($ids['learnhidden'], array_map('intval', $entry['sets']['learning']));
+
+        $data = $this->call();
+
+        $completed = calendar_cache::get((int) $USER->id);
+        $this->assertTrue(calendar_cache::is_complete($completed));
+        // A rebuild would have left the hidden course out of the sets; a completion keeps them as counted.
+        $this->assertContains($ids['learnhidden'], array_map('intval', $completed['sets']['learning']), 'Completed, not rebuilt.');
+        $teaching = array_merge(...array_column($data['views']['teaching']['days'], 'courseids'));
+        $learning = array_merge(...array_column($data['views']['learning']['days'], 'courseids'));
+        $this->assertContains($ids['teachkept'], $teaching, 'Control: the visible course\'s grading work.');
+        $this->assertContains($ids['learnkept'], $learning, 'Control: the visible course\'s late work.');
+        $this->assertSame(1, array_sum(array_column($data['views']['learning']['days'], 'late')), 'One late item alone.');
+        $this->assertSame(1, array_sum(array_column($data['views']['teaching']['days'], 'grade')), 'One grading item alone.');
+        $this->assertNotContains($ids['teachhidden'], $teaching);
+        $this->assertNotContains($ids['learnhidden'], $learning);
+    }
+
+    /**
+     * A submitted submission, latest attempt, written as mod_assign stores it.
+     *
+     * @param int $assignid The assignment instance.
+     * @param int $userid The student.
+     * @param int $time Its modification time.
+     * @return void
+     */
+    private function submission(int $assignid, int $userid, int $time): void {
+        global $DB;
+
+        $DB->insert_record('assign_submission', (object) [
+            'assignment' => $assignid,
+            'userid' => $userid,
+            'timecreated' => $time,
+            'timemodified' => $time,
+            'status' => ASSIGN_SUBMISSION_STATUS_SUBMITTED,
+            'groupid' => 0,
+            'attemptnumber' => 0,
+            'latest' => 1,
+        ]);
+    }
 }
