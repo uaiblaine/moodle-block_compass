@@ -1,1 +1,1 @@
-s/if \(\(int\) \$course\['visible'\] === 1\) \{/if (true) {/;
+s/return \(int\) \$course\['visible'\] === 1;/return true;/;

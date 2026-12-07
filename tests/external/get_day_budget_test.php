@@ -149,6 +149,69 @@ final class get_day_budget_test extends advanced_testcase {
     }
 
     /**
+     * Budget: a reopened day holding a category event costs the two-read floor with the category layer warm.
+     *
+     * The stored day asks the category again ({@see \block_compass\local\calendar\day::shown()}, re-audit
+     * 2026-12-07, R-02). Control: with the category layer purged, the same reopening reads it (one more read),
+     * so the floor is that layer's hit, not a path that skipped the category; and the event is still listed.
+     *
+     * @return void
+     */
+    public function test_a_reopened_day_with_a_category_event_costs_two_reads_with_the_category_layer_warm(): void {
+        global $CFG, $PAGE;
+
+        require_once($CFG->dirroot . '/calendar/lib.php');
+        $this->resetAfterTest();
+        set_config('calendar_enabled', 1, 'block_compass');
+        set_config('calendar_sources', 'deadlines,course,group,site,category', 'block_compass');
+        $gen = $this->getDataGenerator();
+        $at = $this->noon_in_three_days();
+        $user = $gen->create_user();
+        $category = $gen->create_category();
+        foreach (['editingteacher', 'student'] as $role) {
+            $gen->enrol_user($user->id, $gen->create_course(['category' => $category->id])->id, $role);
+        }
+        $eventid = (int) \calendar_event::create((object) [
+            'name' => 'Category event',
+            'description' => '',
+            'format' => FORMAT_HTML,
+            'eventtype' => 'category',
+            'categoryid' => (int) $category->id,
+            'courseid' => 0,
+            'groupid' => 0,
+            'userid' => 2,
+            'modulename' => '',
+            'instance' => 0,
+            'type' => CALENDAR_EVENT_TYPE_STANDARD,
+            'timestart' => $at,
+            'timeduration' => 0,
+            'timesort' => $at,
+        ], false)->id;
+        $this->setUser($user);
+        $PAGE->set_context(\core\context\system::instance());
+        $PAGE->get_renderer('core');
+        $date = strip::local_day($at, \core_date::get_user_timezone_object());
+
+        foreach (strip::VIEWS as $view) {
+            get_day::execute($date, $view);
+
+            cache::make('block_compass', 'categorymeta')->purge();
+            $this->new_request();
+            $meter = budget::start();
+            $cold = get_day::execute($date, $view);
+            $coldreads = $meter->reads();
+            $this->assertGreaterThan(2, $coldreads, "Control: a {$view} reopening with the category layer cold reads it.");
+
+            $this->new_request();
+            $meter = budget::start();
+            $warm = get_day::execute($date, $view);
+            $this->assertLessThanOrEqual(2, $meter->reads(), "Reopening a {$view} day with a category event.");
+            $this->assertSame($cold, $warm);
+            $this->assertContains($eventid, array_column($warm['items'], 'id'), $view);
+        }
+    }
+
+    /**
      * Noon, three days ahead, in the user's timezone: three instants an hour apart stay on one day.
      *
      * @return int

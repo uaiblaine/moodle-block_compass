@@ -25,6 +25,7 @@
 namespace block_compass\local\calendar;
 
 use block_compass\local\calendar_cache;
+use block_compass\local\category_meta;
 use block_compass\local\config;
 use block_compass\local\course_meta;
 use block_compass\local\filters;
@@ -78,6 +79,12 @@ final class day {
     ];
 
     /**
+     * @var string The member of a built day that maps each category event's id to its category id, kept in the
+     *     stored day so {@see shown()} can ask the category again; get() returns no day that carries it.
+     */
+    public const CATEGORIES = 'eventcategories';
+
+    /**
      * A day of the current user's window, from the sign-in's cache entry when it was opened before.
      *
      * The strip's entry is read (or rebuilt) first: its sets are the day's course, group and
@@ -116,30 +123,42 @@ final class day {
         $entry = strip::entry($userid, $now, $signin, $tz, false);
         $key = calendar_cache::day_key($view, $date);
         if (isset($entry['days'][$key])) {
-            // Kept under the entry's sets: a course hidden since then names nothing.
-            return self::shown($entry['days'][$key]);
+            // Kept under the entry's sets: a course hidden since then names nothing, nor a category no longer listed.
+            return self::shown($entry['days'][$key], $userid);
         }
         // A new day is built from sets checked against the enrolment stamp and the groups (two reads).
         $entry = strip::revalidated($userid, $entry, $now, $signin, $tz);
         $day = self::build($userid, $date, $view, $entry['sets'], $now, $tz, $output instanceof \Closure ? $output() : $output);
         calendar_cache::set_day($userid, $entry, $key, $day);
+        // Built now, its items passed both rules at the build: only the stored copy needs the categories.
+        unset($day[self::CATEGORIES]);
 
         return $day;
     }
 
     /**
-     * A stored day without the items of a course the strip may no longer name ({@see strip::visible_courses()}).
+     * A stored day without the items the strip may no longer name: of a course not strictly visible now
+     * ({@see strip::visible_courses()}), or a category event of a category the viewer may no longer list.
      *
      * A day is kept in the entry for the sign-in (decision 8) and the entry outlives a hide: core's
-     * course_updated drops the course layer's entry, never the user's (ADR-001). An item of no course (a
-     * personal or category event, courseid 0) or of the site stays. The truncated flag is the day's as
-     * built. Reads: none while the course layer holds the items' courses; one statement for its misses,
-     * which a hide's own delete makes.
+     * course_updated drops the course layer's entry, and course_category_updated the category layer's, never
+     * the user's (ADR-001). A category event carries no course (courseid 0), so the build records its category
+     * (CATEGORIES) and the day keeps it only while {@see category_meta::lists_courses()} holds there for the
+     * viewer, the rule the build applied ({@see strip::collect()} for the teaching view, core's
+     * is_uservisible() for the learning one) and news::listable() applies (re-audit 2026-12-07, R-02). A
+     * category the layer no longer holds (deleted) lists nothing. A personal event or one of the site stays.
+     * A day stored before CATEGORIES existed keeps its category events: the upgrade purges every cache. The
+     * truncated flag is the day's as built. The answer never carries CATEGORIES. Reads: none while the
+     * course and category layers hold the items' courses and categories; one statement for each layer's
+     * misses, which a hide's own delete makes.
      *
      * @param array $day A day as get() stores it.
-     * @return array The day, its items filtered.
+     * @param int $userid The viewer.
+     * @return array The day, its items filtered, without CATEGORIES.
      */
-    public static function shown(array $day): array {
+    public static function shown(array $day, int $userid): array {
+        $categoryof = array_map('intval', $day[self::CATEGORIES] ?? []);
+        unset($day[self::CATEGORIES]);
         $ids = [];
         foreach ($day['items'] as $item) {
             $courseid = (int) $item['courseid'];
@@ -147,16 +166,64 @@ final class day {
                 $ids[$courseid] = $courseid;
             }
         }
-        if (!$ids) {
+        if (!$ids && !$categoryof) {
             return $day;
         }
-        $named = array_flip(strip::visible_courses($ids));
+        $named = $ids ? array_flip(strip::visible_courses($ids)) : [];
+        $listed = $categoryof ? self::listed_categories($categoryof, $userid) : [];
         $day['items'] = array_values(array_filter(
             $day['items'],
-            fn(array $item): bool => !isset($ids[(int) $item['courseid']]) || isset($named[(int) $item['courseid']])
+            function (array $item) use ($ids, $named, $categoryof, $listed): bool {
+                $courseid = (int) $item['courseid'];
+                if (isset($ids[$courseid]) && !isset($named[$courseid])) {
+                    return false;
+                }
+                $categoryid = $categoryof[(int) $item['id']] ?? 0;
+
+                return $categoryid === 0 || isset($listed[$categoryid]);
+            }
         ));
 
         return $day;
+    }
+
+    /**
+     * Of the given categories, those whose items the viewer may see now ({@see category_meta::lists_courses()}).
+     *
+     * @param int[] $categoryids Category ids, any order, repeats allowed.
+     * @param int $userid The viewer.
+     * @return array Category id => true for each one listed.
+     */
+    private static function listed_categories(array $categoryids, int $userid): array {
+        $listed = [];
+        foreach (category_meta::get_many($categoryids) as $id => $entry) {
+            if (category_meta::lists_courses($entry, $userid)) {
+                $listed[(int) $id] = true;
+            }
+        }
+
+        return $listed;
+    }
+
+    /**
+     * The category of each category event among a day's events, for CATEGORIES.
+     *
+     * A category event is one with a category and no course module (calendar_event::calculate_context() reads
+     * it the same way), as {@see strip::collect()} tells one from the counted statement's row.
+     *
+     * @param event_interface[] $events The learning events the day exports.
+     * @return array Event id => category id.
+     */
+    private static function event_categories(array $events): array {
+        $categoryof = [];
+        foreach ($events as $event) {
+            $category = $event->get_course_module() ? null : $event->get_category();
+            if ($category) {
+                $categoryof[(int) $event->get_id()] = (int) $category->get('id');
+            }
+        }
+
+        return $categoryof;
     }
 
     /**
@@ -184,7 +251,7 @@ final class day {
      * @param int $now Unix time to treat as now.
      * @param \DateTimeZone $tz The user's timezone.
      * @param renderer_base $output A renderer.
-     * @return array date, view, items and truncated.
+     * @return array date, view, items, truncated, and CATEGORIES ({@see shown()}), which get() stores and never returns.
      */
     public static function build(
         int $userid,
@@ -281,7 +348,7 @@ final class day {
      * @param \DateTimeZone $tz The user's timezone.
      * @param renderer_base $output A renderer.
      * @param int[] $starred The courses of the set the user starred, from the entry's sets ({@see starred()}).
-     * @return array items and truncated.
+     * @return array items, truncated, and CATEGORIES for the items exported ({@see shown()}).
      */
     public static function learning(
         int $userid,
@@ -297,10 +364,12 @@ final class day {
         array $starred = []
     ): array {
         $kept = self::learning_kept($userid, $from, $to, $courseids, $groupids, $categoryids, $sources, $now, $tz);
+        $exported = array_slice($kept, 0, self::LIMIT);
 
         return [
-            'items' => self::export_learning(array_slice($kept, 0, self::LIMIT), $output, $starred),
+            'items' => self::export_learning($exported, $output, $starred),
             'truncated' => count($kept) > self::LIMIT,
+            self::CATEGORIES => self::event_categories(array_column($exported, 0)),
         ];
     }
 
@@ -650,7 +719,7 @@ final class day {
      * @param int $now Unix time to treat as now.
      * @param \DateTimeZone $tz The user's timezone.
      * @param renderer_base $output A renderer.
-     * @return array items and truncated.
+     * @return array items, truncated, and CATEGORIES for the items exported ({@see shown()}).
      */
     private static function teaching(
         int $userid,
@@ -666,11 +735,23 @@ final class day {
         $truncated = count($kept) > self::LIMIT;
         $kept = array_slice($kept, 0, self::LIMIT);
         if (!$kept) {
-            return ['items' => [], 'truncated' => false];
+            return ['items' => [], 'truncated' => false, self::CATEGORIES => []];
         }
         $names = self::names(array_map(fn(array $item): int => (int) $item['row']->id, $kept));
+        // The counted statement's own reading of a category event ({@see strip::collect()}).
+        $categoryof = [];
+        foreach ($kept as $item) {
+            $row = $item['row'];
+            if ($row->cmid === null && (int) ($row->eventcategoryid ?? 0) > 0) {
+                $categoryof[(int) $row->id] = (int) $row->eventcategoryid;
+            }
+        }
 
-        return ['items' => self::export_teaching_items($kept, $names, $sets, $output), 'truncated' => $truncated];
+        return [
+            'items' => self::export_teaching_items($kept, $names, $sets, $output),
+            'truncated' => $truncated,
+            self::CATEGORIES => $categoryof,
+        ];
     }
 
     /**
