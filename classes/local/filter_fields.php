@@ -175,7 +175,7 @@ final class filter_fields {
         $context = context_system::instance();
         $values = [];
         foreach ($field['options'] as $key => $option) {
-            $values[(int) $key] = format_string($option, true, ['context' => $context, 'escape' => false]);
+            $values[(int) $key] = plaintext::format($option, $context);
         }
 
         return $values;
@@ -201,7 +201,7 @@ final class filter_fields {
             }
             $payload[] = [
                 'key' => $field['shortname'],
-                'label' => format_string($field['name'], true, ['context' => $context, 'escape' => false]),
+                'label' => plaintext::format($field['name'], $context),
                 'values' => $values,
             ];
         }

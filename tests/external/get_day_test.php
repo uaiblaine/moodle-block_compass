@@ -276,6 +276,39 @@ final class get_day_test extends advanced_testcase {
     }
 
     /**
+     * On a site with formatstringstriptags off, both views still return plain text: an activity's event named with
+     * markup does not fail the PARAM_TEXT fields, and a course short name is decoded once.
+     *
+     * @return void
+     */
+    public function test_names_are_plain_text_with_formatstringstriptags_off(): void {
+        global $DB;
+
+        [$teacher, $teach, $learn, $at] = $this->fixture();
+        $DB->set_field('assign', 'name', '<b>Aula</b> 1');
+        $DB->set_field('event', 'name', '<b>Aula</b> 1', ['modulename' => 'assign']);
+        $DB->set_field('course', 'shortname', 'P&amp;D', ['id' => $teach->id]);
+        $DB->set_field('course', 'shortname', '<i>R&D</i>', ['id' => $learn->id]);
+        rebuild_course_cache((int) $teach->id, true);
+        rebuild_course_cache((int) $learn->id, true);
+        set_config('formatstringstriptags', 0);
+        \core\di::reset_container();
+
+        $this->setUser($teacher);
+        $date = strip::local_day($at, \core_date::get_user_timezone_object());
+
+        foreach (['learning' => 'R&D', 'teaching' => 'P&D'] as $view => $shortname) {
+            $items = $this->call($date, $view)['items'];
+            $activities = array_filter($items, fn(array $item): bool => $item['modulename'] === 'assign');
+            $this->assertNotSame([], $activities, $view);
+            foreach ($activities as $item) {
+                $this->assertSame('Aula 1', $item['name'], $view);
+                $this->assertSame($shortname, $item['courseshortname'], $view);
+            }
+        }
+    }
+
+    /**
      * An item says when its course is one the user starred (the mockup's "Starred course" badge).
      *
      * The learning course is starred through core's favourites service before the inventory is

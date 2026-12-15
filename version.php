@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'block_compass';
-$plugin->version = 2026100552;
+$plugin->version = 2026100553;
 $plugin->release = 'v5.3-r6';
 $plugin->requires = 2026100500;
 $plugin->supported = [503, 503];
