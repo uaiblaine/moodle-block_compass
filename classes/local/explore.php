@@ -1146,7 +1146,7 @@ final class explore {
      * @return string
      */
     private static function course_name(array $entrymeta, context $context): string {
-        return format_string($entrymeta['fullname'], true, ['context' => $context, 'escape' => false]);
+        return plaintext::format($entrymeta['fullname'], $context);
     }
 
     /**
@@ -1163,10 +1163,6 @@ final class explore {
             return get_string('uncategorised', 'block_compass');
         }
 
-        return format_string(
-            $category['name'],
-            true,
-            ['context' => category_meta::context_of($category), 'escape' => false]
-        );
+        return plaintext::format($category['name'], category_meta::context_of($category));
     }
 }

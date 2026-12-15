@@ -118,11 +118,7 @@ final class cards {
                 // formats it (course/classes/category.php:2539-2546); "Uncategorised" once it no longer
                 // exists - a string fetched only for that card.
                 if ($category !== null) {
-                    $categoryname = format_string(
-                        $category['name'],
-                        true,
-                        ['context' => category_meta::context_of($category), 'escape' => false]
-                    );
+                    $categoryname = plaintext::format($category['name'], category_meta::context_of($category));
                 } else {
                     $categoryname = get_string('uncategorised', 'block_compass');
                 }
@@ -136,8 +132,8 @@ final class cards {
 
                 $card = [
                     'id' => $courseid,
-                    'fullname' => format_string($entry['fullname'], true, ['context' => $context, 'escape' => false]),
-                    'shortname' => format_string($entry['shortname'], true, ['context' => $context, 'escape' => false]),
+                    'fullname' => plaintext::format($entry['fullname'], $context),
+                    'shortname' => plaintext::format($entry['shortname'], $context),
                     'url' => (new moodle_url('/course/view.php', ['id' => $courseid]))->out(false),
                     'imageurl' => (string) $images[$courseid],
                     'category' => $categoryname,
