@@ -308,7 +308,7 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   (core's `$SESSION->calendarshoweventtype` memo is the one key tolerated, for `get_strip`, `get_day`
   and `get_soon`; `get_strip_counts` and `get_news` never reach core's vault; `get_soon`'s one write is the
   `calendarstrip` entry's gate lists, a MUC set, when it prunes them); course names through
-  `format_string(..., ['escape' => false])` before a `PARAM_TEXT` return (`get_news` returns the
+  `local\plaintext::format()` before a `PARAM_TEXT` return (`get_news` returns the
   names its entry already formatted that way); vocabularies checked
   before any work; a request answerable without work returns before any check that could throw.
   One `cachedef_<name>` per definition (a missing one is fatal on 5.x); `{$a}` parity between

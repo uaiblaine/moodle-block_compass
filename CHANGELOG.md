@@ -11,6 +11,16 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100558)
+
+### Fixed
+
+- **Names are plain text on a site that has switched off "Remove HTML tags from all activity names"**
+  (`formatstringstriptags`). There `format_string()` returns HTML even with escaping off, so "R&D" was drawn as
+  "R&amp;D", and an event named after an activity with a tag made `get_day` or `get_soon` fail. Course, category
+  and event names, filter labels and calendar notes are formatted by the new `local\plaintext` helper, held by a
+  test that scans the plugin. Nothing changes with the setting on. No database changes.
+
 ## Unreleased (2026100557)
 
 ### Security
