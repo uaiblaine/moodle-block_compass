@@ -320,7 +320,7 @@ final class news {
      * Group the kept courses under the category at the depth, name and order the groups, and cut.
      *
      * Order (decision 6): the largest group first, ties by the earliest start date, then by name in
-     * the collator's order. Names go through format_string() with the shown contexts' filters
+     * the collator's order. Names go through {@see plaintext} with the shown contexts' filters
      * preloaded in one read; every group is named before the cut, because the name breaks ties.
      *
      * @param array $candidates Course id => [categoryid, startdate, model].
@@ -369,11 +369,7 @@ final class news {
 
         $names = [];
         foreach (array_keys($groups) as $groupid) {
-            $names[$groupid] = format_string(
-                $groupentries[$groupid]['name'],
-                true,
-                ['context' => $contexts['cat' . $groupid], 'escape' => false]
-            );
+            $names[$groupid] = plaintext::format($groupentries[$groupid]['name'], $contexts['cat' . $groupid]);
         }
         $byname = $names;
         \core_collator::asort($byname);
@@ -402,10 +398,9 @@ final class news {
             $single = $groups[$groupid]['count'] === 1 ? $groups[$groupid]['courseids'][0] : 0;
             if ($single && isset($courses[$single]) && !course_meta::is_being_deleted($courses[$single])) {
                 $item['courseid'] = $single;
-                $item['coursename'] = format_string(
+                $item['coursename'] = plaintext::format(
                     $courses[$single]['fullname'],
-                    true,
-                    ['context' => $contexts['course' . $single], 'escape' => false]
+                    $contexts['course' . $single]
                 );
             }
             $shown[] = $item;

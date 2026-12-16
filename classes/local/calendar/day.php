@@ -28,6 +28,7 @@ use block_compass\local\calendar_cache;
 use block_compass\local\config;
 use block_compass\local\course_meta;
 use block_compass\local\filters;
+use block_compass\local\plaintext;
 use core\output\renderer_base;
 use core\url;
 use core_calendar\external\event_exporter;
@@ -501,12 +502,11 @@ final class day {
             }
             $items[] = [
                 'id' => (int) $event->get_id(),
-                'name' => format_string($event->get_name(), true, ['context' => $context, 'escape' => false]),
+                'name' => plaintext::format($event->get_name(), $context),
                 'courseid' => $course ? (int) $course->id : 0,
-                'courseshortname' => $course ? format_string(
+                'courseshortname' => $course ? plaintext::format(
                     $course->shortname,
-                    true,
-                    ['context' => $context->get_course_context(false) ?: $context, 'escape' => false]
+                    $context->get_course_context(false) ?: $context
                 ) : '',
                 'modulename' => $event->get_course_module() ? (string) $event->get_course_module()->get('modname') : '',
                 'purpose' => (string) $exported->purpose,
@@ -799,10 +799,10 @@ final class day {
 
         return [
             'id' => (int) $row->id,
-            'name' => $event !== null ? format_string($event->name, true, ['context' => $context, 'escape' => false]) : '',
+            'name' => $event !== null ? plaintext::format($event->name, $context) : '',
             'courseid' => $courseid,
             'courseshortname' => $course !== null
-                ? format_string($course['shortname'], true, ['context' => $coursecontext, 'escape' => false])
+                ? plaintext::format($course['shortname'], $coursecontext)
                 : '',
             'modulename' => $modname,
             'purpose' => $purpose,
