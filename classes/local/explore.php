@@ -29,6 +29,7 @@ use core\context;
 use core_collator;
 use core_text;
 use local_unlistedcourses\access;
+use local_unlistedcourses\category_access;
 
 /**
  * Builds every tier 3 payload.
@@ -601,7 +602,8 @@ final class explore {
      *     'archivedmeta' (the same pair for the courses the user archived, visible or hidden),
      *     'categories' (category id => category_meta entry, group ancestors included, for the
      *     listed visible courses only — the hidden and archived groups do not group by category),
-     *     'groupof' (category id => group category id). Every list empty when there is nothing to
+     *     'groupof' (category id => group category id, the category itself where the ancestor is withheld
+     *     from the viewer, {@see without_withheld()}). Every list empty when there is nothing to
      *     show in any population.
      */
     private static function resolve(int $userid, int $now, int $groupdepth, ?bool $pending): array {
@@ -712,6 +714,7 @@ final class explore {
         if (!empty($missing)) {
             $categories += category_meta::get_many(array_keys($missing));
         }
+        $groupof = self::without_withheld($groupof, $categories, $userid);
 
         return [
             'courses' => $courses,
@@ -722,6 +725,48 @@ final class explore {
             'categories' => $categories,
             'groupof' => $groupof,
         ];
+    }
+
+    /**
+     * The groups with every ancestor the viewer may not see replaced by the course's own category.
+     *
+     * A group is headed by a category the courses roll up to, not by theirs, so its name reaches people who
+     * only have the course. It is withheld when core would not list the category to them
+     * ({@see category_meta::lists_courses()}: hidden, or no right to its course list) or when it is in the unlisted
+     * state and they have no relationship with it (local_unlistedcourses). The course's own category heads
+     * the group then: core prints that name on the course's card to anybody who has the course, whatever the
+     * category's state, so it tells nothing new. A course directly in a withheld category stays under it.
+     *
+     * The provider answers for the current user only, as every caller here passes, and the answer is asked on
+     * every request, never cached: a cohort membership changes without an event.
+     *
+     * Reads: none when every course sits in the category that heads its group. Otherwise the provider's one
+     * statement for the unlisted ids, memoised for the request; while some category is unlisted, up to three
+     * more of the provider's (paths, cohorts, roles), whatever the number of groups.
+     *
+     * @param array $groupof Category id => group category id, from {@see category_meta::group_id()}.
+     * @param array $categories Category id => category_meta entry, the group ancestors included.
+     * @param int $userid The viewer, who is the current user.
+     * @return array Category id => group category id.
+     */
+    private static function without_withheld(array $groupof, array $categories, int $userid): array {
+        $listed = [];
+        foreach ($groupof as $categoryid => $groupid) {
+            if ($groupid === $categoryid || isset($listed[$groupid]) || !isset($categories[$groupid])) {
+                continue;
+            }
+            $listed[$groupid] = category_meta::lists_courses($categories[$groupid], $userid);
+        }
+        // Core's rule first: it loads each group's context from its entry, which the provider then asks for.
+        $asked = array_keys(array_filter($listed));
+        $discoverable = $asked ? category_access::are_categories_discoverable($asked) : [];
+        foreach ($groupof as $categoryid => $groupid) {
+            if (isset($listed[$groupid]) && empty($discoverable[$groupid])) {
+                $groupof[$categoryid] = $categoryid;
+            }
+        }
+
+        return $groupof;
     }
 
     /**

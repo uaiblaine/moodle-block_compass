@@ -1381,6 +1381,24 @@ with. The decision text above is kept as the maintainer reviewed it.
     Test: `get_strip_test::test_an_override_of_a_course_outside_the_learning_set_adds_no_past_work`, with the
     kept course's override as its control and core's vault returning the hidden course's override asserted
     first. Gate: `aud3_past_course_set` in `mutations/gates.conf`.
+19. **A stored day asks what a new one asks, and late begins at the instant (family audit, 2026-12-23).** Two
+    corrections, each where one path kept a rule the other did not.
+    - **A reopened day re-validates its sets (S3).** Amendment 4's re-validation ran only before a day was
+      built. Disabling an enrolment method names no user, so no event drops the entry, and a day opened before
+      kept naming the course's events until the TTL. `day::get()` now calls `strip::revalidated()` before it
+      looks for the stored day: `{enrol}.timemodified` moves the stamp, the entry is rebuilt with no day, and
+      the day is built again. **This supersedes the 2-read floor of a reopened day** (decision 8, amendments 4
+      and 5, and amendment 17's "stays at 2 reads"): it costs **4** through the service, the floor plus the
+      stamp and the groups statements. A new day is unchanged (11 teaching, 66 learning at most), and so is a
+      hit on the strip. Amendment 4's residual loses "a day already opened in the entry".
+    - **Late means before now (Q11).** Decision 5 puts the boundary at the current instant and
+      `strip::collect()` follows it, but `day::kind()` compared days, so a deadline of this morning was late on
+      the strip and "Due soon" on the card, with no cut-off date. `kind()` compares the action's time with now.
+      The table of decision 4 reads "past day" for Late and for Past and closed: read it as "due before now".
+
+    Tests: `get_day_test::test_a_stored_day_lists_no_course_whose_enrolment_method_was_disabled`,
+    `day_test::test_a_deadline_passed_earlier_today_is_late_on_the_card_and_the_strip`, and the two budgets of
+    `get_day_budget_test`, renamed to four reads. Gates: `cal_day_revalidate_call`, `fam_kind_instant`.
 
 ## Consequences
 

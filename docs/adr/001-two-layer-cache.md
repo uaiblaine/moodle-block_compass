@@ -679,3 +679,11 @@ never expire. Not worth it while the residue is rare and bounded.
 **Amends** the Layer 1 table (`Invalidation`: "No TTL" is now a 600-second TTL, and tier 1 no longer writes the
 layer) and the first-paint accounting (`coursemeta::set_many()` from rows 1-3: tier 1 stores nothing; the
 entries come from the rows).
+
+## Amendment (2026-12-23): core's dated tasks
+
+`show_started_courses_task` and `hide_ended_courses_task` write `course.visible` with `set_field()` and raise
+`course_started` or `course_ended` alone. No observer read them, so `coursemeta` kept the old visibility until its
+10-minute TTL, and the open catalogue until its own `until`. Both events now delete the course's `coursemeta` key and
+the catalogue (`observer::course_dated()`), and no per-user entry. Pinned by
+`observer_test::test_a_course_shown_or_hidden_by_its_date_drops_its_entry` through the two tasks.

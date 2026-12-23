@@ -25,7 +25,7 @@ const Archive = /* @__PURE__ */ __name(({ courseid, name, archived, busy, config
       className: "compass-archive btn btn-link btn-sm p-0",
       "aria-label": label,
       title: label,
-      disabled: busy,
+      "aria-disabled": busy || void 0,
       onClick: (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -42,7 +42,7 @@ const Archive = /* @__PURE__ */ __name(({ courseid, name, archived, busy, config
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Archive.tsx",
-          lineNumber: 70,
+          lineNumber: 73,
           columnNumber: 13
         }
       )
@@ -51,7 +51,7 @@ const Archive = /* @__PURE__ */ __name(({ courseid, name, archived, busy, config
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Archive.tsx",
-      lineNumber: 54,
+      lineNumber: 57,
       columnNumber: 9
     }
   );

@@ -110,7 +110,7 @@ final class catalogue_cache {
     }
 
     /**
-     * Drop the entry, from the nine events that change the answer ({@see \block_compass\observer::catalogue_changed()}
+     * Drop the entry, from the eleven events that change the answer ({@see \block_compass\observer::catalogue_changed()}
      * and the course and category callbacks beside it). A per-key delete: no per-user layer goes with it.
      *
      * @return void
@@ -123,7 +123,7 @@ final class catalogue_cache {
      * Drop the entry now and again at the end of the request, for a course core is about to delete.
      *
      * The twin of {@see course_meta::forget_until_marked()}, for the same reason: the asynchronous
-     * deletion of Moodle 5.3 marks the course with set_field(), no event, so none of the nine events
+     * deletion of Moodle 5.3 marks the course with set_field(), no event, so none of the eleven events
      * drops the entry, and the catalogue would keep offering the course until its own until. The refill
      * after the request reads deletioninprogress as the database holds it (catalogue::fill() excludes 1).
      *

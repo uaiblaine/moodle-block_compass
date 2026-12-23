@@ -56,11 +56,12 @@ use core_course\output\activity_icon;
  * Both pipelines take an instant range, not a date: a day passes its bounds ({@see bounds()}), and
  * Up next ({@see soon}, ADR-016 decision 4) a range of its own, through the same steps.
  *
- * A day opened once in a sign-in is kept in the strip's cache entry, so reopening it costs
- * nothing (decision 8, {@see get()}). A kept day goes with its entry when an enrolment starts or ends,
- * the user's roles or groups change, or a role's capabilities do ({@see calendar_cache::is_fresh()},
- * {@see \block_compass\observer::access_changed()}); its items of a course hidden since are left out
- * ({@see shown()}). Residual: a kept day lags an edit of its events until TTL (ADR-014).
+ * A day opened once in a sign-in is kept in the strip's cache entry, so reopening it exports nothing
+ * again: it costs the two reads that ask whether its sets still hold (decision 8, {@see get()}). A kept day
+ * goes with its entry when an enrolment or an enrolment method changes, an enrolment starts or ends, the
+ * user's roles or groups change, or a role's capabilities do ({@see strip::revalidated()},
+ * {@see calendar_cache::is_fresh()}, {@see \block_compass\observer::access_changed()}); its items of a
+ * course hidden since are left out ({@see shown()}). Residual: a kept day lags an edit of its events until TTL (ADR-014).
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
@@ -89,11 +90,11 @@ final class day {
      * A day of the current user's window, from the sign-in's cache entry when it was opened before.
      *
      * The strip's entry is read (or rebuilt) first: its sets are the day's course, group and
-     * category sets, and its freshness is the day's. A day already in the entry is returned as it
-     * is. A day to build first re-validates the sets against the enrolment stamp and the user's
-     * groups, rebuilding the entry when either differs ({@see strip::revalidated()}), so a user
-     * who left a course or a group inside TTL is not shown its course-level and group events;
-     * that costs two reads on a day miss and none on a reopened day.
+     * category sets, and its freshness is the day's. Before a day is served or built, the sets are
+     * checked against the enrolment stamp and the user's groups, and the entry is rebuilt, its days gone,
+     * when either differs ({@see strip::revalidated()}): a user who left a course or a group inside TTL,
+     * or whose enrolment method was disabled, which no event about the user says, is not shown its events.
+     * That costs two reads, on a reopened day too.
      *
      * @param int $userid The current user.
      * @param string $date The day, Y-m-d in the user's timezone.
@@ -122,13 +123,13 @@ final class day {
         }
         // The sets suffice for a day: an entry that only counted is not completed here (amendment 11).
         $entry = strip::entry($userid, $now, $signin, $tz, false);
+        // Asked before a stored day too (two reads): a disabled enrolment method names no user, so no event drops the entry.
+        $entry = strip::revalidated($userid, $entry, $now, $signin, $tz);
         $key = calendar_cache::day_key($view, $date);
         if (isset($entry['days'][$key])) {
             // Kept under the entry's sets: a course hidden since then names nothing, nor a category no longer listed.
             return self::shown($entry['days'][$key], $userid);
         }
-        // A new day is built from sets checked against the enrolment stamp and the groups (two reads).
-        $entry = strip::revalidated($userid, $entry, $now, $signin, $tz);
         $day = self::build($userid, $date, $view, $entry['sets'], $now, $tz, $output instanceof \Closure ? $output() : $output);
         calendar_cache::set_day($userid, $entry, $key, $day);
         // Built now, its items passed both rules at the build: only the stored copy needs the categories.
@@ -413,7 +414,7 @@ final class day {
             if ($event->get_type() === strip::GRADINGDUE || !self::source_admits($event, $fact, $sources)) {
                 continue;
             }
-            $kind = self::kind($event, $fact, $window, $tz);
+            $kind = self::kind($event, $fact, $window, $tz, $now);
             if ($kind !== null) {
                 $kept[] = [$event, $fact, $kind];
             }
@@ -668,29 +669,39 @@ final class day {
     /**
      * An event's kind, or null when decision 4 does not show it.
      *
-     * An action that is actionable is open (late on a day before today); an action that is not,
-     * or an activity event without one, is dropped unless completion recorded it done; a standard
-     * event is an event.
+     * An action that is actionable is open, and late once its time is before now, earlier today included:
+     * the boundary is the instant, as {@see strip::collect()} counts it (decision 5). An action that is not
+     * actionable, or an activity event without one, is dropped unless completion recorded it done; a
+     * standard event is an event.
      *
      * @param event_interface $event The event.
      * @param \stdClass|null $fact Its row from facts(), null for a non-activity event.
      * @param array $window From strip::window().
      * @param \DateTimeZone $tz The user's timezone.
+     * @param int $now Unix time to treat as now.
      * @return string|null
      */
-    private static function kind(event_interface $event, ?\stdClass $fact, array $window, \DateTimeZone $tz): ?string {
+    private static function kind(
+        event_interface $event,
+        ?\stdClass $fact,
+        array $window,
+        \DateTimeZone $tz,
+        int $now
+    ): ?string {
         $done = $fact !== null && $fact->completionstate !== null && (int) $fact->completionstate !== COMPLETION_INCOMPLETE;
         if ($event instanceof action_event_interface) {
             if (!$event->get_action()->is_actionable()) {
                 return $done ? 'done' : null;
             }
-            $day = strip::local_day($event->get_times()->get_sort_time()->getTimestamp(), $tz);
-            if ($day < $window['today']) {
+            $time = $event->get_times()->get_sort_time()->getTimestamp();
+            if ($time < $now) {
                 return 'late';
             }
             if ($fact === null || $fact->gradeitemid === null) {
                 return 'todo';
             }
+
+            $day = strip::local_day($time, $tz);
 
             return ($day === $window['today'] || $day === $window['tomorrow']) ? 'gradedsoon' : 'graded';
         }

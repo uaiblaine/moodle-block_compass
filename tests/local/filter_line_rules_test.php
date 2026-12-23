@@ -797,7 +797,7 @@ final class filter_line_rules_test extends basic_testcase {
             $explore,
             'paged mode writes the grouping'
         );
-        $this->assertStringContainsString("const grouped = paged ? hits === null : group === 'category';", $explore);
+        $this->assertStringContainsString("const grouped = paged ? hits === null && !searchlost : group === 'category';", $explore);
         $this->assertStringContainsString(
             'const state: ExploreState = {group, sort, scope, star, cf: selection, panel: panelopen};',
             $explore,

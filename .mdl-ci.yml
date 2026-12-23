@@ -14,3 +14,26 @@ extra-plugins:
     path: admin/tool/muprog
     branches: [MOODLE_503_STABLE]
     ref: b624e05d6948c804b4632e2bd3485a843e028471
+  # The route methods of the open-courses line that core does not ship: each has a test of its own in
+  # tests/local/news_test.php. enrol_conditional brings local_enrolconditions through its $plugin->dependencies.
+  - repo: moodle-enrol_apply
+    path: enrol/apply
+    branches: [MOODLE_503_STABLE]
+    ref: a7b9984e2d544ecac73f35752bc6fc726a494f2f
+  - repo: moodle-enrol_conditional
+    path: enrol/conditional
+    branches: [MOODLE_503_STABLE]
+    ref: 070cc64164c69d331f95f3fb0df986f368301bc2
+  # The ledger of the strip's grading and the days-off calendar: tests/local/calendar/tracker_grading_test.php and
+  # days_off_test.php.
+  - repo: moodle-block_feedback_tracker
+    path: blocks/feedback_tracker
+    branches: [MOODLE_503_STABLE]
+    ref: 882affec71c0ff92d67eefa0f0d29d20a4b6d054
+  # The fallback course image and the page's body classes under Boost Union: tests/external/get_card_details_test.php
+  # and tests/output/page_test.php. The 5.3 checkout is the one under moodle-dev/deps; ~/dev/moodle-theme_boost_union
+  # is 5.2's.
+  - repo: moodle-dev/deps/moodle-theme_boost_union-53
+    path: theme/boost_union
+    branches: [MOODLE_503_STABLE]
+    ref: 0443a6e26b3422ad576b98a8b6b698fa22c58de9
