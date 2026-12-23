@@ -33,6 +33,7 @@ use block_compass\local\inventory;
 use core_cache\cache;
 use core_calendar\local\event\container;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * What the strip counts, view by view (ADR-014 decisions 4, 5 and 11).
@@ -829,6 +830,155 @@ final class strip_test extends advanced_testcase {
     }
 
     /**
+     * The zones whose clock skips midnight, on the day it does: from 00:00 to 01:00.
+     *
+     * @return array
+     */
+    public static function skipped_midnights(): array {
+        return ['Cairo' => ['Africa/Cairo', '2026-04-24'], 'Santiago' => ['America/Santiago', '2026-09-06']];
+    }
+
+    /**
+     * Where the clock skips midnight, a day still begins and ends at its own first instant.
+     *
+     * The day's successive bounds touch with no overlap, from two days before the skip to two after; the window of
+     * that day begins with its first day's bound and ends with its last's. An event at 00:30 of the day after the
+     * skip is counted and listed on that day alone, and one at 00:30 of the day after the window nowhere, in both
+     * views. Control: the zone does skip midnight on that date.
+     *
+     * @param string $zone The timezone.
+     * @param string $date The day without a midnight, Y-m-d.
+     * @return void
+     */
+    #[DataProvider('skipped_midnights')]
+    public function test_a_day_without_a_midnight_keeps_its_bounds(string $zone, string $date): void {
+        global $PAGE;
+
+        $tz = new \DateTimeZone($zone);
+        $noon = new \DateTimeImmutable($date . ' 12:00:00', $tz);
+        $this->assertSame('01:00', $noon->setTime(0, 0)->format('H:i'), 'control: the clock skips midnight');
+        $offset = fn(int $days): string => $noon->modify("{$days} days")->format('Y-m-d');
+        foreach ([-2, -1, 0, 1] as $days) {
+            $this->assertSame(
+                day::bounds($offset($days), $tz)[1] + 1,
+                day::bounds($offset($days + 1), $tz)[0],
+                "{$offset($days)} ends where the next day begins"
+            );
+        }
+        $now = $noon->getTimestamp();
+        $window = strip::window($now, $tz);
+        $this->assertSame(day::bounds($window['firstday'], $tz)[0], $window['from']);
+        $this->assertSame(day::bounds($window['lastday'], $tz)[1] + 1, $window['to']);
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => $zone]);
+        $this->setUser($user);
+        $courses = ['learning' => $gen->create_course(), 'teaching' => $gen->create_course()];
+        $gen->enrol_user($user->id, $courses['learning']->id, 'student');
+        $gen->enrol_user($user->id, $courses['teaching']->id, 'editingteacher');
+        foreach ($courses as $course) {
+            foreach ([$offset(1), (new \DateTimeImmutable($window['lastday']))->modify('+1 day')->format('Y-m-d')] as $day) {
+                $time = (new \DateTimeImmutable($day . ' 00:30:00', $tz))->getTimestamp();
+                $this->event('course', (int) $course->id, 0, 0, $time);
+            }
+        }
+
+        $built = strip::compute((int) $user->id, $now, $tz, false);
+        $output = $PAGE->get_renderer('core');
+        foreach (strip::VIEWS as $view) {
+            $this->assertSame([$offset(1)], array_keys($built['payload']['views'][$view]['days']), $view . ': counted');
+            $listed = fn(string $day): int => count(
+                day::build((int) $user->id, $day, $view, $built['sets'], $now, $tz, $output)['items']
+            );
+            $this->assertSame([0, 1], [$listed($date), $listed($offset(1))], $view . ': listed');
+        }
+    }
+
+    /**
+     * A teaching day finds the events already on through the entry, not by looking through the table again.
+     *
+     * The day's statement reads the starts of its own range and the ids the entry recorded, so its cost is the
+     * day's. Without the recorded ids the event of several days is not in the day (what shows the table is not
+     * searched), and sets without the list, which no build makes, search it. An event shortened since the build so
+     * that it no longer reaches the day is left out, and one moved into the day is listed once: its row is read again.
+     *
+     * @return void
+     */
+    public function test_a_teaching_day_finds_the_events_already_on_through_the_entry(): void {
+        global $DB, $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'editingteacher');
+        $this->setUser($user);
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $midnight = $now - $now % DAYSECS;
+        $this->event('course', (int) $course->id, 0, 0, $midnight - 20 * DAYSECS, 25 * DAYSECS);
+        $this->event('course', (int) $course->id, 0, 0, $midnight + HOURSECS, HOURSECS);
+        $sets = strip::compute((int) $user->id, $now, $tz)['sets'];
+        $output = $PAGE->get_renderer('core');
+        $listed = fn(array $sets, int $days): int => count(day::build(
+            (int) $user->id,
+            strip::local_day($midnight + $days * DAYSECS, $tz),
+            'teaching',
+            $sets,
+            $now,
+            $tz,
+            $output
+        )['items']);
+
+        $this->assertCount(1, $sets['spans'], 'the event inside one day is not recorded');
+        $this->assertSame([2, 1, 0], [$listed($sets, 0), $listed($sets, 4), $listed($sets, 5)]);
+        $this->assertSame([1, 0], [$listed(['spans' => []] + $sets, 0), $listed(['spans' => []] + $sets, 4)]);
+        $this->assertSame(1, $listed(array_diff_key($sets, ['spans' => true]), 4), 'control: the search finds it');
+
+        $DB->set_field('event', 'timeduration', 21 * DAYSECS, ['id' => $sets['spans'][0][0]]);
+        $this->assertSame([2, 0], [$listed($sets, 0), $listed($sets, 4)], 'an event shortened since');
+        $DB->set_field('event', 'timestart', $midnight + 2 * HOURSECS, ['id' => $sets['spans'][0][0]]);
+        $this->assertSame(2, $listed($sets, 0), 'an event moved into the day since is read once');
+    }
+
+    /**
+     * An event longer than a day opens Up next's gate on the day it starts, and never again.
+     *
+     * A calm day in the middle of a term-long event costs no request (ADR-016 decision 3). Kept as the controls: an
+     * appointment that began yesterday evening and is still on, its whole length, and a long event from today,
+     * until midnight.
+     *
+     * @return void
+     */
+    public function test_a_long_event_opens_the_gate_only_on_its_first_day(): void {
+        $tz = new \DateTimeZone('UTC');
+        $midnight = 1760000000 - 1760000000 % DAYSECS;
+        $now = $midnight + 12 * HOURSECS;
+        $window = strip::window($now, $tz);
+        $item = fn(int $start, int $duration): array =>
+            $this->upcoming_item('event', 'both', strip::local_day($start, $tz), $start, $duration);
+        $gate = fn(array $items, int $at): bool => strip::gate_opens(
+            ['upcoming' => [], 'events' => strip::events($items, $at, $window, $tz)['teaching']],
+            $at,
+            6 * HOURSECS
+        );
+
+        $term = $item($midnight - 5 * DAYSECS, 40 * DAYSECS);
+        $this->assertSame(['learning' => [], 'teaching' => []], strip::events([$term], $now, $window, $tz));
+        $this->assertFalse($gate([$term], $now), 'a calm day asks');
+
+        $night = $item($midnight - 2 * HOURSECS, DAYSECS);
+        $pairs = strip::events([$night], $now, $window, $tz)['learning'];
+        $this->assertSame([[$midnight - 2 * HOURSECS, $midnight + 22 * HOURSECS]], $pairs);
+        $this->assertTrue($gate([$night], $now), 'control: an appointment past midnight is on');
+
+        $week = $item($midnight + 9 * HOURSECS, 5 * DAYSECS);
+        $pairs = strip::events([$week], $now, $window, $tz)['learning'];
+        $this->assertSame([[$midnight + 9 * HOURSECS, $midnight + DAYSECS]], $pairs);
+        $this->assertTrue($gate([$week], $now), 'control: the day it starts');
+        $this->assertFalse($gate([$week], $midnight + DAYSECS));
+    }
+
+    /**
      * Above inventory_max the course set keeps the starred courses, then the most recently opened.
      *
      * Four courses and a bound of two: the starred one that was never opened and the most recently
@@ -1027,7 +1177,7 @@ final class strip_test extends advanced_testcase {
             $this->upcoming_item('todo', 'learning', $window['today'], $now + HOURSECS, 3 * HOURSECS),
         ];
 
-        $events = strip::events($items, $now, $window);
+        $events = strip::events($items, $now, $window, new \DateTimeZone('UTC'));
 
         $this->assertSame(
             [
@@ -1063,7 +1213,7 @@ final class strip_test extends advanced_testcase {
         for ($i = 0; $i < strip::UPCOMING_LIMIT - 1; $i++) {
             $expected[] = [$now + HOURSECS + $i * MINSECS, $now + 2 * HOURSECS + $i * MINSECS];
         }
-        $this->assertSame($expected, strip::events($items, $now, $window)['learning']);
+        $this->assertSame($expected, strip::events($items, $now, $window, new \DateTimeZone('UTC'))['learning']);
     }
 
     /**

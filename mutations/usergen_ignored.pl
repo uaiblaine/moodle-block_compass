@@ -1,1 +1,1 @@
-s/ \|\| \(string\) \(\$entry\[self::MEMBER\] \?\? ''\) !== \(string\) \(\(\$found\[\$key\] \?\? false\) \?: ''\)//;
+s/ && \(\$entry\[self::MEMBER\] \?\? null\) === \(\$found\[\$key\] \?\? false\)//;

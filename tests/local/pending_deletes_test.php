@@ -284,6 +284,9 @@ final class pending_deletes_test extends advanced_testcase {
         details::set(43, 7, 60);
         $deletes = pending_deletes::instance();
 
+        $this->assertNotFalse(news_cache::get(41), 'control: served before the drop');
+        $this->assertNotFalse(calendar_cache::get(42), 'control: served before the drop');
+
         $deletes->drop_access(41);
         $this->assertFalse(news_cache::get(41), 'the news reader served a dropped entry');
 
@@ -383,8 +386,10 @@ final class pending_deletes_test extends advanced_testcase {
      */
     private function seed(array $userids): void {
         foreach ($userids as $userid) {
-            cache::make('block_compass', 'calendarstrip')->set($userid, ['marker' => $userid]);
-            cache::make('block_compass', 'news')->set($userid, ['marker' => $userid]);
+            $stripmark = calendar_cache::begin($userid);
+            $newsmark = news_cache::begin($userid);
+            cache::make('block_compass', 'calendarstrip')->set($userid, ['marker' => $userid, 'gen' => $stripmark]);
+            cache::make('block_compass', 'news')->set($userid, ['marker' => $userid, 'gen' => $newsmark]);
         }
     }
 

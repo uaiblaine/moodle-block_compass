@@ -696,22 +696,31 @@ delete: the day it opened (`calendar_cache::set_day()`), the completion of a cou
 build itself. The entry was then served for the rest of its 30 minutes, with the sets and the opened days of the
 access just lost. (A day asks the enrolment stamp and the groups again; a role or a cohort nothing asked again.)
 
-**Decision.** `classes/local/user_generation.php`: a drop writes a new random generation for each user and then
-deletes the entries; an entry carries the generation read before its build (`gen`, beside `capgen`); the wrappers'
-`get()` answers an entry of another generation as a miss. The cache API has no conditional write, so nothing stops
-the late store; it is refused when read, on every node. `user_deleted` goes the same way.
+**Decision.** `classes/local/user_generation.php`: a build writes a random mark of its own before it reads anything
+(`begin()`) and records it in the entry (`gen`, beside `capgen`); the wrappers' `get()` serves an entry only while that
+very mark is stored; a drop deletes the mark with the entry. The cache API has no conditional write, so nothing stops
+the late store; it is refused when read, on every node. `user_deleted` goes the same way, and leaves nothing of the
+account in either definition.
 
-**Cost.** The generation lives in the entry's own definition, under `<userid>_gen`, and `get()` reads both keys with
-one `get_many()`: one HMGET on Redis, as one HGET before, and no database read. A miss adds one cache read before the
-build. A batch of drops adds one `set_many()` per definition to its one `delete_many()`. A purge takes the generation
-with the entries, and it lapses at the definition's TTL counted from the drop, when every entry built before the drop
-is older than the 30 minutes `is_fresh()` allows.
+**An absent mark matches nothing.** The first draft had the drop write the mark and read an absent one as "nothing was
+dropped", counting on the mark to outlive the entries by its TTL. It does not on Redis: the store declares no native
+TTL, so core wraps the value with an expiry counted from `cache::now()`, which is fixed at the first cache call of the
+process, and a sync or cron worker older than 30 minutes wrote a mark that had expired at birth. A purge between the drop
+and the late store lost it as well. A mark that is never written twice and never assumed turns each of those (a lapse, a
+purge, an eviction, core's delete of an expired key another node has just rewritten) into one build.
+
+**Two builds of one user at once.** The later mark stands and the other build's entry is a miss, whichever stores last;
+each request still gets the answer it built. The next build has no rival and is kept.
+
+**Cost.** The mark lives in the entry's own definition, under `<userid>_gen`, and `get()` reads both keys with one
+`get_many()`: one HMGET on Redis, where it was one HGET, and no database read. A build adds one cache write. A batch of
+drops is still one `delete_many()` per definition, of two keys a user.
 
 **Left open, on purpose.** The window of the pending batch itself (amendment of 2026-11-13) is unchanged. A build
-reads the generation after the request loaded `$USER->access`, so a role changed between the two is not seen by that
+writes its mark after the request loaded `$USER->access`, so a role changed between the two is not seen by that
 build, as with `capgen`; that gap is the start of one request. `details` keeps the same shape (a progress computed
-before a completion and stored after its delete), for at most its hour: it shows a percentage, not what a user may see,
-and a user's generation there would recompute every course at each completed activity. `coursemeta` keeps its own answer
-(amendment of 2026-11-14).
+before a completion and stored after its delete), for at most its hour: it shows a percentage, not what a user may see.
+`coursemeta` keeps its own answer (amendment of 2026-11-14).
 
-Pinned by `tests/local/user_generation_test.php`; gates `usergen_*`.
+Pinned by `tests/local/user_generation_test.php` (the worker's clock included, on core's store without a TTL of its
+own); gates `usergen_*`.

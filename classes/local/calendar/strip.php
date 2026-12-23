@@ -321,9 +321,9 @@ final class strip {
         string $firstday,
         bool $whole = true
     ): array {
-        // Both read before the build: a role or a membership changed while it runs leaves the entry under the old value, refused.
+        // Both before the build reads anything: a role or a membership changed while it runs leaves an entry that is refused.
         $capgen = capability_generation::current();
-        $generation = calendar_cache::generation($userid);
+        $mark = calendar_cache::begin($userid);
         $built = self::compute($userid, $now, $tz, $whole);
         $entry = calendar_cache::entry(
             $built['payload'],
@@ -341,7 +341,7 @@ final class strip {
             $built['until'],
             $capgen,
             $built['passing'],
-            $generation
+            $mark
         );
         calendar_cache::set($userid, $entry);
 
@@ -727,8 +727,10 @@ final class strip {
      */
     public static function window(int $now, \DateTimeZone $tz): array {
         $today = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
-        $first = $today->modify('-' . self::PAST_DAYS . ' days');
-        $end = $today->modify('first day of this month')->modify('+2 months');
+        // The time is set again after each move: midnight does not exist on the day a zone's clock skips it, and a
+        // move from such a day would keep the hour it starts at.
+        $first = $today->modify('-' . self::PAST_DAYS . ' days')->setTime(0, 0);
+        $end = $today->modify('first day of this month')->modify('+2 months')->setTime(0, 0);
 
         return [
             'firstday' => $first->format('Y-m-d'),
@@ -774,8 +776,9 @@ final class strip {
      * @param bool $whole Whether to build the whole strip, or the counts pass.
      * @return array payload, stamp (the inventory stamp the sets were read under, read before them so a
      *     change in between shows as a difference later), sets: courses (id => isfavourite, timeaccess), learning and
-     *     teaching (course ids), groups (id => courseid, participation) and categories (ids); and deferred: null for
-     *     the whole strip, else the grading candidates the counts pass left for complete(); grading:
+     *     teaching (course ids), groups (id => courseid, participation), categories (ids) and spans
+     *     ({@see spans()}); and deferred: null for the whole strip, else the grading candidates the counts
+     *     pass left for complete(); grading:
      *     the grading source the build counted under (tracker or core), which the entry records; and
      *     upcoming: per view, the counted deadline times of today and tomorrow from $now on ({@see upcoming()});
      *     and events: per view, the standard events of today and tomorrow not over at $now, as [start, end]
@@ -829,6 +832,8 @@ final class strip {
             $whole || $gradingsource === grading::SOURCE_TRACKER
         );
 
+        $sets['spans'] = self::spans($items);
+
         // The boundary between the exact past and the counted future is now, not midnight: a
         // deadline that passed earlier today is decided by core (a quiz closed this morning is
         // dropped by its callback) instead of being counted as due today.
@@ -861,7 +866,7 @@ final class strip {
         }
         $hasteaching = $teaching !== [] || $grading > 0;
         $upcoming = self::upcoming($items, $now, $window, $gradingsource === grading::SOURCE_TRACKER);
-        $events = self::events($items, $now, $window);
+        $events = self::events($items, $now, $window, $tz);
         // A counts pass that deferred grading keeps the teaching view's other days: the count may yet
         // make the viewer a teacher when complete() runs.
         if (!$hasteaching && $deferred === []) {
@@ -899,6 +904,54 @@ final class strip {
             'passing' => self::passing($items, $now),
             'until' => self::until($inventory, $now),
         ];
+    }
+
+    /**
+     * The teaching view's events that touch more than one day, for a later range to find those already on.
+     *
+     * The learning view's days ask core's vault, which finds its own.
+     *
+     * @param array $items Items from collect().
+     * @return array List of [event id, start, end], Unix times.
+     */
+    private static function spans(array $items): array {
+        $spans = [];
+        foreach ($items as $item) {
+            if ($item['view'] === 'learning' || !isset($item['days'])) {
+                continue;
+            }
+            $start = (int) $item['row']->sorttime;
+            // More than one day of the window, or a start before it.
+            if (count($item['days']) > 1 || $item['days'] !== [$item['day']]) {
+                $spans[] = [(int) $item['row']->id, $start, $start + (int) $item['row']->timeduration];
+            }
+        }
+
+        return $spans;
+    }
+
+    /**
+     * The events of an entry's sets already on at an instant of the window, for {@see future()}.
+     *
+     * An event added or moved since the entry was built is seen when the entry is rebuilt, as the strip's own
+     * counts are (at most TTL).
+     *
+     * @param array $sets The sets compute() returns.
+     * @param int $from The instant.
+     * @return int[]|null Event ids; null for sets without the list.
+     */
+    public static function ongoing(array $sets, int $from): ?array {
+        if (!isset($sets['spans'])) {
+            return null;
+        }
+        $ids = [];
+        foreach ($sets['spans'] as [$id, $start, $end]) {
+            if ((int) $start < $from && (int) $end > $from) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -1013,30 +1066,52 @@ final class strip {
     }
 
     /**
+     * Until when an event counts as on for Up next: its end, or, longer than a day, the end of the day it starts.
+     *
+     * An event of up to 24 hours is an appointment, on until it ends, past midnight too. A longer one (an
+     * enrolment period, an exam week) is a stretch of the calendar: the strip and the day card show it on each of
+     * its days, while Up next, which says what is about to happen, announces its start. Otherwise it would hold
+     * the first row and ask the server at every page view for weeks (ADR-016 decision 3).
+     *
+     * @param int $start The event's timestart.
+     * @param int $duration Its timeduration.
+     * @param \DateTimeZone $tz The user's timezone.
+     * @return int Unix time, exclusive.
+     */
+    public static function on_until(int $start, int $duration, \DateTimeZone $tz): int {
+        if ($duration <= DAYSECS) {
+            return $start + $duration;
+        }
+
+        return (new \DateTimeImmutable('@' . $start))->setTimezone($tz)->modify('+1 day')->setTime(0, 0)->getTimestamp();
+    }
+
+    /**
      * Per view, the standard events that start by the end of tomorrow and are not over at $now.
      *
      * The other half of decision 3's gate: an event is "now" from its start to its end, so the gate
      * needs both, and a meeting already on when the entry is built must still open it. Each event is
-     * a pair [start, end]: start its timestart (the row's sorttime), end the start plus its
-     * timeduration, which the counted statement selects beside it ({@see branch_head()}), equal to the
-     * start for an instant. Kept: kind event, its local start day not after tomorrow (the statement
-     * found it from the window's first day on, so one that started yesterday and runs into today is
+     * a pair [start, end]: start its timestart (the row's sorttime), end the instant it stops counting
+     * as on ({@see on_until()}, from the timeduration the counted statement selects beside it,
+     * {@see branch_head()}), equal to the start for an instant. Kept: kind event, its local start day not
+     * after tomorrow (the statement found it from the window's first day on, so one that started yesterday and runs into today is
      * here), its end after $now. An event is in every view periods() counts it in. Distinct pairs,
      * by start then end, at most UPCOMING_LIMIT.
      *
      * @param array $items Items from collect(), each with its row.
      * @param int $now The build instant.
      * @param array $window From window().
+     * @param \DateTimeZone $tz The user's timezone.
      * @return array learning and teaching, each a list of [start, end] pairs of Unix times.
      */
-    public static function events(array $items, int $now, array $window): array {
+    public static function events(array $items, int $now, array $window, \DateTimeZone $tz): array {
         $pairs = ['learning' => [], 'teaching' => []];
         foreach ($items as $item) {
             if ($item['kind'] !== 'event' || strcmp($item['day'], $window['tomorrow']) > 0) {
                 continue;
             }
             $start = (int) $item['row']->sorttime;
-            $end = $start + (int) $item['row']->timeduration;
+            $end = self::on_until($start, (int) $item['row']->timeduration, $tz);
             if ($end <= $now) {
                 continue;
             }
@@ -1417,6 +1492,8 @@ final class strip {
      * @param int $now The instant before which only gradingdue action rows are returned.
      * @param int $from Lower bound, inclusive.
      * @param int $to Upper bound, exclusive.
+     * @param int[]|null $ongoing The ids of the events already on at $from, from {@see ongoing()}, for a range inside
+     *     the window; null, for the window itself, looks for them in the table.
      * @return \stdClass[] Keyed by event id, ordered by sorttime then id.
      */
     public static function future(
@@ -1428,7 +1505,8 @@ final class strip {
         array $sources,
         int $now,
         int $from,
-        int $to
+        int $to,
+        ?array $ongoing = null
     ): array {
         global $DB;
 
@@ -1441,10 +1519,12 @@ final class strip {
             $branches[] = $sql;
             $params += $branchparams;
         }
-        $standard = self::standard_branch($userid, $courseids, $teachingids, $groupids, $categoryids, $sources, $from, $to);
-        if ($standard !== null) {
-            $branches[] = $standard[0];
-            $params += $standard[1];
+        foreach (self::standard_times($from, $to, $ongoing) as $p => [$when, $times]) {
+            $standard = self::standard_branch($userid, $courseids, $teachingids, $groupids, $categoryids, $sources, $p, $when);
+            if ($standard !== null) {
+                $branches[] = $standard[0];
+                $params += $standard[1] + $times;
+            }
         }
         if (!$branches) {
             return [];
@@ -1581,6 +1661,42 @@ final class strip {
     }
 
     /**
+     * The type and time conditions of branch two, one branch each: the standard events of [$from, $to).
+     *
+     * No index finds the events still on at an instant: their start has no lower bound. The window asks the
+     * viewer's own events, by the course index. The + 0 keeps the timestart and the type indexes out of it:
+     * PostgreSQL would combine them in, reading every past or every standard event of the site. A range inside
+     * the window (a day, Up next) has those events' ids from the entry instead, so it costs its own rows: the
+     * starts by their index and the ids by the primary key. One moved into the range since is among the starts.
+     *
+     * @param int $from Lower bound, inclusive.
+     * @param int $to Upper bound, exclusive.
+     * @param int[]|null $ongoing See {@see future()}.
+     * @return array Parameter prefix => [SQL condition, parameters].
+     */
+    private static function standard_times(int $from, int $to, ?array $ongoing): array {
+        global $DB;
+
+        if ($ongoing === null) {
+            return ['s' => [
+                'e.type + 0 = :stype AND e.timestart + 0 < :sto
+                    AND (e.timestart >= :sfrom OR e.timestart + e.timeduration > :sfrom2)',
+                ['sto' => $to, 'sfrom' => $from, 'sfrom2' => $from],
+            ]];
+        }
+        $times = ['s' => ['e.type = :stype AND e.timestart >= :sfrom AND e.timestart < :sto', ['sfrom' => $from, 'sto' => $to]]];
+        if ($ongoing) {
+            [$insql, $params] = $DB->get_in_or_equal($ongoing, SQL_PARAMS_NAMED, 'oid');
+            $times['o'] = [
+                "e.type = :otype AND e.id {$insql} AND e.timestart < :ofrom",
+                $params + ['ofrom' => $from],
+            ];
+        }
+
+        return $times;
+    }
+
+    /**
      * Branch two of the counted statement: standard events, or null when no source admits one.
      *
      * @param int $userid The user.
@@ -1589,8 +1705,8 @@ final class strip {
      * @param int[] $groupids The user's groups.
      * @param int[] $categoryids The categories whose events count; empty for none.
      * @param string[] $sources The calendar sources.
-     * @param int $from Lower bound, inclusive.
-     * @param int $to Upper bound, exclusive.
+     * @param string $p The branch's parameter prefix.
+     * @param string $when Its type and time condition, from {@see standard_times()}, whose times the caller adds.
      * @return array|null [SQL, parameters], or null.
      */
     private static function standard_branch(
@@ -1600,8 +1716,8 @@ final class strip {
         array $groupids,
         array $categoryids,
         array $sources,
-        int $from,
-        int $to
+        string $p,
+        string $when
     ): ?array {
         global $DB;
 
@@ -1612,20 +1728,17 @@ final class strip {
             return null;
         }
         [$head, $params] = self::branch_head(
-            's',
+            $p,
             'timestart',
             'NULL AS completionstate, NULL AS gradeitemid, NULL AS criterionid, NULL AS cutoffdate'
         );
-        [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'sc');
-        [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'sg', true, -1);
-        [$tin, $tparams] = $DB->get_in_or_equal($teachingids, SQL_PARAMS_NAMED, 'st', true, -1);
-        [$guard, $guardparams] = self::override_guard($userid, $groupids, 's');
+        [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, $p . 'c');
+        [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, $p . 'g', true, -1);
+        [$tin, $tparams] = $DB->get_in_or_equal($teachingids, SQL_PARAMS_NAMED, $p . 't', true, -1);
+        [$guard, $guardparams] = self::override_guard($userid, $groupids, $p);
         $params += $cparams + $gparams + $tparams + $guardparams + [
-            'stype' => CALENDAR_EVENT_TYPE_STANDARD,
-            'sfrom' => $from,
-            'sfrom2' => $from,
-            'sto' => $to,
-            'suser' => $userid,
+            $p . 'type' => CALENDAR_EVENT_TYPE_STANDARD,
+            $p . 'user' => $userid,
         ];
 
         $sourcesql = [];
@@ -1633,7 +1746,7 @@ final class strip {
             $sourcesql[] = "e.modulename <> ''";
         }
         if ($types) {
-            [$typein, $typeparams] = $DB->get_in_or_equal($types, SQL_PARAMS_NAMED, 'sty');
+            [$typein, $typeparams] = $DB->get_in_or_equal($types, SQL_PARAMS_NAMED, $p . 'ty');
             $params += $typeparams;
             $sourcesql[] = "(e.modulename = '' AND e.eventtype {$typein})";
         }
@@ -1642,25 +1755,22 @@ final class strip {
         $categoryfilter = '';
         $categoryvisible = '';
         if ($categoryids && in_array('category', $types, true)) {
-            [$catin, $catparams] = $DB->get_in_or_equal($categoryids, SQL_PARAMS_NAMED, 'scat');
+            [$catin, $catparams] = $DB->get_in_or_equal($categoryids, SQL_PARAMS_NAMED, $p . 'cat');
             $params += $catparams;
             $categoryjoin = 'LEFT JOIN {course_categories} cat ON cat.id = e.categoryid';
             $categoryfilter = "OR (e.groupid = 0 AND e.courseid = 0 AND e.categoryid {$catin})";
             $categoryvisible = 'AND (e.categoryid = 0 OR cat.visible = 1)';
         }
 
-        // The + 0 keeps the timestart index out: the first bound left it (an event still on at $from may have
-        // started at any time), and with the upper one alone PostgreSQL reads every past event of the site.
         $sql = "{$head}
              {$categoryjoin}
-                 WHERE e.visible = 1 AND e.type = :stype AND e.timestart + 0 < :sto
-                   AND (e.timestart >= :sfrom OR e.timestart + e.timeduration > :sfrom2)
+                 WHERE e.visible = 1 AND {$when}
                    AND (mo.id IS NULL OR mo.visible = 1)
                    AND (cm.id IS NULL OR (cm.deletioninprogress = 0 AND (cm.visible = 1 OR cm.course {$tin})))
                    AND (c.id IS NULL OR c.visible = 1)
                    {$categoryvisible}
                    AND ((e.groupid = 0 AND e.courseid {$cin}) OR e.groupid {$gin}
-                        OR (e.userid = :suser AND e.courseid = 0 AND e.groupid = 0 AND e.categoryid = 0)
+                        OR (e.userid = :{$p}user AND e.courseid = 0 AND e.groupid = 0 AND e.categoryid = 0)
                         {$categoryfilter})
                    AND (" . implode(' OR ', $sourcesql) . ")
                    AND {$guard}";
@@ -1916,7 +2026,7 @@ final class strip {
         $start = (int) $row->sorttime;
         $first = self::local_day($start, $tz);
         $last = self::local_day($start + max(0, (int) $row->timeduration - 1), $tz);
-        if ($first === $last && $first >= $dates[0]) {
+        if ($first === $last) {
             return [$first];
         }
 

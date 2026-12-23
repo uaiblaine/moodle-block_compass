@@ -532,7 +532,7 @@ final class day {
     public static function bounds(string $date, \DateTimeZone $tz): array {
         $start = new \DateTimeImmutable($date . ' 00:00:00', $tz);
 
-        return [$start->getTimestamp(), $start->modify('+1 day')->getTimestamp() - 1];
+        return [$start->getTimestamp(), $start->modify('+1 day')->setTime(0, 0)->getTimestamp() - 1];
     }
 
     /**
@@ -866,7 +866,8 @@ final class day {
             $sources,
             $now,
             $from,
-            $to + 1
+            $to + 1,
+            strip::ongoing($sets, $from)
         );
         [$items] = strip::collect($userid, $rows, $sets, $now, strip::window($now, $tz), $tz);
         $kept = [];

@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The generation of what one user may see, kept beside that user's cached entries.
+ * The mark of the build that owns a user's cached entry.
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
@@ -31,29 +31,31 @@ use core_cache\cache;
  *
  * A delete alone can be undone: a request of the user that read or was building the entry when another process
  * deleted it stores it again afterwards, and it is served until its TTL. The cache API has no conditional write,
- * so the entry says what it was built under instead. A drop writes a new random generation for the user and
- * deletes the entry; an entry carries, in its member MEMBER, the generation read BEFORE it was built; and
- * {@see self::entry()} answers an entry of another generation as a miss. What a late request stores is then
- * refused on every node, as the site-wide generation refuses it for a role's definition
- * ({@see capability_generation}).
+ * so the entry says which build made it. A build writes a random mark of its own before it reads anything
+ * ({@see self::begin()}) and records it in the entry's member MEMBER; {@see self::entry()} serves an entry only
+ * while that very mark is stored; and a drop deletes the mark with the entry. What a late request stores then
+ * names a mark that is gone, on every node.
  *
- * The generation lives in the entry's own definition, under a key of its own: one get_many reads both, so a hit
- * costs the store the one command it cost before, and a purge takes both. Absent (no drop within the TTL) it reads
- * as an empty string. It lapses with the definition's TTL, counted from the drop, and every entry built under an
- * earlier one is older than that by then: the wrappers refuse an entry of that age themselves.
+ * An absent mark matches nothing, and a mark is never written twice. So whatever takes one away early (its TTL,
+ * which core counts from the first cache call of the process that wrote it, a purge, an eviction) costs the next
+ * request a build, and never serves an entry decided before a drop.
  *
- * The value is random, never a counter: two nodes dropping at once must not both write the same next number.
+ * Two builds of one user at once: the later mark stands and the entry of the other build is a miss. Whichever stores
+ * last, the next build has no rival and settles it.
+ *
+ * The mark lives in the entry's own definition under a key of its own: one get_many reads both, so a hit is the one
+ * command it would be without it, and a build adds one write. Nothing is left of a user whose entry was dropped.
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class user_generation {
-    /** @var string The member of an entry that holds the generation it was built under. */
+    /** @var string The member of an entry that holds the mark of the build that made it. */
     public const MEMBER = 'gen';
 
     /**
-     * The key a user's generation is kept under, beside the entry's (the bare user id).
+     * The key a user's mark is kept under, beside the entry's (the bare user id).
      *
      * @param int $userid The user.
      * @return string
@@ -63,20 +65,21 @@ final class user_generation {
     }
 
     /**
-     * The user's generation now, for a build about to start.
+     * Mark the start of a build: called before the build reads anything, recorded in what it stores.
      *
      * @param cache $cache The definition.
      * @param int $userid The user.
-     * @return string An empty string when nothing was dropped within the TTL.
+     * @return string The build's mark.
      */
-    public static function current(cache $cache, int $userid): string {
-        return (string) ($cache->get(self::key($userid)) ?: '');
+    public static function begin(cache $cache, int $userid): string {
+        $mark = random_string(20);
+        $cache->set(self::key($userid), $mark);
+
+        return $mark;
     }
 
     /**
-     * The user's entry, or false on a miss and for an entry built under another generation.
-     *
-     * An entry without the member was built under none.
+     * The user's entry, or false on a miss and for an entry whose build's mark is not the one stored.
      *
      * @param cache $cache The definition.
      * @param int $userid The user.
@@ -86,17 +89,13 @@ final class user_generation {
         $key = self::key($userid);
         $found = $cache->get_many([$userid, $key]);
         $entry = $found[$userid] ?? false;
-        if (!is_array($entry) || (string) ($entry[self::MEMBER] ?? '') !== (string) (($found[$key] ?? false) ?: '')) {
-            return false;
-        }
 
-        return $entry;
+        // A mark that is not stored reads as false, which no entry holds.
+        return is_array($entry) && ($entry[self::MEMBER] ?? null) === ($found[$key] ?? false) ? $entry : false;
     }
 
     /**
-     * Drop the users' entries: a new generation each, then the entries.
-     *
-     * In that order: a request that reads between the two finds the entry refused already.
+     * Drop the users' entries and the marks they were built under, in one delete_many.
      *
      * @param cache $cache The definition.
      * @param int[] $userids The users.
@@ -104,10 +103,6 @@ final class user_generation {
      */
     public static function drop(cache $cache, array $userids): void {
         $userids = array_values(array_map('intval', $userids));
-        if (!$userids) {
-            return;
-        }
-        $cache->set_many(array_fill_keys(array_map([self::class, 'key'], $userids), random_string(20)));
-        $cache->delete_many($userids);
+        $cache->delete_many(array_merge(array_map([self::class, 'key'], $userids), $userids));
     }
 }

@@ -101,15 +101,16 @@ final class catalogue {
      */
     public static function band(int $now, int $past, int $ahead, \DateTimeZone $tz): array {
         $today = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
-        $first = $today->modify(sprintf('-%d days', $past));
+        // Midnight again after each move: a day whose clock skips it would pass its later hour on.
+        $first = $today->modify(sprintf('-%d days', $past))->setTime(0, 0);
         $last = $today->modify(sprintf('+%d days', $ahead));
 
         return [
             'from' => $first->getTimestamp(),
-            'to' => $last->modify('+1 day')->getTimestamp(),
+            'to' => $last->modify('+1 day')->setTime(0, 0)->getTimestamp(),
             'firstday' => $first->format('Y-m-d'),
             'lastday' => $last->format('Y-m-d'),
-            'midnight' => $today->modify('+1 day')->getTimestamp(),
+            'midnight' => $today->modify('+1 day')->setTime(0, 0)->getTimestamp(),
         ];
     }
 

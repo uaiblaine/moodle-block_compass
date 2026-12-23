@@ -130,7 +130,7 @@ final class observer_test extends advanced_testcase {
             'to' => '2026-11-28',
             'digest' => 'seeded',
         ]);
-        news_cache::set($userid, ['groups' => [], 'total' => 0, 'groupcount' => 0, 'digest' => 'seeded']);
+        news_cache::set($userid, ['gen' => news_cache::begin($userid), 'digest' => 'seeded']);
         $this->assertNotFalse(catalogue_cache::get());
         $this->assertNotFalse(news_cache::get($userid));
 
@@ -886,7 +886,8 @@ final class observer_test extends advanced_testcase {
         $doomedid = (int) $doomed->id;
         $bystanderid = (int) $gen->create_user()->id;
         foreach ([$doomedid, $bystanderid] as $userid) {
-            calendar_cache::set($userid, calendar_cache::entry([], [], 1, '2026-10-03', 'UTC', 1760000000));
+            $entry = calendar_cache::entry([], [], 1, '2026-10-03', 'UTC', 1760000000, mark: calendar_cache::begin($userid));
+            calendar_cache::set($userid, $entry);
             $this->assertNotFalse(calendar_cache::get($userid));
         }
 
@@ -1068,7 +1069,7 @@ final class observer_test extends advanced_testcase {
         $doomedid = (int) $doomed->id;
         $bystanderid = (int) $gen->create_user()->id;
         foreach ([$doomedid, $bystanderid] as $userid) {
-            news_cache::set($userid, ['groups' => [], 'total' => 0, 'groupcount' => 0, 'digest' => 'seeded']);
+            news_cache::set($userid, ['gen' => news_cache::begin($userid), 'digest' => 'seeded']);
             $this->assertNotFalse(news_cache::get($userid));
         }
 
@@ -1144,20 +1145,26 @@ final class observer_test extends advanced_testcase {
             ),
         ];
         foreach ($losses as $what => $lose) {
+            // What the fixture's own events queued goes first, or it would take the entries seeded here.
+            \block_compass\local\pending_deletes::instance()->flush();
             foreach ([(int) $user->id, (int) $other->id] as $userid) {
-                $strip->set($userid, ['marker' => $what]);
-                $news->set($userid, ['marker' => $what]);
+                $stripmark = calendar_cache::begin($userid);
+                $newsmark = news_cache::begin($userid);
+                $strip->set($userid, ['marker' => $what, 'gen' => $stripmark]);
+                $news->set($userid, ['marker' => $what, 'gen' => $newsmark]);
+                $this->assertNotFalse(calendar_cache::get($userid), $what . ': control, the strip entry is served');
+                $this->assertNotFalse(news_cache::get($userid), $what . ': control, the news entry is served');
             }
 
             $lose();
 
-            $this->assertSame(['marker' => $what], $strip->get((int) $user->id), $what . ': the delete was not batched');
+            $this->assertSame($what, $strip->get((int) $user->id)['marker'], $what . ': the delete was not batched');
             $this->assertFalse(calendar_cache::get((int) $user->id), $what . ': the strip entry survived');
             $this->assertFalse(news_cache::get((int) $user->id), $what . ': the news entry survived');
             $this->assertFalse($strip->get((int) $user->id), $what . ': the batch was not sent');
             $this->assertFalse($news->get((int) $user->id));
-            $this->assertSame(['marker' => $what], $strip->get((int) $other->id), $what . ': another user lost theirs');
-            $this->assertSame(['marker' => $what], $news->get((int) $other->id));
+            $this->assertSame($what, calendar_cache::get((int) $other->id)['marker'], $what . ': another user lost theirs');
+            $this->assertSame($what, news_cache::get((int) $other->id)['marker']);
         }
     }
 
