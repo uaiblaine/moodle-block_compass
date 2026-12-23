@@ -241,7 +241,7 @@ js/esm/src/                the WHOLE client (React, TypeScript): Block, Strip, C
                            calendar, calendarpref (every member of block_compass_calendar, for every writer), tier1shape
                            (the settled shape, written on change), rowdetails, repository, amd (the only file that knows
                            RequireJS), notify,
-                           filter, heading, str, types; .eslintrc is load-bearing
+                           filter, heading, press (what waits for a press to end), str, types; .eslintrc is load-bearing
 js/esm/bundle.json, js/esm/build/ (tracked: per-file outputs, bundle.js, its map and manifest)
 templates/ (block, page, preload, tier1_skeleton and calendar_skeleton: the shell's skeleton)
 db/ (access, services, caches, events, tasks, hooks, uninstall; NO install.xml)
@@ -367,7 +367,9 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   It folds on its own width in two steps (a ResizeObserver, every scope cell drawn and the search measured
   open at its narrowest, no `@container`): full, or narrow with the scope on a line of its own after the
   controls. The search is an icon at every width that opens the field in place (Escape or leaving it empty
-  closes it back to its button, the eraser keeps it open, a text left in force is a chip); the combobox and
+  closes it back to its button, the eraser keeps it open, a text left in force is a chip; a press
+  that leaves it folds it as the click arrives, never before, `press.ts`: the layout never moves between a press and its
+  click); the combobox and
   its one listbox are FilterLine's. View (`ViewToggle.tsx`) and Organise (`OrganiseMenu.tsx`) are one button each
   opening the same `LineMenu.tsx`: a `role="menu"` of sections of `menuitemradio` items, an icon before each word and
   a tick after the chosen one's (ADR-024); Organise is two sections, Group by and Sort by, independent (ADR-025), and
