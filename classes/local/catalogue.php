@@ -100,16 +100,16 @@ final class catalogue {
      *     first and the last day of the band), midnight (the next midnight after now).
      */
     public static function band(int $now, int $past, int $ahead, \DateTimeZone $tz): array {
-        $today = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
-        $first = $today->modify(sprintf('-%d days', $past));
-        $last = $today->modify(sprintf('+%d days', $ahead));
+        $today = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->format('Y-m-d');
+        $first = days::move($today, sprintf('-%d days', $past));
+        $last = days::move($today, sprintf('+%d days', $ahead));
 
         return [
-            'from' => $first->getTimestamp(),
-            'to' => $last->modify('+1 day')->getTimestamp(),
-            'firstday' => $first->format('Y-m-d'),
-            'lastday' => $last->format('Y-m-d'),
-            'midnight' => $today->modify('+1 day')->getTimestamp(),
+            'from' => days::start($first, $tz),
+            'to' => days::start(days::move($last, '+1 day'), $tz),
+            'firstday' => $first,
+            'lastday' => $last,
+            'midnight' => days::start(days::move($today, '+1 day'), $tz),
         ];
     }
 

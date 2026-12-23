@@ -318,8 +318,8 @@ const TEACHING_COUNTED_CORE: CalendarKind[] = ['class', 'event'];
  * One view's days summed into the closed strip's periods: the browser's twin of strip::periods()
  * (classes/local/calendar/strip.php), which get_strip_counts answers with. It runs on an open strip's
  * payload when the strip closes, so closing costs no request; the payload is whole, so the past is
- * known. Keep the two in step: the boundaries, the kinds each period counts and which periods are
- * left out.
+ * known. Keep the two in step: the boundaries, the kinds each period counts, an event of several days
+ * counted once a period, and which periods are left out.
  *
  * @param {object[]} days The payload view's days.
  * @param {string} view learning or teaching.
@@ -332,6 +332,7 @@ const TEACHING_COUNTED_CORE: CalendarKind[] = ['class', 'event'];
 export const periodsOf = (days: StripDay[], view: CalendarView, today: string, past: boolean, grading: boolean): PeriodView => {
     const tomorrow = addDays(today, 1);
     const weekend = addDays(today, 1 + WEEK_DAYS);
+    const firsts = [today, tomorrow, addDays(today, 2), addDays(today, 2 + WEEK_DAYS)];
     let kinds = LEARNING_COUNTED;
     let pastkinds: CalendarKind[] = past ? ['late'] : [];
     if (view === 'teaching') {
@@ -369,7 +370,11 @@ export const periodsOf = (days: StripDay[], view: CalendarView, today: string, p
         if (!period) {
             return;
         }
-        const count = (key === 'late' ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+        let count = (key === 'late' ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+        // The day before is in the period too, and counted these events.
+        if (key !== 'late' && !firsts.includes(day.date)) {
+            count -= day.ongoing;
+        }
         if (count === 0) {
             return;
         }
@@ -516,16 +521,20 @@ export const ringClass = (level: number): string => {
  * Only an event with a duration is ever "now", while it lasts; a deadline is soon or imminent until it
  * passes, and an instant event the same. In the teaching view a class deadline (the students' due date)
  * is capped at soon: never amber, never ringing. An open item past the horizon is calm: it is not drawn,
- * and it folds into the line of further items.
+ * and it folds into the line of further items. An event longer than a day is "now" on the day it starts only, then
+ * it leaves: the twin of strip::on_until() (classes/local/calendar/strip.php), which decides what get_soon lists, for
+ * a page still open past that midnight. Keep the two in step.
  *
  * @param {object} item The item, as get_soon lists it.
  * @param {string} view learning or teaching.
  * @param {number} now Unix time, on the server's clock.
  * @param {number} horizon The horizon in seconds.
+ * @param {string} timezone The user's Moodle timezone.
  * @returns {number} LEVEL_PASSED, LEVEL_CALM, LEVEL_SOON, LEVEL_IMMINENT or LEVEL_NOW.
  */
-export const soonLevel = (item: DayItem, view: CalendarView, now: number, horizon: number): number => {
-    const lasts = item.kind === 'event' && item.timeduration > 0;
+export const soonLevel = (item: DayItem, view: CalendarView, now: number, horizon: number, timezone: string): number => {
+    const lasts = item.kind === 'event' && item.timeduration > 0
+        && (item.timeduration * 1000 <= DAY_MS || !laterDay(now, item.timestart, timezone));
     if (lasts && item.timestart <= now && now < item.timestart + item.timeduration) {
         return LEVEL_NOW;
     }
@@ -930,6 +939,30 @@ export const timeParts = (time: number, timezone: string): TimeParts => {
     // Midnight is 0: an engine that still writes 24 for it under h23 is brought back.
     return {year, month, day, weekday: weekdayOf(year, month, day), hour: numbers.hour % 24, minute: numbers.minute};
 };
+
+/**
+ * How many days on the calendar an instant falls after another, in the user's timezone: 0 the same day, 1 the next.
+ *
+ * @param {number} time Unix time.
+ * @param {number} than Unix time.
+ * @param {string} timezone The user's Moodle timezone.
+ * @returns {number} The days, negative for an earlier day.
+ */
+export const daysLater = (time: number, than: number, timezone: string): number => {
+    const [at, from] = [timeParts(time, timezone), timeParts(than, timezone)];
+
+    return Math.round((Date.UTC(at.year, at.month - 1, at.day) - Date.UTC(from.year, from.month - 1, from.day)) / DAY_MS);
+};
+
+/**
+ * Whether an instant falls on a later day than another, in the user's timezone.
+ *
+ * @param {number} time Unix time.
+ * @param {number} than Unix time.
+ * @param {string} timezone The user's Moodle timezone.
+ * @returns {boolean} Whether it does.
+ */
+export const laterDay = (time: number, than: number, timezone: string): boolean => daysLater(time, than, timezone) > 0;
 
 /**
  * A month's name in the site language.

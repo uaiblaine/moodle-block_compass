@@ -311,7 +311,7 @@ presents it as exact, and the hover settles it (decision 7).
 The statement is a `UNION ALL` of two branches, one statement and one read:
 
 - action events by `timesort`;
-- standard events by `timestart`.
+- standard events by `timestart` (and, since amendment 20, by the end of one already on).
 
 Both branches join the course module, because modules write standard events too: quiz open
 (`mod/quiz/lib.php:1234`), lesson available (`mod/lesson/lib.php:164`), workshop phases
@@ -1415,6 +1415,68 @@ with. The decision text above is kept as the maintainer reviewed it.
     `get_day_budget_test`, renamed to four reads;
     `day_test::test_a_deadline_that_passes_while_cached_is_late_where_it_is_still_open`. Gates:
     `cal_day_revalidate_call`, `fam_stored_day_first`, `fam_kind_instant` and the `fam_passed_*` ones.
+
+20. **An event of several days counts on every day it covers (family audit Q81, 2026-12-23).** Decision 5's
+    statement found standard events by `timestart` alone, so a three-day event had a mark on its first day only,
+    and one that started before the window none, while the learning day card lists it on each day (core's vault
+    matches `timestart + timeduration > from`). Leaving it was considered, because it moves the measured statement,
+    the weights and the periods; each has a bounded answer:
+    - **The window's statement.** Branch two reads `type + 0 = 0 AND timestart + 0 < to AND (timestart >= from OR
+      timestart + timeduration > from)`, core's own rule for a range. No index finds an event still on at an instant
+      (its start has no lower bound), so the viewer's own events are asked, by the course index. The `+ 0` keep two
+      other indexes out: PostgreSQL combined in every event of the site before the window's end, or every standard
+      event, costs that grow with the site's history.
+    - **A day's statement.** Teaching days and Up next's teaching list run the same statement over one day, where that
+      form costs what the window's does. The entry records the teaching view's events of more than one day
+      (`sets.spans`: id, start, end), and a range inside the window reads its own starts by the `timestart` index, as
+      before, and the recorded ids already on, by the primary key, as a third branch that asks each row again. No
+      recorded id, no third branch. An event added, or made longer, since the entry was built is seen when the entry
+      is rebuilt, as the counts are.
+    - **Measured** on E1's bench (3M events; one standard event in ten made to last 2 to 41 days, one in ten an hour),
+      six runs of each form in turn on a loaded machine; medians in ms, the fastest run in brackets. "In one form" is
+      the first draft of this amendment, the window's form for a day too:
+
+      | PostgreSQL 18.7 | Before | In one form | As written | Buffers: before, one form, as written |
+      |---|---|---|---|---|
+      | Window, 48 courses | 28.6 (23.3) | 22.2 (20.6) | **15.3 (12.7)** | 7,225 / 7,456 / 7,574 |
+      | Window, 286 courses | 252 (162) | 189 (120) | **189 (146)** | 37,412 / 38,113 / 44,111 |
+      | One day, 48 courses | 1.9 (1.5) | 12.0 (11.1) | **2.0 (1.7)** | 633 / 1,766 / 677 |
+      | One day, 286 courses | 5.6 (4.2) | 87.8 (71.6) | **7.2 (4.8)** | 3,664 / 6,168 / 3,829 |
+
+      | MariaDB 12.3 | Before | In one form | As written |
+      |---|---|---|---|
+      | Window, 48 courses | 7.3 (7.0) | 6.7 (6.5) | **6.6 (5.6)** |
+      | Window, 286 courses | 30.3 (28.5) | 29.4 (28.6) | **31.8 (28.3)** |
+      | One day, 48 courses | 4.8 (4.5) | 4.7 (4.6) | **7.2 (6.2)** |
+      | One day, 286 courses | 12.8 (12.1) | 15.9 (12.7) | **17.5 (14.4)** |
+
+      The "as written" row of the PostgreSQL window comes from a second run beside the same "before". MariaDB drives
+      the standard branch from the course index (`groupid-courseid-...`) in every form and reads the recorded ids by the
+      primary key. The rows are the same in both forms on both databases. It is one statement throughout: the read
+      budgets do not change. Queries: P6 in `docs/perf/bench-calendar.sql`.
+    - **The days.** `strip::covered()` names the window's days from the event's first to the day of its last second
+      (one that ends at midnight does not touch the day that begins), at most the window's 72. No read.
+    - **The weights.** 0.5 on each covered day, as decision 4 gives an event; the card lists it there. A long event
+      alone keeps a day at the light step.
+    - **The periods.** A period counts the event once. Each day carries `ongoing`, its events that the day before
+      counts too, and `strip::periods()` and `calendar.ts` `periodsOf()` leave them out except on a period's first
+      day. `get_strip` returns `ongoing` for the browser's sum.
+    - **The teaching view.** `day::teaching_kept()` keeps an event still on at the range's start, so the teaching day
+      card and Up next's teaching list agree with the strip and with the learning side. This closes ADR-016's
+      "started yesterday" limit.
+
+    - **A zone whose clock changes at midnight.** Where it skips it (Cairo on 2026-04-24, Santiago on 2026-09-06). A date moved from such a day
+      kept its first hour, 01:00: the day ended an hour late, listing 00:30 of the next day which the strip counts there,
+      and the window reached an hour past its last day. Where the clock repeats midnight (the Azores on 2026-10-25), an
+      instant after it was given the second one, and today, or a window beginning that day, lost its first hour.
+      `classes/local/days.php` moves a date as a date and only then asks when it begins; `day::bounds()`,
+      `strip::window()` and the open catalogue's `catalogue::band()` take every edge from it.
+    - **Up next** announces the start of an event longer than a day and does not keep it (ADR-016, same date).
+
+    Tests: `strip_test::test_an_event_of_several_days_counts_on_each_day_it_covers` (the strip and the card, day by
+    day, in both views), `strip_test::test_a_period_counts_an_event_of_several_days_once`, `…::test_a_teaching_day_finds_the_events_already_on_through_the_entry`,
+    `…::test_a_day_without_a_midnight_keeps_its_bounds`,
+    `…::test_a_day_with_two_midnights_begins_at_the_first`, `calendar.test.ts`. Gates: `cal_event_*`, `cal_midnight_*`.
 
 ## Consequences
 

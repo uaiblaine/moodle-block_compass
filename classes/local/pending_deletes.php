@@ -41,8 +41,10 @@ namespace block_compass\local;
  *   flushes at its shutdown;
  * - before this process reads or writes an entry of a pending user, through the wrappers
  *   ({@see before_access()}): a request that changes a user's access and then renders their strip never
- *   serves the dropped entry, and an entry written after the event is never dropped by the later batch.
- *   Within the process, the order is the one immediate deletes had.
+ *   serves the dropped entry, and an entry built after the event is never dropped by the later batch. One
+ *   whose build had begun before the event is stored after the batch and never served, its mark gone with it
+ *   ({@see user_generation}): what it read may be what the event changed. Within the process, the order is the
+ *   one immediate deletes had.
  *
  * Staleness this adds, for a reader in ANOTHER process (any node): the dropped entry may still be served
  * until this process sends the batch, at most WAIT seconds after the oldest pending delete when another
