@@ -482,6 +482,54 @@ final class get_day_test extends advanced_testcase {
     }
 
     /**
+     * A day stored before an enrolment method was disabled lists nothing of its course when it is reopened,
+     * in either view.
+     *
+     * Disabling a method names no user (enrol_instance_updated), so nothing drops the entry: asserted. Only
+     * the inventory stamp moves (enrol.timemodified), and a reopened day asks it as a new one does. The
+     * controls: the same day before, listing both courses, and the other course's event after.
+     *
+     * @return void
+     */
+    public function test_a_stored_day_lists_no_course_whose_enrolment_method_was_disabled(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $at = $this->noon_in_three_days();
+        foreach (['learning' => 'student', 'teaching' => 'editingteacher'] as $view => $role) {
+            $user = $gen->create_user();
+            $closed = $gen->create_course();
+            $kept = $gen->create_course();
+            foreach ([$closed, $kept] as $offset => $course) {
+                $gen->enrol_user($user->id, $course->id, $role);
+                $this->course_event((int) $course->id, $at + $offset * HOURSECS);
+            }
+            $instance = $DB->get_record('enrol', ['courseid' => $closed->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+            // The stamp counts in seconds: the method's last change is put behind the one made below.
+            $DB->set_field('enrol', 'timemodified', time() - HOURSECS, ['courseid' => $closed->id]);
+            $DB->set_field('enrol', 'timemodified', time() - HOURSECS, ['courseid' => $kept->id]);
+            $this->setUser($user);
+            $date = strip::local_day($at, \core_date::get_user_timezone_object());
+
+            $this->assertSame(
+                [(int) $closed->id, (int) $kept->id],
+                array_column($this->call($date, $view)['items'], 'courseid'),
+                "Control: before, the {$view} day lists both courses."
+            );
+
+            enrol_get_plugin('manual')->update_status($instance, ENROL_INSTANCE_DISABLED);
+            $stored = calendar_cache::get((int) $user->id);
+            $this->assertArrayHasKey(calendar_cache::day_key($view, $date), $stored['days'], 'No event dropped the stored day.');
+
+            $this->assertSame(
+                [(int) $kept->id],
+                array_column($this->call($date, $view)['items'], 'courseid'),
+                "The reopened {$view} day names the course whose method is disabled."
+            );
+        }
+    }
+
+    /**
      * A course hidden after the entry was built is named by no day: neither the day stored before the hide nor a
      * new one (F-01). Core's course_updated drops the course layer's entry, never the user's strip entry (ADR-001).
      *

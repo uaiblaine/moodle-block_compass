@@ -178,7 +178,7 @@ class block implements renderable, templatable {
             'strip_more_favourites', 'strip_more_favourites_label', 'strip_more_favourites_one',
             'strip_more_favourites_label_one', 'strip_more_scheduled', 'strip_more_scheduled_label',
             'strip_more_scheduled_label_one',
-            'addtofavourites', 'removefromfavourites', 'favouriteadded', 'favouriteremoved',
+            'favouritecourse', 'favouriteadded', 'favouriteremoved',
             'favouriteerror', 'loaderror', 'nocourses', 'emptyattention', 'nocompletion',
             'lastopened', 'resultsshown', 'resultsshown_one', 'noresults', 'coursesingroup', 'coursesingroup_one',
             'searchtooshort', 'searchtruncated', 'loadingrows', 'pagednote', 'filterupdated',

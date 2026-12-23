@@ -17,6 +17,7 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  */
 import { useState } from "react";
 import { markup } from "./markup";
+import { fill } from "./str";
 const Star = /* @__PURE__ */ __name(({ courseid, fullname, favourite, config, onToggle }) => {
   const [busy, setBusy] = useState(false);
   const { labels, icons } = config;
@@ -38,11 +39,11 @@ const Star = /* @__PURE__ */ __name(({ courseid, fullname, favourite, config, on
       className: "compass-star btn btn-link p-1",
       "aria-disabled": busy || void 0,
       "aria-pressed": favourite,
-      "aria-label": favourite ? labels.removefromfavourites : labels.addtofavourites,
+      "aria-label": fill(labels.favouritecourse, fullname),
       onClick: click,
       children: /* @__PURE__ */ jsxDEV("span", { className: "icon-no-margin", dangerouslySetInnerHTML: markup(favourite ? icons.staron : icons.staroff) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Star.tsx",
-        lineNumber: 87,
+        lineNumber: 89,
         columnNumber: 13
       })
     },
@@ -50,7 +51,7 @@ const Star = /* @__PURE__ */ __name(({ courseid, fullname, favourite, config, on
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Star.tsx",
-      lineNumber: 76,
+      lineNumber: 78,
       columnNumber: 9
     }
   );

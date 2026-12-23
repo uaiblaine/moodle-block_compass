@@ -117,14 +117,17 @@ Breaking one is a design change: stop and raise it with the maintainer.
   validation, 24 h TTL, deleted with the account), `details` (per user+course, 1 h TTL),
   `coursefields` and `filterfields` (ADR-009), `calendarstrip` (per user, the strip and its sets
   for the sign-in, first day and timezone, 30 min TTL; ADR-014), `catalogue` (shared, one key, the
-  courses open for enrolment in the band, no TTL: per-key deletes from the nine course, enrol
+  courses open for enrolment in the band, no TTL: per-key deletes from the eleven course, enrol
   instance and discoverability events, and its own `until`; ADR-017) and `news` (per user, the
   open-courses groups, 30 min TTL, keyed to the sign-in, the band, the language, `news_depth` and
   the catalogue's digest, deleted with the account). **Never invalidate `inventory`, `details`,
   `calendarstrip` or `news` from course or calendar events.** One user's role, enrolment
   (updated, deleted), group and cohort membership events drop that user's `calendarstrip` and `news` by key
-  (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. What names no
-user refuses the entries in `is_fresh()` instead (audit 2026-12-06): a role definition or override moves
+  (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. Every day,
+reopened or new, asks the enrolment stamp and the groups first (`strip::revalidated()`, ADR-014 amendment 19): a
+disabled enrolment method names no user. What names no
+user refuses the entries in `is_fresh()` instead (audit 2026-12-06; a deadline that passes while an entry is
+served rebuilds nothing: `strip::payload()` and `day::shown()` make it late, or drop it where it closed): a role definition or override moves
 `capability_generation` (capability_assigned, capability_unassigned, role_deleted), and a strip entry carries
 `until`, the next start or end of one of the user's enrolments; a learning day and a stored day drop the items
 of a course not strictly visible now (`strip::visible_courses()`), and every category event asks
@@ -149,14 +152,16 @@ of a course not strictly visible now (`strip::visible_courses()`), and every cat
 - **Budgets** (§6.6; the block's own reads, hook listeners excluded: the tests switch `show_theme_badges` off):
   `get_attention` ≤ 7 warm / 8 cold (+2, the provider's, for a learner holding a program's row it cannot use yet; ADR-030
   amendment 1); `get_inventory` ≤ 3 / 6;
-  rows, search and paged headers ≤ 3; `get_card_details` 1 + computed courses (plus the theme's initialisation, 3 on
+  rows, search and paged headers ≤ 3; each + the provider's own reads when a group rolls up to an ancestor
+  (`explore::without_withheld()`: 1, or 4 while a category is unlisted); `get_card_details` 1 + computed courses (plus the theme's initialisation, 3 on
   PostgreSQL, +1 with Boost Union's fallback image, only for a batch that asks for and needs a generated image; ADR-020);
   `prewarm::run()` 1 per user plus a fixed 7 per sweep; all "+ 1" at the web-service layer.
   `get_strip` 2 on a hit, ≤ 61 cold or warm (62 with `block_feedback_tracker` installed: its
   calendar's one statement, ADR-014 amendment 10), 6 to complete a counted-only entry (7 with
   it); `get_strip_counts` 2 on a fresh entry (whole or counted only), 11 cold and 11 warm (the
-  counts pass: no vault, no days off, grading only with the ledger; ADR-014 amendment 11); `get_day` 2 reopened, 11 teaching (PostgreSQL),
-  ≤ 66 learning (a new day re-validates the entry's stamp and groups, +2) (ADR-014 amendment 5);
+  counts pass: no vault, no days off, grading only with the ledger; ADR-014 amendment 11); `get_day` 4 reopened (above `inventory_max` any course visit since the build
+  moves the bounded entry's stamp and rebuilds it), 11 teaching (PostgreSQL),
+  ≤ 66 learning (every day re-validates the entry's stamp and groups, +2) (ADR-014 amendments 5 and 19);
   `get_soon` (ADR-016) never cached, its fixture stated in its budget test: learning 46 cold / 41 warm
   for three open items, teaching 16 / 11 (19 / 12 with the ledger), about 12 reads per open event
   in the range, and a prune write adds none. `get_news` (ADR-017; 14a's fixture, 20 band courses
@@ -298,7 +303,7 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   with an int as `(int) SITEID`, or the strict comparison is false (it dropped every site event).
 - **Never create core's renderer before a cache hit is ruled out**: `get_renderer()` initialises
   the theme and core's global filters, a recordset of 3 reads on PostgreSQL; pass a closure
-  (`day::get()`), as a reopened day must cost the floor only.
+  (`day::get()`), as a reopened day must cost the floor and its two checks only.
 - **The strip's visibility is core's `uservisible`, per activity**: `mod/<name>:view` at the
   module context, the activity's or its section's availability asked of modinfo, the teacher's
   `viewhiddenactivities` and `ignoreavailabilityrestrictions`; reading `cm.availability` alone was
@@ -334,9 +339,9 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   switch, an outline button) use `--block_compass-accent`, which that override lightens; there is no React eslint plugin, so
   write code that needs no hook rule; server-rendered markup reaches React only as core's own
   output. Tier 3: two modes in one component, sequence numbers not cancellation, debounce 150
-  full / 300 paged, one name order on both sides (`localeCompare` numeric), live region keyed
-  on a counter, index hidden below 640 px of the section, focus moved deliberately after
-  "Show more" and after an archive, rows filled once if seen (`rowdetails.ts`), dormant,
+  full / 300 paged, one name order on both sides (`localeCompare` numeric), live region mounted
+  for good with its text in a child keyed on a counter, index hidden below 640 px of the section, focus moved deliberately after
+  "Show more", after an archive and after a star whose row leaves (the next row's star), rows filled once if seen (`rowdetails.ts`), dormant,
   archived and invisible (Hidden) groups `-1`/`-2`/`-3`, the last two fetched on open in both modes
   (`ondemand()`), the filter line remembered through `explore_preference` (`{group, sort,
   scope, star, cf, panel}`, an old `chip` and a sort stored before ADR-025 migrated on read; shape validated server-side,
@@ -445,9 +450,12 @@ forbids two-modifier members in `db/upgrade.php`, the lang file and `block_compa
   the allocation and activating it moves `status` and `timemodified` alone, so New, the counts and dormancy read
   `inventory::since()` / `attention::since_sql()`, never `timecreated`, on a row of the `muprog` method. The
   program's lock comes from `classes/local/programs.php` alone, for the current user, never cached. Its tests
-  need tool_muprog: they skip on GitHub and run under `mdl ci` through `.mdl-ci.yml`.
+  need tool_muprog: they skip on GitHub and run under `mdl ci` through `.mdl-ci.yml`, as do the tests that need
+  enrol_apply, enrol_conditional, block_feedback_tracker and Boost Union.
 - Behat: seven smoke scenarios at most (five until the maintainer kept the seventh, Up next's, on
-  2026-10-21), every one with core's axe step scoped to the block;
+  2026-10-21), every one with core's axe step scoped to the block; an announcement held by a live region alone is
+  asserted with `"…" "text" should exist in the ".compass-explore > [role='status']" "css_element"`, never `I should
+  see` (its keyed child is not "displayed" for WebDriver);
   `accessibility_rules_test` (24 static rules with vacuity guards) is the other half; a hidden
   element with a display utility shows anyway (`bootstrap_compat_test` holds it). Re-run
   `phpunit-init` when any mounted `version.php` moved; Behat and `mdl ci` never on the same

@@ -352,7 +352,7 @@ Settings
 | `attention_max` | 3 | Cards per strip in the first tier. |
 | `new_days` | 30 | Days an unopened enrolment stays *New*. |
 | `enable_favourites` | on | The *My favourites* strip and the star. Off hides them; core's favourites are untouched. |
-| `group_depth` | 1 | Category depth that forms the groups of *All courses*. |
+| `group_depth` | 1 | Category depth that forms the groups of *All courses*. A category hidden or unlisted for the viewer, or whose course list they may not see (`moodle/category:viewcourselist`), heads no group: the course is listed under its own category. |
 | `inventory_max` | 250 | Above this many courses, *All courses* switches to paged mode. |
 | `enable_search` | on | The search of the filter line in *All courses*, with its suggestions. |
 | `show_index` | on | The side index of categories, on wide blocks; it ends with the Archived group when the viewer has archived courses. |
@@ -700,7 +700,10 @@ Performance
 
 Every web service has a database-read budget asserted by a PHPUnit test: the first tier costs at
 most 7 reads with the shared caches warm and a page of *All courses* or a search at most 3, each
-plus one read of the web-service layer, and a calendar strip already cached costs 2. On
+plus one read of the web-service layer, and a calendar strip already cached costs 2 and a day of it opened before 4 (above
+`inventory_max` courses, any course visit since then builds it again). Where courses are
+grouped under an ancestor of their category, *All courses* asks `local_unlistedcourses` whether that ancestor may
+be named: one read more, or four while the site has an unlisted category. On
 PostgreSQL with over a million enrolments, an ordinary user's first paint took under 6 ms of
 database time. The budgets are the block's own reads: they are asserted with the theme badges switched
 off, so the listeners of the block's hooks (see *Hooks*) add theirs. On a two-node cluster whose theme

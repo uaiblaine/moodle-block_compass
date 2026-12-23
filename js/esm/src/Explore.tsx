@@ -267,6 +267,25 @@ const NO_KINDS: RowKind[] = [];
 const ondemand = (id: number): boolean => id === GROUP_ARCHIVED || id === GROUP_INVISIBLE;
 
 /**
+ * The courses of the rows beside the one a control sits on: those after it in its list, then those before
+ * it, nearest first.
+ *
+ * Ids rather than elements, because the rows may be drawn again by the time one is needed.
+ *
+ * @param {object|null} control The control, inside a row or a card.
+ * @returns {string[]} Course ids; none when the control is on no row.
+ */
+const rowsBeside = (control: HTMLElement | null): string[] => {
+    const own = control?.closest<HTMLElement>('[data-course-id]') ?? null;
+    const rows = Array.from(own?.closest('[role="list"]')?.querySelectorAll<HTMLElement>('[data-course-id]') ?? []);
+    const at = own === null ? -1 : rows.indexOf(own);
+
+    return at === -1
+        ? []
+        : [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].map((row) => row.dataset.courseId ?? '');
+};
+
+/**
  * The id of a group's element, which an index link's fragment names: a reserved group's id is negative, and an
  * element id takes no minus sign.
  *
@@ -458,7 +477,9 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     // answer the client holds and a reload's answer is the same list in the same language. Null until then.
     const [kinds, setKinds] = useState<RowKind[] | null>(null);
     const [failed, setFailed] = useState<Failure | null>(null);
+    // The last answer of paged mode's search was a failure, and a search is out: the notice's two states.
     const [searchfailed, setSearchfailed] = useState(false);
+    const [searching, setSearching] = useState(false);
     const [query, setQuery] = useState('');
     const [applied, setApplied] = useState('');
     // The scope and the star, ANDed (ADR-015 decision 1). A heading link's chip is pressed over the
@@ -483,7 +504,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     const [focusmore, setFocusmore] = useState<{id: number, from: number} | null>(null);
     // The shell resolved this: the viewer's own preference, or the site default.
     const [view, setView] = useState(seed.view);
-    // An archive write is out. Every archive control is disabled while it is, because a
+    // An archive write is out. Every archive control refuses a press while it is, because a
     // second write racing the first would race a batch core's preference service may
     // abandon midway (see setArchived() in repository.ts).
     const [busy, setBusy] = useState(false);
@@ -504,6 +525,9 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     const details = useRowDetails(config.card.generated);
 
     const section = useRef<HTMLElement>(null);
+    // Where the keyboard goes when what held it leaves with a commit: a row whose star was pressed
+    // (toggleFavourite()), the notice of a failed search (leaveSearch()).
+    const leaving = useRef<(() => void) | null>(null);
     // The toolbar state as last read or written, so the mount - where React runs every effect
     // once whatever the values - and a chip pressed back to where it was write nothing.
     const remembered = useRef(seed.remembered);
@@ -771,10 +795,13 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         searchseq.current = mine;
         if (normalised.length < SEARCH_MIN_LENGTH) {
             setHits(null);
+            setSearchfailed(false);
+            setSearching(false);
             announce(normalised === '' ? labels.filterupdated || '' : fill(labels.searchtooshort, String(SEARCH_MIN_LENGTH)));
 
             return;
         }
+        setSearching(true);
         (async() => {
             try {
                 const answer = await searchInventory(applied, filters);
@@ -783,6 +810,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                 }
                 setHits({rows: answer.rows, truncated: answer.truncated});
                 setSearchfailed(false);
+                setSearching(false);
                 const kept = answer.rows.filter((row) => keptBy(narrowing.current.scope, narrowing.current.star, row));
                 const shown = fillCount(labels, 'resultsshown', kept.length);
                 announce(answer.truncated
@@ -790,8 +818,11 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     : shown);
             } catch (e) {
                 if (searchseq.current === mine) {
-                    // The notice takes the hits' place, with the way back.
+                    // The notice takes the hits' place, with the way back. An older search's hits answer
+                    // another query: they are neither drawn under it nor offered as suggestions.
+                    setHits(null);
                     setSearchfailed(true);
+                    setSearching(false);
                 }
             }
         })();
@@ -1329,33 +1360,6 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     }, [starred, withRow]);
 
     /**
-     * Toggle the core course star of one row.
-     *
-     * The same call tier 1 makes. After the write tier 3 patches itself - the star, the
-     * Favourites chip's count and the facets follow with no request - and tier 1 reloads,
-     * because the favourites strip and the ghost count are the server's decision. The
-     * confirmation goes through the block's assertive region, as tier 1's does; the row does
-     * not leave the page, so the keyboard stays on the star.
-     *
-     * @param {number} courseid The course.
-     * @param {boolean} favourite The state it becomes.
-     * @param {string} name The course name, for the announcement.
-     * @returns {Promise} Resolves when the write has been answered and tier 1 asked for.
-     */
-    const toggleFavourite = useCallback(async(courseid: number, favourite: boolean, name: string): Promise<void> => {
-        try {
-            await setFavourite(courseid, favourite);
-        } catch (e) {
-            await notify(labels.favouriteerror || '');
-
-            return;
-        }
-        withRow(courseid, (row) => ({...row, fav: favourite}));
-        alert(fill(favourite ? labels.favouriteadded : labels.favouriteremoved, name));
-        await onChanged();
-    }, [withRow, alert, onChanged, labels.favouriteerror, labels.favouriteadded, labels.favouriteremoved]);
-
-    /**
      * Where the keyboard goes once the control it was on has left the page.
      *
      * An archived row unmounts with its button, so focus would fall to the body and a
@@ -1366,13 +1370,22 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
      * archived - because a summary no longer in the document takes no focus. It is used only
      * if focus has actually been lost.
      *
+     * A star asks for the rows beside its own first: a reader releasing several favourites goes on
+     * from the next one. It moves nothing unless it had focus and has left: Safari focuses no button
+     * on a click, and the page must not jump then.
+     *
+     * @param {boolean} beside Whether the star of a row beside the control's own comes first.
      * @returns {Function} Puts focus back, if it fell to the body.
      */
-    const keepFocus = useCallback((): (() => void) => {
+    const keepFocus = useCallback((beside = false): (() => void) => {
         const origin = document.activeElement as HTMLElement | null;
         const summary = origin?.closest('.compass-group')?.querySelector<HTMLElement>('summary') ?? null;
+        const near = beside ? rowsBeside(origin) : [];
 
         return () => {
+            if (beside && (origin === null || document.contains(origin))) {
+                return;
+            }
             const active = document.activeElement;
             if (active !== null && active !== document.body && document.contains(active)) {
                 return;
@@ -1380,7 +1393,74 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             const target = summary !== null && document.contains(summary)
                 ? summary
                 : section.current?.querySelector<HTMLElement>('.compass-explore-title') ?? null;
-            target?.focus();
+            const star = near.map((id) => section.current?.querySelector<HTMLElement>(`[data-course-id="${id}"] .compass-star`))
+                .find((element) => !!element);
+            (star ?? target)?.focus();
+        };
+    }, []);
+
+    /**
+     * Toggle the core course star of one row.
+     *
+     * The same call tier 1 makes. After the write tier 3 patches itself - the star, the
+     * Favourites chip's count and the facets follow with no request - and tier 1 reloads,
+     * because the favourites strip and the ghost count are the server's decision. The
+     * confirmation goes through the block's assertive region, as tier 1's does. The keyboard stays
+     * on the star while its row stays; with only favourites shown, releasing a star takes the row
+     * away in the commit withRow() causes, and the layout effect below hands the keyboard on there.
+     *
+     * @param {number} courseid The course.
+     * @param {boolean} favourite The state it becomes.
+     * @param {string} name The course name, for the announcement.
+     * @returns {Promise} Resolves when the write has been answered and tier 1 asked for.
+     */
+    const toggleFavourite = useCallback(async(courseid: number, favourite: boolean, name: string): Promise<void> => {
+        const refocus = keepFocus(true);
+        try {
+            await setFavourite(courseid, favourite);
+        } catch (e) {
+            await notify(labels.favouriteerror || '');
+
+            return;
+        }
+        leaving.current = refocus;
+        withRow(courseid, (row) => ({...row, fav: favourite}));
+        alert(fill(favourite ? labels.favouriteadded : labels.favouriteremoved, name));
+        await onChanged();
+    }, [keepFocus, withRow, alert, onChanged, labels.favouriteerror, labels.favouriteadded, labels.favouriteremoved]);
+
+    // In the commit that changed the rows, not once tier 1 has answered: until then the keyboard would be
+    // on the body. A star still on the page moves nothing.
+    useLayoutEffect(() => {
+        const refocus = leaving.current;
+        leaving.current = null;
+        refocus?.();
+    }, [data, pages, hits, searchfailed]);
+
+    /**
+     * The keyboard of a search's Try again, once the notice leaves: the first result, else the search box,
+     * else the button that opens it (a closed box takes no focus).
+     *
+     * The results replace the notice in the same commit and are not in the page while it leaves, so the
+     * target is left for the layout effect above.
+     *
+     * @returns {void}
+     */
+    const leaveSearch = useCallback((): void => {
+        const selectors = ['.compass-flat .compass-row-link', '.compass-search-input', '.compass-line-searchopen'];
+        /**
+         * Focus the first of them that takes it.
+         *
+         * @returns {void}
+         */
+        leaving.current = () => {
+            for (const selector of selectors) {
+                const target = section.current?.querySelector<HTMLElement>(selector);
+                target?.focus();
+                if (target && document.activeElement === target) {
+                    return;
+                }
+            }
         };
     }, []);
 
@@ -1801,9 +1881,19 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         </div>
     ) : undefined), [dormantrows, busy, archiveAll, labels.archiving, labels.archiveall]);
 
+    // In the page from the first render, whatever the section shows: its first message comes in the commit that
+    // replaces the loading line, and a region added together with its text is not reliably read. The first child,
+    // under one key, of every section below, so React keeps the node. Its own keyed child is replaced, so a
+    // repeated message is still a change in it (Block.tsx says why).
+    const liveregion = (
+        <span key="live" className="visually-hidden" role="status" aria-live="polite">
+            <span key={announcement.at}>{announcement.text}</span>
+        </span>
+    );
     if (failed !== null) {
         return (
             <section className="compass-explore" ref={section} tabIndex={-1}>
+                {liveregion}
                 <RetryNotice
                     message={failed === 'transport' ? labels.connectionlost : labels.loaderror}
                     retrying={false}
@@ -1818,6 +1908,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         // after a press, where Block's own line is off screen.
         return (
             <section className="compass-explore" ref={section} tabIndex={-1}>
+                {liveregion}
                 <div className="compass-status text-muted small" role="status" aria-live="polite">
                     {reconnecting
                         ? fillObject(labels.reconnecting, {
@@ -1830,7 +1921,10 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         );
     }
 
-    const grouped = paged ? hits === null : group === 'category';
+    // A failed search stands in the hits' place: neither the groups, as if nothing had been typed, nor rows of
+    // another query, nor "No course matches" (ADR-010). Full mode searches in the browser and cannot fail.
+    const searchlost = paged && searchfailed;
+    const grouped = paged ? hits === null && !searchlost : group === 'category';
     const showindex = config.showindex && grouped && !narrow;
     // The cards grid's column count: three without the index, two with it, one while the
     // section is narrow.
@@ -1853,7 +1947,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
         return (group.id === GROUP_DORMANT || ondemand(group.id)) && slice.show && slice.count > 0;
     });
-    const noresults = nomatch && !(unfiltered && specialdrawn);
+    const noresults = !searchlost && nomatch && !(unfiltered && specialdrawn);
 
     // The panel title's level comes from heading.ts. The section title's class keeps the size, and
     // keepFocus() finds the element by its own class, so the level is free to move.
@@ -1869,6 +1963,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
     return (
         <section className="compass-explore" ref={section} tabIndex={-1} aria-labelledby={titleid}>
+            {liveregion}
             {/* No count: the bar beside the star counts what the criteria keep, and the live region says it. */}
             <Heading className="compass-explore-title compass-section-title" id={titleid} tabIndex={-1}>
                 {labels.allcourses_title}
@@ -1985,31 +2080,33 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                 )}
                 {!grouped && (
                     <div className="compass-flat flex-grow-1">
-                        {searchfailed && (
+                        {searchlost ? (
                             <RetryNotice
                                 message={labels.connectionlost}
-                                retrying={false}
+                                retrying={searching}
                                 config={config}
                                 onRetry={() => setSearchgen((current) => current + 1)}
+                                onLeave={leaveSearch}
+                            />
+                        ) : (
+                            <RowList
+                                rows={flat}
+                                view={view}
+                                columns={columns}
+                                categoryof={categoryof}
+                                config={config}
+                                now={now.current}
+                                lang={lang}
+                                details={details}
+                                kinds={rowkinds}
+                                markhidden
+                                archived={false}
+                                onArchive={archive}
+                                onToggleFavourite={toggleFavourite}
+                                busy={busy}
+                                scope={scope}
                             />
                         )}
-                        <RowList
-                            rows={flat}
-                            view={view}
-                            columns={columns}
-                            categoryof={categoryof}
-                            config={config}
-                            now={now.current}
-                            lang={lang}
-                            details={details}
-                            kinds={rowkinds}
-                            markhidden
-                            archived={false}
-                            onArchive={archive}
-                            onToggleFavourite={toggleFavourite}
-                            busy={busy}
-                            scope={scope}
-                        />
                     </div>
                 )}
             </div>
@@ -2038,9 +2135,6 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     )}
                 </div>
             )}
-            <span key={announcement.at} className="visually-hidden" role="status" aria-live="polite">
-                {announcement.text}
-            </span>
         </section>
     );
 };

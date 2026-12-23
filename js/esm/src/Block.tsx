@@ -231,7 +231,9 @@ const Block = (config: BlockConfig) => {
     const kept = useRef<KeptToolbar | null>(null);
     // The counter is what makes a repeat announceable: React writes nothing when the text
     // is identical, so a screen reader would hear the first "X added to favourites" and
-    // not the second. Keying the region on it remounts the node, which is an announcement.
+    // not the second. The region itself stays in the page - one added together with its text is
+    // not reliably read - and holds the text in a child keyed on the counter, whose replacement
+    // is the change that is announced.
     const [announcement, setAnnouncement] = useState({text: '', at: 0});
     // Which load is current. A retry supersedes whatever the previous one still owes.
     const seq = useRef(0);
@@ -762,8 +764,8 @@ const Block = (config: BlockConfig) => {
             )}
             {/* Always in the DOM: a live region added at the moment of the change is
                 not reliably announced, because there was nothing to observe before it. */}
-            <span key={announcement.at} className="visually-hidden" role="alert" aria-live="assertive">
-                {announcement.text}
+            <span className="visually-hidden" role="alert" aria-live="assertive">
+                <span key={announcement.at}>{announcement.text}</span>
             </span>
         </div>
     );

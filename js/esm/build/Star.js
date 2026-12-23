@@ -1,4 +1,4 @@
-import{useState as m}from"react";import{markup as c}from"./markup";import{jsx as n}from"react/jsx-runtime";/**
+import{useState as f}from"react";import{markup as m}from"./markup";import{fill as p}from"./str";import{jsx as s}from"react/jsx-runtime";/**
  * The favourite star: the core course star, toggled without a reload.
  *
  * The write goes to core_course_set_favourite_courses, so the star agrees with the
@@ -11,4 +11,4 @@ import{useState as m}from"react";import{markup as c}from"./markup";import{jsx as
  * @module     block_compass/Star
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */const p=({courseid:s,fullname:i,favourite:o,config:l,onToggle:u})=>{const[e,r]=m(!1),{labels:t,icons:a}=l,f=async()=>{if(!e){r(!0);try{await u(s,!o,i)}finally{r(!1)}}};return n("button",{type:"button",className:"compass-star btn btn-link p-1","aria-disabled":e||void 0,"aria-pressed":o,"aria-label":o?t.removefromfavourites:t.addtofavourites,onClick:f,children:n("span",{className:"icon-no-margin",dangerouslySetInnerHTML:c(o?a.staron:a.staroff)})})};var y=p;export{y as default};
+ */const b=({courseid:a,fullname:r,favourite:o,config:i,onToggle:l})=>{const[t,e]=f(!1),{labels:u,icons:n}=i,c=async()=>{if(!t){e(!0);try{await l(a,!o,r)}finally{e(!1)}}};return s("button",{type:"button",className:"compass-star btn btn-link p-1","aria-disabled":t||void 0,"aria-pressed":o,"aria-label":p(u.favouritecourse,r),onClick:c,children:s("span",{className:"icon-no-margin",dangerouslySetInnerHTML:m(o?n.staron:n.staroff)})})};var k=b;export{k as default};

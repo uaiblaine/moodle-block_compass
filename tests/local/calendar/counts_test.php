@@ -209,12 +209,14 @@ final class counts_test extends advanced_testcase {
     }
 
     /**
-     * Completed later, the entry counts an item that fell due in between once, as the future counted it.
+     * Completed later, the entry counts an item that fell due in between once: the future counted it, and it is
+     * served as late.
      *
      * The counts pass runs at $now with an assignment due a minute later: the counted future holds it.
      * The strip opens two minutes on, inside the entry's life: the past part then runs to the entry's
      * build instant, not to the open's, so core's vault does not count the same deadline again as late
-     * work. The control is the assignment due an hour ago, which the past part does count.
+     * work: two late items, never three. The control is the assignment due an hour ago, which the past part
+     * does count.
      *
      * @return void
      */
@@ -238,11 +240,11 @@ final class counts_test extends advanced_testcase {
         $completed = strip::get($userid, $now + 2 * MINSECS, $signin, $tz);
 
         $days = $completed['views']['learning']['days'];
-        $this->assertSame(1, array_sum(array_column($days, 'late')), 'the control and only it is late work');
+        $this->assertSame(2, array_sum(array_column($days, 'late')), 'the control and the deadline that passed, once each');
         $this->assertSame(
-            1,
+            0,
             array_sum(array_column($days, 'graded')) + array_sum(array_column($days, 'gradedsoon')),
-            'the deadline is counted as the future counted it'
+            'the deadline that passed is no longer due'
         );
     }
 

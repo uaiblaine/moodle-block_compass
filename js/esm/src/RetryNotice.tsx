@@ -39,20 +39,25 @@ type RetryNoticeProps = {
     retrying: boolean,
     config: BlockConfig,
     onRetry: () => void,
+    // Where the keyboard goes when the notice leaves with it, for a parent that knows better than the
+    // fallbacks below; called as the notice leaves, before what replaces it is in the page. Kept between renders.
+    onLeave?: () => void,
 };
 
 /**
  * The notice.
  *
- * @param {object} props The message, whether a retry is out, the block config and the retry
- *     callback; see RetryNoticeProps.
+ * @param {object} props The message, whether a retry is out, the block config, the retry
+ *     callback and, optionally, the one that takes the keyboard on; see RetryNoticeProps.
  * @returns {object} The rendered notice.
  */
-const RetryNotice = ({message, retrying, config, onRetry}: RetryNoticeProps) => {
+const RetryNotice = ({message, retrying, config, onRetry, onLeave}: RetryNoticeProps) => {
     const {labels} = config;
     const classes = retrying ? 'btn btn-sm btn-outline-secondary disabled' : 'btn btn-sm btn-outline-secondary';
 
     const button = useRef<HTMLButtonElement>(null);
+    const leave = useRef(onLeave);
+    leave.current = onLeave;
 
     // The notice leaves the page when what it reports is over - in the same commit as the press
     // for the callers that clear their state in the callback, or when the answer lands for the
@@ -65,6 +70,11 @@ const RetryNotice = ({message, retrying, config, onRetry}: RetryNoticeProps) => 
     useLayoutEffect(() => () => {
         const node = button.current;
         if (!node || document.activeElement !== node) {
+            return;
+        }
+        if (leave.current) {
+            leave.current();
+
             return;
         }
         const block = node.closest('.block_compass');
