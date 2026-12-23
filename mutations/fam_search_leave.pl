@@ -1,0 +1,1 @@
+s/                                onLeave=\{leaveSearch\}\n//;

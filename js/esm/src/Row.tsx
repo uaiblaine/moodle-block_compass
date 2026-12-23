@@ -62,6 +62,7 @@ import Star from './Star';
 import StatePill, {InvisiblePill} from './StatePill';
 import {isEnrolled, relativeTime} from './filter';
 import {fill} from './str';
+import {rowUrl} from './rowlink';
 import type {BlockConfig, InventoryRow, RowDetail, RowKind} from './types';
 
 type RowProps = {
@@ -78,6 +79,7 @@ type RowProps = {
     onArchive: (courseid: number, name: string, archived: boolean) => void,
     onToggleFavourite: (courseid: number, favourite: boolean, fullname: string) => Promise<void>,
     busy: boolean,
+    scope: string,
 };
 
 /**
@@ -85,7 +87,8 @@ type RowProps = {
  *
  * @param {object} props The row, the block config, the instant "ago" is measured from,
  *     the page language, what is known about the row, how to register it, the kinds its kd
- *     indexes, whether a hidden row says so here, and the archive and star actions; see RowProps.
+ *     indexes, whether a hidden row says so here, the archive and star actions and the scope the
+ *     line is on; see RowProps.
  * @returns {object} The rendered row.
  */
 // A component's render branches all count toward its complexity; splitting it into smaller components is
@@ -93,15 +96,12 @@ type RowProps = {
 // eslint-disable-next-line complexity
 const Row = ({
     row, config, now, lang, detail, waiting, observe, kinds, markhidden, archived, onArchive, onToggleFavourite, busy,
+    scope,
 }: RowProps) => {
     const {labels} = config;
     const opened = row.opened || 0;
     const enrolled = isEnrolled(row);
-    // The enrolment page takes the course id (enrol/index.php:28,43), so both URLs are a function
-    // of the one integer every row carries and nothing travels for the link.
-    const url = enrolled
-        ? `${window.M.cfg.wwwroot}/course/view.php?id=${row.id}`
-        : `${window.M.cfg.wwwroot}/enrol/index.php?id=${row.id}`;
+    const url = rowUrl(row, scope);
     const element = useRef<HTMLDivElement>(null);
 
     // Registration belongs to the row rather than to whatever produced it: first render,
@@ -124,10 +124,13 @@ const Row = ({
     } else if (detail?.hasimage) {
         thumb = <img className="compass-row-thumb-fill" src={detail.imageurl} alt="" loading="lazy" />;
     }
-    // An application says when access comes; an enrolment that starts later says it in its pill.
+    // An application says when access comes, and so does a course the learner's program still holds back (its date,
+    // or the step before it); an enrolment that starts later says it in its pill.
     let meta: string | null = null;
     if (row.pend) {
         meta = labels.pendingmeta;
+    } else if (row.lock !== undefined) {
+        meta = row.lock === '' ? labels.lockedmeta_step : fill(labels.lockedmeta_until, row.lock);
     } else if (enrolled) {
         meta = opened > 0 ? fill(labels.lastopened, relativeTime(opened, now, lang)) : labels.neveropened;
     }

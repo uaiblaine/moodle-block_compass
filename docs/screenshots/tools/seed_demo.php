@@ -27,7 +27,8 @@
  *   php public/blocks/compass/docs/screenshots/tools/seed_demo.php [--credentials=FILE]
  *
  * The demo users' passwords are random, generated on their first creation and written only to the
- * credentials file (default: demo-credentials.txt beside this script, ignored by git). Activity
+ * credentials file (default: block_compass-demo-credentials.txt in $CFG->dataroot, outside the web root, created
+ * with mode 0600). Activity
  * events go through each module's own refresh_events(); submissions are written straight to
  * {assign_submission} so that no submission event reaches any observer.
  *
@@ -49,7 +50,7 @@ require_once($CFG->dirroot . '/my/lib.php');
 require_once($CFG->libdir . '/completionlib.php');
 
 [$options, $unrecognised] = cli_get_params(
-    ['credentials' => __DIR__ . '/demo-credentials.txt', 'help' => false],
+    ['credentials' => $CFG->dataroot . '/block_compass-demo-credentials.txt', 'help' => false],
     ['h' => 'help']
 );
 if ($unrecognised) {
@@ -58,6 +59,11 @@ if ($unrecognised) {
 if ($options['help']) {
     echo "Seed the Compass README demo data.\n\nOptions:\n  --credentials=FILE  where new passwords are written\n";
     exit(0);
+}
+
+// Development sites only: the seeder creates accounts with known-shape usernames and writes passwords.
+if (empty($CFG->debugdeveloper)) {
+    cli_error('Refusing to run: this site is not a development site (set debug to DEVELOPER).');
 }
 
 \core\session\manager::set_user(get_admin());
@@ -208,6 +214,11 @@ final class block_compass_demo_seeder {
             $this->users[$username] = (int) $id;
         }
         if ($created) {
+            // Create the file private before any password reaches it.
+            if (!file_exists($this->credentialsfile)) {
+                touch($this->credentialsfile);
+            }
+            chmod($this->credentialsfile, 0600);
             file_put_contents($this->credentialsfile, implode(PHP_EOL, $created) . PHP_EOL, FILE_APPEND);
             mtrace('Created ' . count($created) . ' users; passwords appended to ' . $this->credentialsfile);
         }

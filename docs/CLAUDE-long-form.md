@@ -192,7 +192,7 @@ entries. Hence two layers with different keys and different invalidation.
 |---|---|---|---|---|
 | `coursemeta` | application | `courseid` | raw `fullname`/`shortname`, category **id**, `visible`, `enablecompletion`, the six context preload columns — no image (core's `course_image` cache), no category name (`categorymeta`: core's `coursecatrecords` cache is request-scoped), nothing formatted | per-key `delete()` in observers of `\core\event\course_updated` and `course_deleted`; shared by every user; no TTL |
 | `categorymeta` | application | `categoryid` | raw `name`, `path`, `depth`, the six preload columns of the **category** context — nothing formatted | per-key `delete()` in observers of `\core\event\course_category_updated` (plus the descendants' keys: a move rewrites their paths and the event cannot tell a move from a rename — one `LIKE` over the category table, from the observer) and `course_category_deleted`; shared by every user; no TTL |
-| `inventory` | application | `userid` | the nine-field stamp plus one row per **enrolment** keyed by `user_enrolments.id` (twelve integers: ADR-002's ten, the `apply` instance id of ADR-009 and the course's completion flag) — **no course data**; "active" is decided at read time | stamp validation (§6.3); safety TTL 24 h; deleted with the account (`user_deleted` observer) |
+| `inventory` | application | `userid` | the nine-field stamp plus one row per **enrolment** keyed by `user_enrolments.id` (thirteen integers: ADR-002's ten, the `apply` instance id of ADR-009, the course's completion flag and whether the row is on a program's method) — **no course data**; "active" is decided at read time | stamp validation (§6.3); safety TTL 24 h; deleted with the account (`user_deleted` observer) |
 | `details` | application | `<userid>_<courseid>` (no `:` in MUC keys) | progress percentage as int, or `null` = "no completion" (a cached value; a miss is `false`) | per-key `delete()` in observers of the user's `course_module_completion_updated` and `course_completed`; on account deletion, the keys of every course the user's cached `inventory` entry lists (`delete_many()`); TTL 1 h bounds criteria changes and whatever deletion cannot reach |
 | `coursefields` | application | `courseid` | field id => stored `intvalue` of every ELIGIBLE course custom field the course has a row for, whatever `filter_fields` configures — so a setting change invalidates nothing and callers read the configured ids out of the entry; `[]` is a value (ADR-009) — a sibling of `coursemeta`, never a key inside it, because `cards.php` writes that layer from tier 1 rows that carry no field columns | per-key `delete()` in `course_updated` and `course_deleted`; purged whole by the four `core_customfield` observers |
 | `filterfields` | application | one key | every eligible course custom field (select and checkbox, visible to everyone) with raw name, raw options and default — the whole eligible set, so a `filter_fields` change invalidates nothing | purged by `core_customfield`'s `field_created`, `field_updated`, `field_deleted`, `category_deleted` |
@@ -1017,8 +1017,8 @@ Tier 3, whose behaviour is the most intricate thing here:
 - **The live region says what is true of the mode it is in.** Full mode announces
   a count. Paged mode has no total to announce until every group is open, so a chip
   or sort change announces `filterupdated`, which says the counts are unfiltered
-  totals, and the first render announces `pagednote`. Both are keyed on a counter
-  so a repeated message is still spoken.
+  totals, and the first render announces `pagednote`. The region stays mounted and
+  its text sits in a child keyed on a counter, so a repeated message is still spoken.
 - **The category index hides below 640 px of the SECTION**, measured with a
   `ResizeObserver` — the block may sit in a drawer, and a viewport query would fire
   at the wrong moments. Tier 1 counts its card tracks the same way (ADR-013 decision 7):
@@ -1026,6 +1026,9 @@ Tier 3, whose behaviour is the most intricate thing here:
   824 and 544 px (the theme card's 264 px track and 16 px gap); `.compass-cards-N` draws them.
 - **Focus after "Show more" is deliberate**: back to the button while pages remain,
   and into the rows when the last page removes it.
+- **Focus after a star that takes its row away**: the star of the next row, else the previous
+  one's, else the group's summary, else the section title (`keepFocus(true)`), in the commit
+  that removes the row.
 - **A row is filled once, and only if it was seen** (ADR-005, R4). `rowdetails.ts`
   owns one `IntersectionObserver` for the region with a 200 px buffer, a pending set
   drained on a fixed 100 ms interval into batches of at most 24, and one request in

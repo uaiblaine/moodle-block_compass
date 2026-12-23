@@ -49,7 +49,7 @@ namespace block_compass\local;
  * event follows, else until this request ends, or this CLI process does (a cron's keepalive, three
  * minutes by default). It stays bounded by the entries' own TTL (30 minutes for calendarstrip and news, one
  * hour for details), and a calendar strip entry is checked against the inventory stamp and the group set
- * whenever a new day is opened ({@see calendar\strip::revalidated()}). user_deleted does not come here: an
+ * whenever a day is opened ({@see calendar\strip::revalidated()}). user_deleted does not come here: an
  * account's entries go at once.
  *
  * Cluster: the pending set is node-local, per-process state, held by core's DI container for the process

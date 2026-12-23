@@ -31,6 +31,7 @@
 import {useState} from 'react';
 import type {BlockConfig} from './types';
 import {markup} from './markup';
+import {fill} from './str';
 
 type StarProps = {
     courseid: number,
@@ -72,13 +73,14 @@ const Star = ({courseid, fullname, favourite, config, onToggle}: StarProps) => {
     // RetryNotice.tsx). Nor Bootstrap's disabled class, which sets pointer-events: none, so a second
     // click on a card's star would fall through to the stretched link beneath and open the
     // course. aria-disabled says it to assistive technology and click() refuses the press.
+    // The name is the course's and stays as it is: aria-pressed says the state, once.
     return (
         <button
             type="button"
             className="compass-star btn btn-link p-1"
             aria-disabled={busy || undefined}
             aria-pressed={favourite}
-            aria-label={favourite ? labels.removefromfavourites : labels.addtofavourites}
+            aria-label={fill(labels.favouritecourse, fullname)}
             onClick={click}
         >
             {/* Core's .icon carries a right margin meant for a glyph before a label

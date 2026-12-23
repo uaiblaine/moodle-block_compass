@@ -28,6 +28,7 @@ namespace block_compass;
 use advanced_testcase;
 use block_compass\local\attention;
 use block_compass\local\calendar_cache;
+use block_compass\local\capability_generation;
 use block_compass\local\cards;
 use block_compass\local\catalogue_cache;
 use block_compass\local\category_meta;
@@ -47,6 +48,7 @@ use core_course_category;
 use local_unlistedcourses\category_discoverability;
 use local_unlistedcourses\discoverability;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Course, category, completion and account events delete only the affected keys, never a whole
@@ -303,6 +305,56 @@ final class observer_test extends advanced_testcase {
         $this->assertFalse($this->coursemeta()->get($renamedid));
         $this->assertNotFalse($this->coursemeta()->get($untouchedid));
         $this->assertSame(42, details::get_many($userid, [$renamedid])[$renamedid]);
+    }
+
+    /**
+     * The two tasks of core that show and hide courses by their dates, which write no course_updated.
+     *
+     * @return array Name => [task class, the date field read, the visibility the task starts from].
+     */
+    public static function dated_visibility(): array {
+        return [
+            'hidden at its end' => [\core\task\hide_ended_courses_task::class, 'enddate', 1],
+            'shown at its start' => [\core\task\show_started_courses_task::class, 'startdate', 0],
+        ];
+    }
+
+    /**
+     * A course core's task hides at its end, or shows at its start, leaves the course layer and the catalogue.
+     *
+     * The task writes the column with set_field() and raises course_ended or course_started alone, so the entry
+     * would keep the old visibility until its TTL. The controls: the row says the task ran, and a course whose
+     * date is not due keeps its entry.
+     *
+     * @param string $task The task's class.
+     * @param string $field The date the task reads.
+     * @param int $visible The courses' visibility before the task.
+     * @return void
+     */
+    #[DataProvider('dated_visibility')]
+    public function test_a_course_shown_or_hidden_by_its_date_drops_its_entry(string $task, string $field, int $visible): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $due = (int) $gen->create_course(['visible' => $visible])->id;
+        $later = (int) $gen->create_course(['visible' => $visible])->id;
+        $DB->set_field('course', $field, time() - HOURSECS, ['id' => $due]);
+        $DB->set_field('course', $field, time() + WEEKSECS, ['id' => $later]);
+        $this->coursemeta()->purge();
+        course_meta::get_many([$due, $later]);
+        $this->assertNotFalse($this->coursemeta()->get($due));
+        $viewer = $this->seed_open_layers();
+
+        $timezone = date_default_timezone_get();
+        ob_start();
+        (new $task())->execute();
+        ob_end_clean();
+        date_default_timezone_set($timezone);
+
+        $this->assertSame(1 - $visible, (int) $DB->get_field('course', 'visible', ['id' => $due]), 'Control: the task ran.');
+        $this->assertFalse($this->coursemeta()->get($due), 'The entry kept the old visibility.');
+        $this->assertNotFalse($this->coursemeta()->get($later), 'Control: a course not due keeps its entry.');
+        $this->assert_catalogue_dropped($viewer);
     }
 
     /**
@@ -1147,5 +1199,142 @@ final class observer_test extends advanced_testcase {
 
         $this->assertFalse($this->coursemeta()->get($courseid), 'The stale build stored nothing.');
         $this->assertSame(0, (int) course_meta::get_many([$courseid])[$courseid]['visible'], 'A reader refills from the live row.');
+    }
+
+    /**
+     * Each of the three role events moves the capability generation, raised through core's own API.
+     *
+     * assign_capability() raises capability_assigned, unassign_capability() capability_unassigned and
+     * delete_role() role_deleted (lib/accesslib.php), none naming a user. Each change runs in a request of its
+     * own (the cooldown that saves writes is per process). The control, before each: a role assigned to a user,
+     * which is access_changed()'s and must not move it.
+     *
+     * @return void
+     */
+    public function test_each_role_change_moves_the_capability_generation(): void {
+        $gen = $this->getDataGenerator();
+        $role = $gen->create_role();
+        $other = $gen->create_role();
+        $user = $gen->create_user();
+        $system = \core\context\system::instance();
+        $changes = [
+            'capability_assigned' => fn() => assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system),
+            'capability_unassigned' => fn() => unassign_capability('moodle/category:viewcourselist', $role, $system),
+            'role_deleted' => fn() => delete_role($role),
+        ];
+        foreach ($changes as $what => $change) {
+            $gen->get_plugin_generator('block_compass')->simulate_new_request();
+            $before = capability_generation::current();
+            role_assign($other, (int) $user->id, $system->id);
+            role_unassign($other, (int) $user->id, $system->id);
+            $this->assertSame($before, capability_generation::current(), $what . ': control, a role assignment moved it');
+
+            $change();
+
+            $this->assertNotSame($before, capability_generation::current(), $what);
+        }
+    }
+
+    /**
+     * The generation moves once a second however many capabilities a save changes, and never during an
+     * upgrade, when core assigns every capability of every plugin.
+     *
+     * The clock is frozen, so the two assignments fall in one second whatever the machine's speed. Control: the
+     * same assignment with the upgrade flag cleared, in a new request, moves it.
+     *
+     * @return void
+     */
+    public function test_the_generation_moves_once_a_second_and_not_during_an_upgrade(): void {
+        global $CFG;
+
+        $this->mock_clock_with_frozen();
+        $role = $this->getDataGenerator()->create_role();
+        $system = \core\context\system::instance();
+        $plugin = $this->getDataGenerator()->get_plugin_generator('block_compass');
+        $plugin->simulate_new_request();
+        $before = capability_generation::current();
+        assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system);
+        $first = capability_generation::current();
+        $this->assertNotSame($before, $first);
+        assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $role, $system);
+        $this->assertSame($first, capability_generation::current(), 'A second capability in the same second.');
+
+        $plugin->simulate_new_request();
+        $CFG->upgraderunning = time();
+        try {
+            assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $role, $system);
+        } finally {
+            unset($CFG->upgraderunning);
+        }
+        $this->assertSame($first, capability_generation::current(), 'During an upgrade.');
+
+        assign_capability('moodle/course:viewhiddenactivities', CAP_ALLOW, $role, $system);
+        $this->assertNotSame($first, capability_generation::current(), 'Control: the same request after the upgrade.');
+    }
+
+    /**
+     * A long process (cron with keepalive, a sync script) moves the generation again for a change a second or
+     * more after its last write (re-audit 2026-12-07, R-01).
+     *
+     * One process throughout: no simulated request between the changes, so a per-process "already bumped" flag
+     * would keep the first token until shutdown, and every entry built under it would stay current after the
+     * revocation. The convenient fact: the change in the same second as the write does not move it (the
+     * cooldown); the control is the clock moved a second on, the same kind of change, which must.
+     *
+     * @return void
+     */
+    public function test_a_later_change_in_the_same_process_moves_the_generation_again(): void {
+        $clock = $this->mock_clock_with_frozen();
+        $role = $this->getDataGenerator()->create_role();
+        $system = \core\context\system::instance();
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+        assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system);
+        $first = capability_generation::current();
+        assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $role, $system);
+        $this->assertSame($first, capability_generation::current(), 'The same second: the cooldown holds the write.');
+
+        $clock->bump(1);
+        unassign_capability('moodle/category:viewcourselist', $role, $system);
+
+        $second = capability_generation::current();
+        $this->assertNotSame($first, $second, 'A revocation a second later in the same process.');
+        $clock->bump(HOURSECS);
+        unassign_capability('moodle/category:viewhiddencategories', $role, $system);
+        $this->assertNotSame($second, capability_generation::current(), 'And an hour later, as cron with keepalive runs.');
+    }
+
+    /**
+     * The write at the end of the process is registered once, however many seconds the bumps span.
+     *
+     * The control is the first bump, which registers it; the later ones, each in a second of its own and each
+     * writing at once, add nothing to core's shutdown list.
+     *
+     * @return void
+     */
+    public function test_the_shutdown_write_is_registered_once_per_process(): void {
+        $clock = $this->mock_clock_with_frozen();
+        $role = $this->getDataGenerator()->create_role();
+        $system = \core\context\system::instance();
+        $this->getDataGenerator()->get_plugin_generator('block_compass')->simulate_new_request();
+        $registered = function (): int {
+            $callbacks = (new \ReflectionProperty(\core_shutdown_manager::class, 'callbacks'))->getValue();
+
+            return count(array_filter(
+                $callbacks,
+                fn(array $callback): bool => $callback[0] === [capability_generation::class, 'write']
+            ));
+        };
+        $before = $registered();
+
+        assign_capability('moodle/category:viewcourselist', CAP_ALLOW, $role, $system);
+        $this->assertSame($before + 1, $registered(), 'Control: the first bump registers the shutdown write.');
+        foreach (['moodle/category:viewhiddencategories', 'moodle/course:viewhiddencourses'] as $capability) {
+            $clock->bump(1);
+            $generation = capability_generation::current();
+            assign_capability($capability, CAP_ALLOW, $role, $system);
+            $this->assertNotSame($generation, capability_generation::current(), $capability . ': written at once.');
+        }
+
+        $this->assertSame($before + 1, $registered());
     }
 }

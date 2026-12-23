@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/../fixtures/open_courses_fixture.php');
+require_once(__DIR__ . '/programfixture.php');
 
 /**
  * The open-courses line for one viewer (ADR-017 decisions 2, 5 and 6): enough to trust the measurements.
@@ -40,6 +41,7 @@ require_once(__DIR__ . '/../fixtures/open_courses_fixture.php');
 #[CoversClass(news_cache::class)]
 final class news_test extends \advanced_testcase {
     use open_courses_fixture;
+    use programfixture;
 
     /**
      * A fresh site in a fixed site timezone.
@@ -210,6 +212,42 @@ final class news_test extends \advanced_testcase {
         $below = $this->open_course($start, (int) $child->id);
         $this->open_course($start + 1, (int) $sibling->id);
         $DB->set_field('course_categories', 'visible', 0, ['id' => $parent->id]);
+        $this->purge_open_caches();
+        \core_cache\cache::make('block_compass', 'categorymeta')->purge();
+        $user = $gen->create_user();
+
+        $entry = $this->entry_for($user);
+        $this->assertSame([(int) $sibling->id => 1], $this->counts($entry));
+
+        $roleid = $gen->create_role();
+        assign_capability('moodle/category:viewhiddencategories', CAP_ALLOW, $roleid, \core\context\system::instance()->id);
+        role_assign($roleid, (int) $user->id, \core\context\system::instance()->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $entry = $this->entry_for($user);
+        $this->assertSame(2, $entry['total'], 'the holder of viewhiddencategories is offered both');
+        $this->assertContains((int) $below->id, array_column($entry['groups'], 'courseid'));
+    }
+
+    /**
+     * A hidden category in the middle of the path, below the group and above the course's own category, is
+     * not offered either: only the walk over the path sees it, since the group and the own category both pass
+     * category_meta::lists_courses().
+     *
+     * @return void
+     */
+    public function test_a_course_under_a_hidden_middle_category_is_not_offered(): void {
+        global $DB;
+
+        set_config('news_depth', 1, 'block_compass');
+        $gen = $this->getDataGenerator();
+        $start = time() + DAYSECS;
+        $top = $gen->create_category();
+        $middle = $gen->create_category(['parent' => $top->id]);
+        $leaf = $gen->create_category(['parent' => $middle->id]);
+        $sibling = $gen->create_category();
+        $below = $this->open_course($start, (int) $leaf->id);
+        $this->open_course($start + 1, (int) $sibling->id);
+        $DB->set_field('course_categories', 'visible', 0, ['id' => $middle->id]);
         $this->purge_open_caches();
         \core_cache\cache::make('block_compass', 'categorymeta')->purge();
         $user = $gen->create_user();
@@ -662,5 +700,39 @@ final class news_test extends \advanced_testcase {
         ]);
         sort($expected);
         $this->assertSame($expected, $held);
+    }
+
+    /**
+     * A course of the viewer's own program is never offered, released or still held back, though it has an open self
+     * route; the same two courses are offered to a viewer outside the program (ADR-030 question 3).
+     *
+     * enrol_muprog writes the learner's row in every course of the program at the allocation, suspended until the
+     * release, so condition 4 (any {user_enrolments} row) answers the owner's rule with no program-specific code: this
+     * pins that it still does. The outsider is the control, and the provider's lock on the second course is the force.
+     *
+     * @return void
+     */
+    public function test_a_course_of_the_viewers_program_is_not_offered(): void {
+        $this->programs_or_skip();
+        set_config('enablecompletion', 1);
+        $gen = $this->getDataGenerator();
+        $start = time() + DAYSECS;
+        $category = $gen->create_category();
+        $first = $this->open_course($start, (int) $category->id, 'self', ['enablecompletion' => 1]);
+        $second = $this->open_course($start + 1, (int) $category->id, 'self', ['enablecompletion' => 1]);
+        $program = $this->program('Path program', [$first, $second]);
+        $learner = $gen->create_user();
+        $outsider = $gen->create_user();
+        $this->allocate($program, $learner);
+
+        $this->setUser($learner);
+        $this->new_request();
+        $this->assertSame(
+            [(int) $second->id],
+            programs::locked_among((int) $learner->id, [(int) $first->id, (int) $second->id])
+        );
+
+        $this->assertSame(0, $this->entry_for($learner)['total']);
+        $this->assertSame(2, $this->entry_for($outsider)['total']);
     }
 }

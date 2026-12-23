@@ -209,4 +209,73 @@ final class calendar_cache_test extends advanced_testcase {
         $this->assertFalse(calendar_cache::get(7));
         $this->assertNotFalse(calendar_cache::get(8));
     }
+
+    /**
+     * An entry is refused from its until on, and under another capability generation (audit 2026-12-06).
+     *
+     * The control is the same entry one second before its until, under the generation it recorded; an until of 0
+     * (no enrolment instant ahead) never refuses; an entry stored before either key existed is refused.
+     *
+     * @return void
+     */
+    public function test_until_and_the_capability_generation_make_an_entry_stale(): void {
+        $this->resetAfterTest();
+        $now = 1760000000;
+        $tz = 'UTC';
+        $make = fn(int $until): array => calendar_cache::entry(
+            ['views' => []],
+            ['courses' => []],
+            42,
+            '2026-10-03',
+            $tz,
+            $now,
+            null,
+            null,
+            'core',
+            'en',
+            null,
+            null,
+            $until,
+            capability_generation::current()
+        );
+        $entry = $make($now + 600);
+
+        $this->assertTrue(calendar_cache::is_fresh($entry, '2026-10-03', $tz, 42, $now + 599, 'core', 'en'), 'Control.');
+        $this->assertFalse(calendar_cache::is_fresh($entry, '2026-10-03', $tz, 42, $now + 600, 'core', 'en'), 'At its until.');
+        $this->assertTrue(calendar_cache::is_fresh($make(0), '2026-10-03', $tz, 42, $now + 600, 'core', 'en'), 'No until.');
+
+        capability_generation::write();
+        $this->assertFalse(calendar_cache::is_fresh($entry, '2026-10-03', $tz, 42, $now, 'core', 'en'), 'Another generation.');
+        $current = $make($now + 600);
+        $this->assertTrue(calendar_cache::is_fresh($current, '2026-10-03', $tz, 42, $now, 'core', 'en'), 'Control: built now.');
+
+        unset($current['until']);
+        $this->assertFalse(calendar_cache::is_fresh($current, '2026-10-03', $tz, 42, $now, 'core', 'en'), 'No until key.');
+        $current = $make($now + 600);
+        unset($current['capgen']);
+        $this->assertFalse(calendar_cache::is_fresh($current, '2026-10-03', $tz, 42, $now, 'core', 'en'), 'No generation key.');
+    }
+
+    /**
+     * until is the first start or end of any enrolment row after the build instant, both directions; 0 for none.
+     *
+     * @return void
+     */
+    public function test_until_is_the_first_enrolment_instant_after_the_build(): void {
+        $now = 1760000000;
+        $row = fn(int $start, int $end): array => [
+            inventory::COURSEID => 1,
+            inventory::TIMESTART => $start,
+            inventory::TIMEEND => $end,
+        ];
+
+        $this->assertSame(0, strip::until(['rows' => []], $now));
+        $this->assertSame(0, strip::until(['rows' => [1 => $row(0, 0), 2 => $row($now - 10, $now)]], $now), 'Past or now only.');
+        $this->assertSame($now + 50, strip::until(['rows' => [
+            1 => $row(0, $now + 90),
+            2 => $row($now + 50, 0),
+            3 => $row($now - 5, $now + 70),
+        ]], $now), 'A start ahead counts as an end does.');
+        $this->assertSame($now + 70, strip::until(['rows' => [1 => $row(0, $now + 90), 3 => $row($now - 5, $now + 70)]], $now));
+    }
 }

@@ -1,1 +1,1 @@
-s/(\$crests\[\$categoryid\] = \[.url. => \$url, .alt. => [^\n]*\n)\s*break;\n/$1/;
+s/(\$crests\[\$categoryid\] = \$clean;\n)\s*break;\n/$1/;

@@ -74,13 +74,14 @@ final class ghost_rules_test extends advanced_testcase {
     /**
      * One rule decides whether the ghost is drawn, and a special group alone draws it.
      *
-     * ghostDrawn() is true for "+N" or for either special count, and both the ghost and the
+     * ghostDrawn() is true for "+N", for either special count or for the courses a program still holds back
+     * (ADR-030 amendment 1), and both the ghost and the
      * remembered shape ask it, so the skeleton keeps the place the ghost takes. The empty state
      * says "no courses" only when the ghost is not drawn either: a teacher whose every course is
      * hidden is enrolled.
      *
      * Changes that must make it fail: the ghost drawn on more alone again (a reader whose courses
-     * fit the strips loses the way into tier 3), either special count left out of the rule, or
+     * fit the strips loses the way into tier 3), either special count or the locked one left out of the rule, or
      * the shape recording more alone.
      *
      * @return void
@@ -91,6 +92,7 @@ final class ghost_rules_test extends advanced_testcase {
         $this->assertStringContainsString('counts.more > 0', $rule);
         $this->assertStringContainsString('counts.invisible > 0', $rule);
         $this->assertStringContainsString('counts.archived > 0', $rule);
+        $this->assertStringContainsString('counts.locked > 0', $rule);
         $this->assertStringContainsString('ghost: ghostDrawn(data.counts),', $shape);
 
         $block = $this->source('Block.tsx');
@@ -105,7 +107,7 @@ final class ghost_rules_test extends advanced_testcase {
     }
 
     /**
-     * The line names only the groups that hold something, Hidden first, each count in its own singular.
+     * The line names only what holds something, the locked courses first, then Hidden, each count in its own singular.
      *
      * Changes that must make it fail: a group named with a zero count, the plural string used for
      * one, or a dynamic string id.
@@ -120,11 +122,21 @@ final class ghost_rules_test extends advanced_testcase {
         );
         $this->assertStringContainsString("counts.archived > 0 ? fillCount(labels, 'ghost_archived', counts.archived) : ''", $line);
         $this->assertLessThan(strpos($line, "'ghost_archived'"), strpos($line, "'ghost_invisible'"), 'Hidden comes first');
+        $this->assertStringContainsString("counts.locked > 0 ? fillCount(labels, 'ghost_locked', counts.locked) : ''", $line);
+        $this->assertLessThan(strpos($line, "'ghost_invisible'"), strpos($line, "'ghost_locked'"), 'the locked ones lead');
 
+        $keys = [
+            'ghost_invisible',
+            'ghost_invisible_one',
+            'ghost_archived',
+            'ghost_archived_one',
+            'ghost_locked',
+            'ghost_locked_one',
+        ];
         foreach (['en', 'pt_br'] as $lang) {
             $string = [];
             include(dirname(__DIR__, 2) . "/lang/{$lang}/block_compass.php");
-            foreach (['ghost_invisible', 'ghost_invisible_one', 'ghost_archived', 'ghost_archived_one'] as $key) {
+            foreach ($keys as $key) {
                 $this->assertStringContainsString('{$a}', $string[$key] ?? '', "{$lang} {$key}");
             }
         }

@@ -25,6 +25,7 @@
 namespace block_compass\local\calendar;
 
 use block_compass\local\calendar_cache;
+use block_compass\local\category_meta;
 use block_compass\local\config;
 use block_compass\local\course_meta;
 use block_compass\local\filters;
@@ -55,9 +56,12 @@ use core_course\output\activity_icon;
  * Both pipelines take an instant range, not a date: a day passes its bounds ({@see bounds()}), and
  * Up next ({@see soon}, ADR-016 decision 4) a range of its own, through the same steps.
  *
- * A day opened once in a sign-in is kept in the strip's cache entry, so reopening it costs
- * nothing (decision 8, {@see get()}). Residual: a kept day, like the strip's counts, can lag an
- * enrolment, group, hidden-course or role change until TTL.
+ * A day opened once in a sign-in is kept in the strip's cache entry, so reopening it exports nothing
+ * again: it costs the two reads that ask whether its sets still hold (decision 8, {@see get()}). A kept day
+ * goes with its entry when an enrolment or an enrolment method changes, an enrolment starts or ends, the
+ * user's roles or groups change, or a role's capabilities do ({@see strip::revalidated()},
+ * {@see calendar_cache::is_fresh()}, {@see \block_compass\observer::access_changed()}); its items of a
+ * course hidden since are left out ({@see shown()}). Residual: a kept day lags an edit of its events until TTL (ADR-014).
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
@@ -77,14 +81,26 @@ final class day {
     ];
 
     /**
+     * @var string The member of a built day that maps each category event's id to its category id, kept in the
+     *     stored day so {@see shown()} can ask the category again; get() returns no day that carries it.
+     */
+    public const CATEGORIES = 'eventcategories';
+
+    /**
+     * @var string The member of a built day that maps each open item's event id to its deadline (time, eventtype,
+     *     cutoff), kept in the stored day so {@see shown()} can tell what is late now; never returned either.
+     */
+    public const DEADLINES = 'eventdeadlines';
+
+    /**
      * A day of the current user's window, from the sign-in's cache entry when it was opened before.
      *
      * The strip's entry is read (or rebuilt) first: its sets are the day's course, group and
-     * category sets, and its freshness is the day's. A day already in the entry is returned as it
-     * is. A day to build first re-validates the sets against the enrolment stamp and the user's
-     * groups, rebuilding the entry when either differs ({@see strip::revalidated()}), so a user
-     * who left a course or a group inside TTL is not shown its course-level and group events;
-     * that costs two reads on a day miss and none on a reopened day.
+     * category sets, and its freshness is the day's. Before a day is served or built, the sets are
+     * checked against the enrolment stamp and the user's groups, and the entry is rebuilt, its days gone,
+     * when either differs ({@see strip::revalidated()}): a user who left a course or a group inside TTL,
+     * or whose enrolment method was disabled, which no event about the user says, is not shown its events.
+     * That costs two reads, on a reopened day too.
      *
      * @param int $userid The current user.
      * @param string $date The day, Y-m-d in the user's timezone.
@@ -113,16 +129,167 @@ final class day {
         }
         // The sets suffice for a day: an entry that only counted is not completed here (amendment 11).
         $entry = strip::entry($userid, $now, $signin, $tz, false);
+        // Asked before a stored day too (two reads): a disabled enrolment method names no user, so no event drops the entry.
+        $entry = strip::revalidated($userid, $entry, $now, $signin, $tz);
         $key = calendar_cache::day_key($view, $date);
         if (isset($entry['days'][$key])) {
-            return $entry['days'][$key];
+            // Kept under the entry's sets: a course hidden since then names nothing, nor a category no longer listed.
+            return self::shown($entry['days'][$key], $userid, $now);
         }
-        // A new day is built from sets checked against the enrolment stamp and the groups (two reads).
-        $entry = strip::revalidated($userid, $entry, $now, $signin, $tz);
         $day = self::build($userid, $date, $view, $entry['sets'], $now, $tz, $output instanceof \Closure ? $output() : $output);
         calendar_cache::set_day($userid, $entry, $key, $day);
+        // Built now, its items passed every rule at the build: only the stored copy needs these.
+        unset($day[self::DEADLINES]);
+        unset($day[self::CATEGORIES]);
 
         return $day;
+    }
+
+    /**
+     * A stored day as it stands now: what became late says so, and the items the strip may no longer name are
+     * out: of a course not strictly visible now ({@see strip::visible_courses()}), or a category event of a
+     * category the viewer may no longer list.
+     *
+     * An item's kind was decided at the build. An open one whose deadline has passed since is late now with its
+     * cut-off date, or leaves the day if the activity closed with it ({@see overdue()}).
+     *
+     * A day is kept in the entry for the sign-in (decision 8) and the entry outlives a hide: core's
+     * course_updated drops the course layer's entry, and course_category_updated the category layer's, never
+     * the user's (ADR-001). A category event carries no course (courseid 0), so the build records its category
+     * (CATEGORIES) and the day keeps it only while {@see category_meta::lists_courses()} holds there for the
+     * viewer, the rule the build applied ({@see strip::collect()} for the teaching view, core's
+     * is_uservisible() for the learning one) and news::listable() applies (re-audit 2026-12-07, R-02). A
+     * category the layer no longer holds (deleted) lists nothing. A personal event or one of the site stays.
+     * A day stored before CATEGORIES existed keeps its category events: the upgrade purges every cache. The
+     * truncated flag is the day's as built. The answer never carries CATEGORIES or DEADLINES. Reads: none while the
+     * course and category layers hold the items' courses and categories; one statement for each layer's
+     * misses, which a hide's own delete makes.
+     *
+     * @param array $day A day as get() stores it.
+     * @param int $userid The viewer.
+     * @param int $now Unix time to treat as now.
+     * @return array The day, its items filtered, without CATEGORIES and DEADLINES.
+     */
+    public static function shown(array $day, int $userid, int $now): array {
+        $day['items'] = self::overdue($day['items'], $day[self::DEADLINES] ?? [], $now);
+        unset($day[self::DEADLINES]);
+        $categoryof = array_map('intval', $day[self::CATEGORIES] ?? []);
+        unset($day[self::CATEGORIES]);
+        $ids = [];
+        foreach ($day['items'] as $item) {
+            $courseid = (int) $item['courseid'];
+            if ($courseid !== 0 && $courseid !== (int) SITEID) {
+                $ids[$courseid] = $courseid;
+            }
+        }
+        if (!$ids && !$categoryof) {
+            return $day;
+        }
+        $named = $ids ? array_flip(strip::visible_courses($ids)) : [];
+        $listed = $categoryof ? self::listed_categories($categoryof, $userid) : [];
+        $day['items'] = array_values(array_filter(
+            $day['items'],
+            function (array $item) use ($ids, $named, $categoryof, $listed): bool {
+                $courseid = (int) $item['courseid'];
+                if (isset($ids[$courseid]) && !isset($named[$courseid])) {
+                    return false;
+                }
+                $categoryid = $categoryof[(int) $item['id']] ?? 0;
+
+                return $categoryid === 0 || isset($listed[$categoryid]);
+            }
+        ));
+
+        return $day;
+    }
+
+    /**
+     * A stored day's items with the open work whose deadline has passed made late, or left out where it closed.
+     *
+     * No read and no callback: {@see strip::still_open()} decides it as the strip's own counts do
+     * ({@see strip::payload()}).
+     *
+     * @param array $items The day's items.
+     * @param array $deadlines Event id => time, eventtype and cutoff, from {@see deadlines()}.
+     * @param int $now Unix time to treat as now.
+     * @return array The items, in their order.
+     */
+    private static function overdue(array $items, array $deadlines, int $now): array {
+        $kept = [];
+        foreach ($items as $item) {
+            $deadline = $deadlines[(int) $item['id']] ?? null;
+            if ($deadline !== null && $deadline['time'] < $now) {
+                if (!strip::still_open($deadline['eventtype'], $deadline['cutoff'], $now)) {
+                    continue;
+                }
+                $item['kind'] = 'late';
+                $item['gradedsoon'] = false;
+                $item['lateuntil'] = $deadline['cutoff'];
+            }
+            $kept[] = $item;
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The deadline of each open item of a learning day, for DEADLINES.
+     *
+     * @param array $kept List of [event, fact, kind], from {@see learning_kept()}.
+     * @return array Event id => time, eventtype and cutoff.
+     */
+    private static function deadlines(array $kept): array {
+        $deadlines = [];
+        foreach ($kept as [$event, $fact, $kind]) {
+            if (in_array($kind, strip::OPEN_KINDS, true)) {
+                $deadlines[(int) $event->get_id()] = [
+                    'time' => $event->get_times()->get_sort_time()->getTimestamp(),
+                    'eventtype' => (string) ($fact->eventtype ?? ''),
+                    'cutoff' => (int) ($fact->cutoffdate ?? 0),
+                ];
+            }
+        }
+
+        return $deadlines;
+    }
+
+    /**
+     * Of the given categories, those whose items the viewer may see now ({@see category_meta::lists_courses()}).
+     *
+     * @param int[] $categoryids Category ids, any order, repeats allowed.
+     * @param int $userid The viewer.
+     * @return array Category id => true for each one listed.
+     */
+    private static function listed_categories(array $categoryids, int $userid): array {
+        $listed = [];
+        foreach (category_meta::get_many($categoryids) as $id => $entry) {
+            if (category_meta::lists_courses($entry, $userid)) {
+                $listed[(int) $id] = true;
+            }
+        }
+
+        return $listed;
+    }
+
+    /**
+     * The category of each category event among a day's events, for CATEGORIES.
+     *
+     * A category event is one with a category and no course module (calendar_event::calculate_context() reads
+     * it the same way), as {@see strip::collect()} tells one from the counted statement's row.
+     *
+     * @param event_interface[] $events The learning events the day exports.
+     * @return array Event id => category id.
+     */
+    private static function event_categories(array $events): array {
+        $categoryof = [];
+        foreach ($events as $event) {
+            $category = $event->get_course_module() ? null : $event->get_category();
+            if ($category) {
+                $categoryof[(int) $event->get_id()] = (int) $category->get('id');
+            }
+        }
+
+        return $categoryof;
     }
 
     /**
@@ -150,7 +317,8 @@ final class day {
      * @param int $now Unix time to treat as now.
      * @param \DateTimeZone $tz The user's timezone.
      * @param renderer_base $output A renderer.
-     * @return array date, view, items and truncated.
+     * @return array date, view, items, truncated, and CATEGORIES and, for the learning view, DEADLINES
+     *     ({@see shown()}), which get() stores and never returns.
      */
     public static function build(
         int $userid,
@@ -247,7 +415,7 @@ final class day {
      * @param \DateTimeZone $tz The user's timezone.
      * @param renderer_base $output A renderer.
      * @param int[] $starred The courses of the set the user starred, from the entry's sets ({@see starred()}).
-     * @return array items and truncated.
+     * @return array items, truncated, and CATEGORIES and DEADLINES for the items exported ({@see shown()}).
      */
     public static function learning(
         int $userid,
@@ -263,10 +431,13 @@ final class day {
         array $starred = []
     ): array {
         $kept = self::learning_kept($userid, $from, $to, $courseids, $groupids, $categoryids, $sources, $now, $tz);
+        $exported = array_slice($kept, 0, self::LIMIT);
 
         return [
-            'items' => self::export_learning(array_slice($kept, 0, self::LIMIT), $output, $starred),
+            'items' => self::export_learning($exported, $output, $starred),
             'truncated' => count($kept) > self::LIMIT,
+            self::CATEGORIES => self::event_categories(array_column($exported, 0)),
+            self::DEADLINES => self::deadlines($exported),
         ];
     }
 
@@ -300,7 +471,7 @@ final class day {
         int $now,
         \DateTimeZone $tz
     ): array {
-        $events = self::events($userid, $courseids, $groupids, $from, $to, $categoryids);
+        $events = self::readable(self::events($userid, $courseids, $groupids, $from, $to, $categoryids), $courseids);
         $facts = self::facts($userid, $events);
         $window = strip::window($now, $tz);
         $kept = [];
@@ -309,9 +480,42 @@ final class day {
             if ($event->get_type() === strip::GRADINGDUE || !self::source_admits($event, $fact, $sources)) {
                 continue;
             }
-            $kind = self::kind($event, $fact, $window, $tz);
+            $kind = self::kind($event, $fact, $window, $tz, $now);
             if ($kind !== null) {
                 $kept[] = [$event, $fact, $kind];
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * The events whose course the strip may still name: none of a course hidden or being deleted since the entry's build.
+     *
+     * The learning courses are the entry's set, decided at its build (strip::courses(), c.visible = 1); core's
+     * vault filters only the event's and the module's visible flags (raw_event_retrieval_strategy), and the
+     * filter of events() asks the module's uservisible, never the course's. So an event is kept when its course
+     * (the entity's course; a module event core stored without one is given its module's,
+     * event_abstract_factory) is 0, the site, or one of $courseids that {@see strip::visible_courses()} keeps.
+     * One filter over every event, after the vault: a group event or a learner's own override is found by its
+     * group or user, not by the course ids, and goes too. The strip's past applies the same rule
+     * ({@see strip::past()}).
+     *
+     * @param event_interface[] $events From events().
+     * @param int[] $courseids The learning courses the events were asked for.
+     * @return event_interface[] The events kept, in order.
+     */
+    private static function readable(array $events, array $courseids): array {
+        if (!$events) {
+            return $events;
+        }
+        $named = array_flip(strip::visible_courses($courseids));
+        $kept = [];
+        foreach ($events as $event) {
+            $course = $event->get_course();
+            $courseid = $course ? (int) $course->get('id') : 0;
+            if ($courseid === 0 || $courseid === (int) SITEID || isset($named[$courseid])) {
+                $kept[] = $event;
             }
         }
 
@@ -401,7 +605,7 @@ final class day {
      *
      * @param int $userid The current user.
      * @param event_interface[] $events From events().
-     * @return array Event id => record (type, completionstate, gradeitemid, criterionid, cutoffdate).
+     * @return array Event id => record (type, eventtype, completionstate, gradeitemid, criterionid, cutoffdate).
      */
     public static function facts(int $userid, array $events): array {
         global $DB;
@@ -424,7 +628,7 @@ final class day {
         ];
 
         return $DB->get_records_sql(
-            "SELECT e.id, e.type, cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, asg.cutoffdate
+            "SELECT e.id, e.type, e.eventtype, cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, asg.cutoffdate
                FROM {event} e
                JOIN {modules} mo ON mo.name = e.modulename
                JOIN {course_modules} cm ON cm.instance = e.instance AND cm.module = mo.id
@@ -531,29 +735,39 @@ final class day {
     /**
      * An event's kind, or null when decision 4 does not show it.
      *
-     * An action that is actionable is open (late on a day before today); an action that is not,
-     * or an activity event without one, is dropped unless completion recorded it done; a standard
-     * event is an event.
+     * An action that is actionable is open, and late once its time is before now, earlier today included:
+     * the boundary is the instant, as {@see strip::collect()} counts it (decision 5). An action that is not
+     * actionable, or an activity event without one, is dropped unless completion recorded it done; a
+     * standard event is an event.
      *
      * @param event_interface $event The event.
      * @param \stdClass|null $fact Its row from facts(), null for a non-activity event.
      * @param array $window From strip::window().
      * @param \DateTimeZone $tz The user's timezone.
+     * @param int $now Unix time to treat as now.
      * @return string|null
      */
-    private static function kind(event_interface $event, ?\stdClass $fact, array $window, \DateTimeZone $tz): ?string {
+    private static function kind(
+        event_interface $event,
+        ?\stdClass $fact,
+        array $window,
+        \DateTimeZone $tz,
+        int $now
+    ): ?string {
         $done = $fact !== null && $fact->completionstate !== null && (int) $fact->completionstate !== COMPLETION_INCOMPLETE;
         if ($event instanceof action_event_interface) {
             if (!$event->get_action()->is_actionable()) {
                 return $done ? 'done' : null;
             }
-            $day = strip::local_day($event->get_times()->get_sort_time()->getTimestamp(), $tz);
-            if ($day < $window['today']) {
+            $time = $event->get_times()->get_sort_time()->getTimestamp();
+            if ($time < $now) {
                 return 'late';
             }
             if ($fact === null || $fact->gradeitemid === null) {
                 return 'todo';
             }
+
+            $day = strip::local_day($time, $tz);
 
             return ($day === $window['today'] || $day === $window['tomorrow']) ? 'gradedsoon' : 'graded';
         }
@@ -583,7 +797,7 @@ final class day {
      * @param int $now Unix time to treat as now.
      * @param \DateTimeZone $tz The user's timezone.
      * @param renderer_base $output A renderer.
-     * @return array items and truncated.
+     * @return array items, truncated, and CATEGORIES for the items exported ({@see shown()}).
      */
     private static function teaching(
         int $userid,
@@ -599,11 +813,23 @@ final class day {
         $truncated = count($kept) > self::LIMIT;
         $kept = array_slice($kept, 0, self::LIMIT);
         if (!$kept) {
-            return ['items' => [], 'truncated' => false];
+            return ['items' => [], 'truncated' => false, self::CATEGORIES => []];
         }
         $names = self::names(array_map(fn(array $item): int => (int) $item['row']->id, $kept));
+        // The counted statement's own reading of a category event ({@see strip::collect()}).
+        $categoryof = [];
+        foreach ($kept as $item) {
+            $row = $item['row'];
+            if ($row->cmid === null && (int) ($row->eventcategoryid ?? 0) > 0) {
+                $categoryof[(int) $row->id] = (int) $row->eventcategoryid;
+            }
+        }
 
-        return ['items' => self::export_teaching_items($kept, $names, $sets, $output), 'truncated' => $truncated];
+        return [
+            'items' => self::export_teaching_items($kept, $names, $sets, $output),
+            'truncated' => $truncated,
+            self::CATEGORIES => $categoryof,
+        ];
     }
 
     /**

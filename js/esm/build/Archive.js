@@ -9,4 +9,4 @@ import{fill as b}from"./str";import{markup as u}from"./markup";import{jsx as t}f
  * @module     block_compass/Archive
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */const m=({courseid:s,name:e,archived:o,busy:c,config:l,onArchive:p})=>{const{labels:n,icons:r}=l,i=b(o?n.unarchive:n.archive,e);return t("button",{type:"button",className:"compass-archive btn btn-link btn-sm p-0","aria-label":i,title:i,disabled:c,onClick:a=>{a.preventDefault(),a.stopPropagation(),p(s,e,!o)},children:t("span",{className:"icon-no-margin","aria-hidden":"true",dangerouslySetInnerHTML:u(o?r.unarchive:r.archive)})})};var d=m;export{d as default};
+ */const m=({courseid:s,name:e,archived:o,busy:c,config:l,onArchive:p})=>{const{labels:n,icons:r}=l,i=b(o?n.unarchive:n.archive,e);return t("button",{type:"button",className:"compass-archive btn btn-link btn-sm p-0","aria-label":i,title:i,"aria-disabled":c||void 0,onClick:a=>{a.preventDefault(),a.stopPropagation(),p(s,e,!o)},children:t("span",{className:"icon-no-margin","aria-hidden":"true",dangerouslySetInnerHTML:u(o?r.unarchive:r.archive)})})};var h=m;export{h as default};

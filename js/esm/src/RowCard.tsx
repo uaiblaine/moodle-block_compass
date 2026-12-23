@@ -59,6 +59,7 @@ import StatePill, {InvisiblePill} from './StatePill';
 import {titleTag} from './heading';
 import {isEnrolled, relativeTime} from './filter';
 import {fill} from './str';
+import {rowUrl} from './rowlink';
 import {DEFAULT_KIND_ICON} from './types';
 import type {BlockConfig, InventoryRow, RowDetail, RowKind} from './types';
 
@@ -77,6 +78,7 @@ type RowCardProps = {
     onArchive: (courseid: number, name: string, archived: boolean) => void,
     onToggleFavourite: (courseid: number, favourite: boolean, fullname: string) => Promise<void>,
     busy: boolean,
+    scope: string,
 };
 
 /**
@@ -84,8 +86,8 @@ type RowCardProps = {
  *
  * @param {object} props The row, its category, the block config, the instant "ago" is
  *     measured from, the page language, what is known about the row, how to register it, the
- *     kinds its kd indexes, whether a hidden row says so here, and the archive and star actions;
- *     see RowCardProps.
+ *     kinds its kd indexes, whether a hidden row says so here, the archive and star actions and the
+ *     scope the line is on; see RowCardProps.
  * @returns {object} The rendered card.
  */
 // A component's render branches all count toward its complexity; splitting it into smaller components is
@@ -93,15 +95,13 @@ type RowCardProps = {
 // eslint-disable-next-line complexity
 const RowCard = ({
     row, category, config, now, lang, detail, waiting, observe, kinds, markhidden, archived, onArchive,
-    onToggleFavourite, busy,
+    onToggleFavourite, busy, scope,
 }: RowCardProps) => {
     const {labels} = config;
     const Title = titleTag(config.headinglevel);
     const opened = row.opened || 0;
     const enrolled = isEnrolled(row);
-    const url = enrolled
-        ? `${window.M.cfg.wwwroot}/course/view.php?id=${row.id}`
-        : `${window.M.cfg.wwwroot}/enrol/index.php?id=${row.id}`;
+    const url = rowUrl(row, scope);
     const element = useRef<HTMLDivElement>(null);
 
     // Every card registers: the batch answers the image and the crests of one the learner cannot
@@ -128,10 +128,13 @@ const RowCard = ({
     }
     const answered = enrolled && !waiting && detail !== undefined;
     const complete = answered && isComplete(detail.progress);
-    // An application says when access comes; an enrolment that starts later says it in its pill.
+    // An application says when access comes, and so does a course the learner's program still holds back (its date,
+    // or the step before it); an enrolment that starts later says it in its pill.
     let meta: string | null = null;
     if (row.pend) {
         meta = labels.pendingmeta;
+    } else if (row.lock !== undefined) {
+        meta = row.lock === '' ? labels.lockedmeta_step : fill(labels.lockedmeta_until, row.lock);
     } else if (enrolled) {
         meta = opened > 0 ? fill(labels.lastopened, relativeTime(opened, now, lang)) : labels.neveropened;
     }

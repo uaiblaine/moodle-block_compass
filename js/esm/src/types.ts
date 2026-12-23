@@ -74,7 +74,8 @@ export type CourseCard = {
  * scheduled counts the courses whose enrolment starts later, which total never includes: they
  * are not active, and the ghost stands for active courses only. invisible and archived are tier 3's
  * Hidden and Archived headers, which total never includes either: the ghost names them on a line of
- * its own and is drawn for them alone when nothing else is left to count (ADR-022).
+ * its own and is drawn for them alone when nothing else is left to count (ADR-022); so is locked, the courses a
+ * program still holds back, listed in their categories (ADR-030 amendment 1).
  */
 export type Counts = {
     total: number,
@@ -89,6 +90,8 @@ export type Counts = {
     invisible: number,
     // Archived courses with an active enrolment, a hidden one only where it may be seen: the Archived header.
     archived: number,
+    // Visible courses a program still holds back, which tier 3 lists as not yet released (ADR-030 amendment 1).
+    locked: number,
 };
 
 /** The whole tier 1 payload. */
@@ -647,8 +650,10 @@ export const DEFAULT_KIND_ICON = 'fa-graduation-cap';
  * present only on a course of a kind other than the default, as its index in the kinds array of the
  * get_inventory answer the client holds, whichever service sent the row; ev is present only on a
  * course of a dated kind with a start date, as its start, or first and last day, already formatted
- * for the reader (ADR-029). All eight are omitted rather than sent false or empty, because omission
- * costs nothing on the wire.
+ * for the reader (ADR-029); lock is present only on a course the viewer waits for in a program, as the date the
+ * program releases it already formatted for the reader, or empty when it is released after the previous step; purl
+ * is present only on a course of the viewer's live programs, released or locked, as the page that leads to its
+ * program. All ten are omitted rather than sent false or empty, because omission costs nothing on the wire.
  */
 export type InventoryRow = {
     id: number,
@@ -660,6 +665,8 @@ export type InventoryRow = {
     pend?: boolean,
     wait?: boolean,
     sched?: string,
+    lock?: string,
+    purl?: string,
     comp?: boolean,
     cf?: number[],
     invis?: boolean,
@@ -704,6 +711,8 @@ export type Inventory = {
     fields: FilterField[],
     groups: InventoryGroup[],
     kinds?: RowKind[],
+    // Present, and true, only while a course of the viewer's programs is listed: the Programs scope is drawn then.
+    programs?: boolean,
 };
 
 /** One page of one group, in paged mode. */

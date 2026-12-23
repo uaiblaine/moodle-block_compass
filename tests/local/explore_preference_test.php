@@ -211,7 +211,11 @@ final class explore_preference_test extends advanced_testcase {
 
         $this->assertSame('scheduled', explore_preference::validate($json, true)['scope']);
         $this->assertSame('scheduled', explore_preference::validate($json, false)['scope']);
-        $this->assertSame(explore::CHIPS, explore_preference::CHIPS, 'the old chip speaks the listing\'s vocabulary');
+        $this->assertSame(
+            array_values(array_diff(explore::CHIPS, ['programs'])),
+            explore_preference::CHIPS,
+            'the old chip speaks the listing\'s vocabulary of its day'
+        );
         $this->assertSame(
             array_values(array_diff(explore::CHIPS, ['favourites'])),
             explore_preference::SCOPES,

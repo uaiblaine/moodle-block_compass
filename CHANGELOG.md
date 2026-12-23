@@ -11,7 +11,44 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026100553)
+## Unreleased (2026100559)
+
+### Security
+
+- **All courses never names a category withheld from the viewer** (ADR-004, amendment of 2026-12-23). A learner with
+  a course below a hidden or unlisted top category read that category's name as the group's heading. The group is
+  now the course's own category, the name core prints on the course's card, in full mode, paged mode and search.
+- **A calendar day opened before an enrolment method was disabled no longer lists the course's events**
+  (ADR-014 amendment 19). Disabling a method names no user, so the stored day was served until its 30 minutes
+  ran out. A reopened day now checks the enrolment stamp and the groups first, as a new one does: 4 reads, from 2.
+  Above `inventory_max` courses, any course visit since then builds it again.
+
+### Fixed
+
+- **A deadline that passed earlier today is late on its card**, with its cut-off date, as the strip already counted
+  it. The card said "Due soon" until midnight. A deadline that passes while the strip or a day is cached is late at
+  once on both, or gone where the activity closed, with nothing rebuilt.
+- **A failed search says so.** With more than `inventory_max` courses, a first search that failed left the groups
+  on screen as if nothing had been typed, and a later one kept the older results under the notice. The notice with
+  Try again now stands alone in their place, and a retry that succeeds puts the keyboard on the first result.
+- **Releasing a star while only favourites are shown keeps the keyboard in the list**: it goes to the star of the
+  next course, not to the top of the page. The archive control no longer drops it when a write fails.
+- **Announcements are more reliably read**: the two live regions are in the page from the first render and only their
+  text is replaced.
+- **Each star is named by its course** ("Favourite: Algebra") and its name no longer changes when it is pressed.
+  The strings `addtofavourites` and `removefromfavourites` are gone; `favouritecourse` is new.
+- **A course shown or hidden by core's dated tasks is seen at once** (`course_started`, `course_ended`), not up to
+  ten minutes later.
+- **The cache notice on the settings page names all nine caches**; `catalogue` and `news` were missing.
+
+### Changed
+
+- The tests that need `enrol_apply`, `enrol_conditional`, `block_feedback_tracker` or Boost Union run in the local
+  gate (`.mdl-ci.yml`); they skipped everywhere but on a stack.
+- A test lists every page and service from the tree and fails for one without its login gate.
+- The CI workflow asks for a read-only token.
+
+## Unreleased (2026100558)
 
 ### Fixed
 
@@ -21,7 +58,103 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
   and event names, filter labels and calendar notes are formatted by the new `local\plaintext` helper, held by a
   test that scans the plugin. Nothing changes with the setting on. No database changes.
 
-## Unreleased (2026100552)
+## Unreleased (2026100557)
+
+### Security
+
+- **The strip's past counts no override of a course outside the learning set** (audit round 3, 2026-12-07, N-01;
+  ADR-014 amendment 18). Core stores a learner's own override (a quiz's or a lesson's dates, an assignment's
+  extension) with no course and finds it by the user, whatever courses were asked. So `strip::past()` counted
+  the override as late or done work and named its course in the day, for a hidden course the learner may view
+  or any course the strip leaves out. The past now keeps an event only of the site or of a course it was asked
+  for, the rule a day's events already follow. No read is added.
+
+## Unreleased (2026100556)
+
+### Security
+
+- **A long process moves the capability generation for every later role change** (re-audit 2026-12-07, R-01;
+  ADR-014 amendment 17). The generation was written once per process. A cron run with keepalive, or a sync
+  script, wrote it at its first role change and never again until it ended, so entries built under that token
+  outlived a later revocation. A change now writes unless the process wrote less than a second ago (core's
+  clock), and a role save still writes once. The write at the process's end is kept, registered once.
+- **Opening a counted strip adds nothing of a course hidden since the count** (R-02). Completing a counted-only
+  entry counted the deferred grading work and the past work of a course hidden between `get_strip_counts` and
+  `get_strip`. Both now ask the stored days' rule (`strip::visible_courses()`). The completion budget is
+  unchanged.
+- **A stored day drops the events of a category no longer listable to the viewer** (R-02). A category event has
+  no course, so a day opened before its category was hidden, or before the viewer lost
+  `moodle/category:viewcourselist` there, kept listing it for up to 30 minutes. The day now records each
+  category event's category in a member that never leaves the server. A reopened day asks
+  `category_meta::lists_courses()` again, the rule of the strip's build and of the open-courses line, and
+  still costs two reads.
+- **The shell's props carry no raw `<`, `>`, `&`, `'` or `"` inside a value** (R-03). The block's JSON is
+  encoded with `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`. Core's react helper already
+  re-encodes it, so this is defence in depth. An encoding failure still never takes the Dashboard down.
+- **`session.php` refuses a site administrator** (R-03), as its comment promised. Before, a `demo.*` account
+  holding the role was signed in. The tool ships in no release package.
+
+## Unreleased (2026100555)
+
+### Security
+
+- **The calendar strip refuses its entry once an enrolment ends or starts** (external audit 2026-12-06,
+  F-01; ADR-014 amendment 16). An enrolment's end date passing writes no row, so a day stored before it kept
+  naming the course's events for up to 30 minutes. The entry now stores `until`, the next start or end of one
+  of the viewer's enrolments, and is refused from that instant.
+- **A course hidden since the strip was built leaves every day and Up next** (F-01). A learning day, a
+  stored day and Up next keep only the events of a course visible now and not being deleted
+  (`strip::visible_courses()`). Counts and course ids of such a course remain until the entry's TTL; they
+  carry no name.
+- **A role override or definition change refuses the strip and open-courses entries** (F-02; ADR-014
+  amendment 16, ADR-017 amendment 3). `capability_assigned`, `capability_unassigned` and `role_deleted`
+  move a site-wide generation (`capgeneration` in the plugin's configuration), which both entries carry and
+  check. It is written at most once per request and again at shutdown, never during install or upgrade.
+- **A category event needs the category listable to the viewer** (F-03). Core's calendar lists a
+  category's events to a member of any course below it. The strip now asks the same rule as the
+  open-courses line, `category_meta::lists_courses()` (visible or `viewhiddencategories`, and
+  `viewcourselist`, core's `can_view_category()`), one function for both.
+- **A malformed crest no longer takes the first paint with it** (F-07). A course or category crest a listener
+  answers as an object, or with an `alt` that is not a string, reached the crest loops outside the dispatch's
+  catch and threw, failing `get_attention`, `get_card_details` and `get_news` for everyone. Such a crest is
+  skipped (`theme_badges::clean_crest()`, shared by both loops) and the others are kept.
+- **Up next is never hidden under a sign-in of 0** (F-07), as the open-courses line already refused.
+- **The screenshot tools run only on a development site** (F-05). `seed_demo.php` and `session.php` refuse
+  unless debugging is Developer; the seeder writes the demo credentials to the dataroot with mode 0600, never
+  beside itself under the web root; `session.php` signs in `demo.*` accounts only. They are not in the release
+  package (`/docs` is export-ignored).
+- **ADR-001 records how long a cron process can hold queued cache deletes** (F-06): past `cron_keepalive` while
+  one task runs, and lost on a SIGKILL or an OOM kill, so the entries' TTL is the bound; run cron with
+  `--keep-alive=0`. No code changed. `.mdlshield/context.md` describes the 5.3 plugin (F-08).
+
+### Documentation
+
+- **ADR-030's last two questions answered** (2026-12-06). Tier 1 shows no locked card beyond the *Explore all*
+  line. The open-courses line offers a course of a program only when it has another open enrolment method and the
+  viewer is in no program that holds it, which is the line as built: the program's suspended row excludes the course
+  for its learners. `news_test::test_a_course_of_the_viewers_program_is_not_offered` pins it.
+
+### Fixed
+
+- **A learner whose other courses all fit tier 1 can reach the courses a program holds back** (ADR-030 amendment 1).
+  Tier 1 drew the *Explore all* card only for active courses left over or for the Hidden and Archived groups, so a
+  learner with one released step and the rest locked had no way into tier 3. `get_attention` now counts the visible,
+  unarchived courses the provider calls locked (`counts.locked`, read from the program rows the situations statement
+  already brings, so only a program learner pays the provider's statements) and the card is drawn for them with a
+  line of its own, "N not yet released" / "N a liberar".
+
+### Added
+
+- **Courses locked in a program** (ADR-030). A course a program (tool_muprog) still holds back is listed in tier 3
+  with the *Not yet released* status label and the date it opens, or "after the previous step", and leads to the page
+  that takes the learner to their program. A **Programs** scope lists every course of the viewer's programs, locked or
+  released (a released one opens the course), and is drawn only for a viewer who has one. Compass asks `local_unlistedcourses` (now 2026100517 or later)
+  for the current user's programs on every request, never caches the answer, and prints no program name.
+- A course a program releases is **new from the release**: an enrolment row on a program's method counts from its last
+  change, not from the allocation, in New, the counts and dormancy (tiers 1 and 3).
+
+Four new strings (`chip_programs`, `state_locked`, `lockedmeta_step`, `lockedmeta_until`); the inventory cache's rows
+gain a field, emptied by the upgrade's cache purge. No schema change. tool_muprog stays optional.
 
 ### Changed
 

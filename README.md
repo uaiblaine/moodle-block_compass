@@ -29,8 +29,9 @@ what I was doing, what just arrived, what I marked as mine, and what is due.
   you left off*, *New enrolments*, *Starts soon* and *My favourites*. A strip that overflows
   says so in its heading ("+4 new").
 - **Tier 2, frontier.** One ghost card that only counts: "+87 other courses". Counting is
-  cheap; rendering is not. A line under the count names the *Hidden* and *Archived* groups of
-  *All courses* when they hold something ("3 hidden · 1 archived"), and when every other course
+  cheap; rendering is not. A line under the count names the courses a program still holds back and
+  the *Hidden* and *Archived* groups of *All courses* when they hold something ("2 not yet released ·
+  3 hidden · 1 archived"), and when every other course
   fits the strips the card is drawn for that line alone, as *Explore all*, so those groups are
   never out of reach.
 - **Tier 3, exploration.** *All courses*, grouped by category, with a side index and one filter
@@ -154,8 +155,8 @@ All courses and the Compass page
 
 *All courses* opens from the ghost card or from a strip's "+N" link. The ghost is there whenever
 *All courses* has something tier 1 does not show, its *Hidden* and *Archived* groups included: a
-teacher whose every course is hidden, or a learner whose other courses are all archived, gets it
-with no count, as *Explore all* over the line naming the two groups. Above it sits one compact
+teacher whose every course is hidden, or a learner whose other courses are all archived or held
+back by a program, gets it with no count, as *Explore all* over the line naming them. Above it sits one compact
 filter bar, 40 px tall, the one the plugin shares with the other Dimensions surfaces (the fleet
 Design System's), in this order:
 
@@ -217,7 +218,12 @@ and previews nothing, and a control that would only widen the list previews noth
 
 An enrolment that starts later is a row with an *Access from {date}* status label; an application through
 *Enrolment on application* (`enrol_apply`) is a row with an *Application under review* or *On the
-waiting list* status label. Every row and card carries the star and an archive control; *Dormant* has an
+waiting list* status label; a course a program (`tool_muprog`) still holds back is a row with a *Not yet
+released* status label and the date it opens, or "Released after the previous step", and leads to the page of
+the learner's program. A **Programs** scope, drawn only for a learner in a program, lists every course of
+their programs, released or not, and a course a program has just released counts as new from the release.
+Compass asks `local_unlistedcourses` for the learner's programs on every request, keeps no copy and prints
+no program name. Every row and card carries the star and an archive control; *Dormant* has an
 **Archive all** control. A course hidden from students (`visible = 0`) is listed only to a viewer
 holding `moodle/course:viewhiddencourses` in that course, as core lists it, and then only in the
 *Hidden* group, never in its category: the group shows its count with the others and loads its
@@ -268,7 +274,7 @@ client is React, which core builds and serves from 5.2 on.
 
 - **Required: [`local_unlistedcourses`](https://github.com/uaiblaine/moodle-local_unlistedcourses)**
   from the branch matching your Moodle version (`MOODLE_502_STABLE` for 5.2, version 2026042003
-  or later; `MOODLE_503_STABLE`, its `main`, for 5.3, version 2026100505 or later). It decides
+  or later; `MOODLE_503_STABLE`, its `main`, for 5.3, version 2026100517 or later). It decides
   what each enrolment means (enrolled, starting later, awaiting approval, on the waiting list),
   and Compass asks it rather than keeping a rule of its own. Install it first.
 - PHP's `intl` extension, which Moodle itself requires.
@@ -297,6 +303,8 @@ client is React, which core builds and serves from 5.2 on.
   set without that rewrite, every call answers 404.
 - Recommended: a shared in-memory cache store, Redis by preference (see *Cache stores*).
 - Optional: *Enrolment on application* (`enrol_apply`) for the applications awaiting approval;
+  *Programs* (`tool_muprog`, with its `enrol_muprog`) for the courses a program still holds back and the
+  *Programs* scope;
   `block_feedback_tracker` for the academic calendar of the strip; a theme or plugin that answers
   the block's `course_badges` or `category_badges` hook for the institutional crests (*Course crests*, under
   *Settings*).
@@ -344,7 +352,7 @@ Settings
 | `attention_max` | 3 | Cards per strip in the first tier. |
 | `new_days` | 30 | Days an unopened enrolment stays *New*. |
 | `enable_favourites` | on | The *My favourites* strip and the star. Off hides them; core's favourites are untouched. |
-| `group_depth` | 1 | Category depth that forms the groups of *All courses*. |
+| `group_depth` | 1 | Category depth that forms the groups of *All courses*. A category hidden or unlisted for the viewer, or whose course list they may not see (`moodle/category:viewcourselist`), heads no group: the course is listed under its own category. |
 | `inventory_max` | 250 | Above this many courses, *All courses* switches to paged mode. |
 | `enable_search` | on | The search of the filter line in *All courses*, with its suggestions. |
 | `show_index` | on | The side index of categories, on wide blocks; it ends with the Archived group when the viewer has archived courses. |
@@ -638,12 +646,13 @@ Data stored
 | `block_compass_tier1` | User preference | The shape the first strips last settled to on the Dashboard and on the block's own page, so the next page holds their place before they load: which strips showed, how many cards each (at most 24) and whether any showed progress, whether the more-courses card and the applications notice showed. No course, name or date. Written by the browser only when the shape changes. | Until changed | Uninstalling the plugin; deleting the account |
 | `inventory` | MUC cache, per user | The user's enrolment rows as integers (course, dates, status, last access, star, whether the course is completed and, for an application awaiting approval, its enrolment method's id) and the stamp that tells whether they are still current; no course data. | 24 hours | Its TTL; deleting the account; purging caches |
 | `details` | MUC cache, per user and course | The user's progress percentage in a course, or that completion is not tracked for them. | 1 hour | Its TTL; the user's completion of an activity or the course (batched, see *Cache stores*); deleting the account; purging caches |
-| `calendarstrip` | MUC cache, per user | The strip's counts per day of the user's calendar events, completion and grading work, the course ids behind each day, the sets of courses and groups a day reuses, the days opened, the first day, the timezone and the sign-in it was built for. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); deleting the account; purging caches |
-| `news` | MUC cache, per user | The open-for-enrolment line's answer for the user: up to 20 groups (category, count, link, with the category and course names already formatted in the user's language) and the sign-in, language and catalogue digest it was built from. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); deleting the account; purging caches |
+| `calendarstrip` | MUC cache, per user | The strip's counts per day of the user's calendar events, completion and grading work, the course ids behind each day, the sets of courses and groups a day reuses, the days opened, the first day, the timezone and the sign-in it was built for, the next instant one of the user's enrolments starts or ends, and the capability generation it was built under. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); the start or end of one of the user's enrolments; a change of any role's capabilities; deleting the account; purging caches |
+| `news` | MUC cache, per user | The open-for-enrolment line's answer for the user: up to 20 groups (category, count, link, with the category and course names already formatted in the user's language) and the sign-in, language, catalogue digest and capability generation it was built from. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); a change of any role's capabilities; deleting the account; purging caches |
 | `catalogue` | MUC cache, shared | The courses that are visible and listed, start inside the band and offer an enrolment route open now: course, category and start date, up to 500. No personal data. | Rebuilt after a course, enrolment method or discoverability change, and at most every 10 minutes | Core's events; purging caches |
 | `coursemeta`, `categorymeta`, `coursefields` | MUC caches, shared | Course and category names, dates, visibility and custom field values: no personal data. | At most 10 minutes, and until the course, category or field changes | Core's events (after the commit); its TTL; purging caches |
 | `filterfields` | MUC cache, shared | The course custom fields the filters use: no personal data. | Until a custom field changes | Core's events; purging caches |
 | `prewarm_cursor`, `prewarm_since`, `prewarm_lastsweep` | Plugin configuration | Where the pre-warming task stopped (a user id), the activity window it walks and when it last finished a sweep. Site state. | Until the next run | Uninstalling the plugin |
+| `capgeneration` | Plugin configuration | A random token that changes whenever a role's capabilities change (a definition, an override, a deleted role), so the per-user strip and line entries built before it are rebuilt. Site state, no personal data. | Until the next role change | Uninstalling the plugin |
 
 Two kinds of row the block writes belong to core and stay core's: the favourite star is
 `core_favourites` (component `core_course`), written through `core_course_set_favourite_courses`,
@@ -691,7 +700,10 @@ Performance
 
 Every web service has a database-read budget asserted by a PHPUnit test: the first tier costs at
 most 7 reads with the shared caches warm and a page of *All courses* or a search at most 3, each
-plus one read of the web-service layer, and a calendar strip already cached costs 2. On
+plus one read of the web-service layer, and a calendar strip already cached costs 2 and a day of it opened before 4 (above
+`inventory_max` courses, any course visit since then builds it again). Where courses are
+grouped under an ancestor of their category, *All courses* asks `local_unlistedcourses` whether that ancestor may
+be named: one read more, or four while the site has an unlisted category. On
 PostgreSQL with over a million enrolments, an ordinary user's first paint took under 6 ms of
 database time. The budgets are the block's own reads: they are asserted with the theme badges switched
 off, so the listeners of the block's hooks (see *Hooks*) add theirs. On a two-node cluster whose theme

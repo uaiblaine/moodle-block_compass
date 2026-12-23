@@ -50,13 +50,16 @@ const Archive = ({courseid, name, archived, busy, config, onArchive}: ArchivePro
     const {labels, icons} = config;
     const label = fill(archived ? labels.unarchive : labels.archive, name);
 
+    // Never the disabled attribute, for the reason Star.tsx gives: every row's control is busy while one
+    // write is out, and a write that fails leaves the row, whose button would have dropped the keyboard to
+    // the body. onArchive() refuses the press while a write is out.
     return (
         <button
             type="button"
             className="compass-archive btn btn-link btn-sm p-0"
             aria-label={label}
             title={label}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={(event) => {
                 // The row's link is not an ancestor, but the card's stretched-link covers the
                 // whole card: without this the click also follows the course link.

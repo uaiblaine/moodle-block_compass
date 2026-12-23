@@ -146,7 +146,8 @@ final class calendar_preference {
      * The soon member of a stored value when it holds for this sign-in, in the shape the client writes.
      *
      * Kept only as JSON integers, as the switches are kept only as booleans: "2" or 2.0 is not a
-     * level the client wrote. A member written under another sign-in is not hidden any more
+     * level the client wrote. No member holds when this sign-in is 0 (currentlogin unset, as for
+     * news()). A member written under another sign-in is not hidden any more
      * (decision 7: until the next sign-in), so it reads as null, and a client writing back what this
      * returns drops it.
      *
@@ -157,6 +158,9 @@ final class calendar_preference {
     public static function soon(?string $json, int $signin): ?array {
         $decoded = self::decode($json);
         $member = $decoded === null ? null : ($decoded['soon'] ?? null);
+        if ($signin <= 0) {
+            return null;
+        }
         if (!is_array($member) || !isset($member['rank'], $member['signin'])) {
             return null;
         }
