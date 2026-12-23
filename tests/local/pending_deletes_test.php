@@ -298,48 +298,114 @@ final class pending_deletes_test extends advanced_testcase {
     }
 
     /**
-     * An entry written after the event that dropped it survives the batch: each writer sends the batch first.
+     * An entry built after the event that dropped it is served after the batch: each door sends the batch first.
      *
-     * A request completes an activity and then computes the progress, or changes a user's access and then
-     * builds their strip: the value written was read after the change, and the later batch must not drop it.
-     * Each writer is the first to touch its pending user, and the batch is still pending before the write
-     * (the precondition); after the flush that follows, the written value is still there.
+     * A request changes a user's access and then builds their strip, or completes an activity and then computes the
+     * progress: what it built was read after the change, and the later batch must not drop it. A build reads its
+     * user's entry first, as {@see calendar\strip::entry()} and {@see news::get()} do, and that read sends the
+     * batch, before the build's mark; read through the wrapper, the entry is served. The batch is pending before
+     * each build (the precondition).
      *
      * @return void
      */
-    public function test_a_write_after_a_drop_survives_the_batch(): void {
+    public function test_a_build_after_a_drop_survives_the_batch(): void {
         $this->mock_clock_with_frozen(1700000000);
         $deletes = pending_deletes::instance();
-        $entry = calendar_cache::entry([], [], 1, '2026-10-03', 'UTC', 1760000000);
-        $strip = cache::make('block_compass', 'calendarstrip');
-        $writes = [
-            'the strip writer' => [
+        $entry = fn(int $userid): array => calendar_cache::entry(
+            [],
+            [],
+            1,
+            '2026-10-03',
+            'UTC',
+            1760000000,
+            mark: calendar_cache::begin($userid)
+        );
+        $builds = [
+            'the strip' => [
                 fn() => $deletes->drop_access(51),
-                fn() => calendar_cache::set(51, $entry),
-                fn() => $strip->get(51) !== false,
+                function () use ($entry): void {
+                    $this->assertFalse(calendar_cache::get(51));
+                    calendar_cache::set(51, $entry(51));
+                },
+                fn() => calendar_cache::get(51) !== false,
             ],
-            'the day writer' => [
+            'a day' => [
                 fn() => $deletes->drop_access(51),
-                fn() => calendar_cache::set_day(51, $entry, 'learning_2026-10-03', ['items' => []]),
-                fn() => isset($strip->get(51)['days']['learning_2026-10-03']),
+                function () use ($entry): void {
+                    $this->assertFalse(calendar_cache::get(51));
+                    calendar_cache::set_day(51, $entry(51), 'learning_2026-10-03', ['items' => []]);
+                },
+                fn() => isset(calendar_cache::get(51)['days']['learning_2026-10-03']),
             ],
-            'the news writer' => [
+            'the open courses' => [
                 fn() => $deletes->drop_access(52),
-                fn() => news_cache::set(52, ['marker' => 52]),
-                fn() => cache::make('block_compass', 'news')->get(52) === ['marker' => 52],
+                function (): void {
+                    $this->assertFalse(news_cache::get(52));
+                    news_cache::set(52, ['gen' => news_cache::begin(52)]);
+                },
+                fn() => news_cache::get(52) !== false,
             ],
-            'the progress writer' => [
+            'the progress' => [
                 fn() => $deletes->drop_progress(53, 9),
                 fn() => details::set(53, 9, 70),
-                fn() => cache::make('block_compass', 'details')->get(details::key(53, 9)) === 70,
+                fn() => details::get_many(53, [9])[9] === 70,
             ],
         ];
-        foreach ($writes as $writer => [$drop, $write, $kept]) {
+        foreach ($builds as $what => [$drop, $build, $served]) {
             $drop();
-            $this->assertTrue($deletes->pending(), $writer . ': precondition');
-            $write();
+            $this->assertTrue($deletes->pending(), $what . ': precondition');
+            $build();
             $deletes->flush();
-            $this->assertTrue($kept(), $writer . ': the batch dropped the value written after the event');
+            $this->assertTrue($served(), $what . ': the batch dropped what was built after the event');
+        }
+    }
+
+    /**
+     * An entry whose build had begun before the event is stored and never served, through each writer.
+     *
+     * The event lands between the build's mark and its store, in the same process, so what the build read may be
+     * what the event changed. The store sends the batch first, which takes the mark; without that, the entry would
+     * be served until the batch went. Control: the same write with no event is served.
+     *
+     * @return void
+     */
+    public function test_a_build_begun_before_a_drop_is_never_served(): void {
+        $this->mock_clock_with_frozen(1700000000);
+        $deletes = pending_deletes::instance();
+        $strip = fn(): array => calendar_cache::entry(
+            [],
+            [],
+            1,
+            '2026-10-03',
+            'UTC',
+            1760000000,
+            mark: calendar_cache::begin(61)
+        );
+        $writers = [
+            'the strip writer' => [$strip, fn(array $entry) => calendar_cache::set(61, $entry), 'calendarstrip'],
+            'the day writer' => [
+                $strip,
+                fn(array $entry) => calendar_cache::set_day(61, $entry, 'learning_2026-10-03', ['items' => []]),
+                'calendarstrip',
+            ],
+            'the news writer' => [
+                fn(): array => ['gen' => news_cache::begin(61)],
+                fn(array $entry) => news_cache::set(61, $entry),
+                'news',
+            ],
+        ];
+        foreach ($writers as $writer => [$begin, $write, $area]) {
+            $read = fn(): array|false => user_generation::entry(cache::make('block_compass', $area), 61);
+            $write($begin());
+            $this->assertNotFalse($read(), $writer . ': control, no event');
+
+            $entry = $begin();
+            $deletes->drop_access(61);
+            $write($entry);
+
+            $this->assertFalse($deletes->pending(), $writer . ': the batch waits behind the store');
+            $this->assertNotFalse(cache::make('block_compass', $area)->get(61), $writer . ': control, it was stored');
+            $this->assertFalse($read(), $writer . ': an entry begun before the event is served');
         }
     }
 

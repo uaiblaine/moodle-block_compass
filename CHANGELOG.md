@@ -27,9 +27,11 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
   teaching day card and the teaching Up next list an event still on that started on an earlier day, as the learning
   ones did.
 - **An event longer than a day is in Up next on the day it starts only** (ADR-016), in both views. A term-long event
-  held its first row, and made every page view ask the server, until it ended.
-- **Days are whole where the clock skips midnight** (Cairo, Santiago): an event just after the next midnight was listed
-  a day early, and the strip and the open-for-enrolment band reached an hour too far.
+  held its first row, and made every page view ask the server, until it ended. Its row says the date it ends on
+  ("Now · until 28 December"); any later day used to be called "tomorrow".
+- **Days are whole where the clock changes at midnight.** Where it skips it (Cairo, Santiago) an event just after the
+  next midnight was listed a day early, and the strip and the open-for-enrolment band reached an hour too far; where it
+  repeats it (the Azores, Havana) today, or a strip or band beginning that day, lost its first hour.
 - **Enter in the course search with no suggestion highlighted no longer throws.** Core's own combobox handler drove
   the field beside the block's; it now leaves it alone.
 

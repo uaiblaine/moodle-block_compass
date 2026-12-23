@@ -40,8 +40,11 @@ import {
   LEVEL_PASSED,
   LEVEL_SOON,
   clockTime,
+  dayMonth,
+  daysLater,
   gateNext,
   gateOpens,
+  laterDay,
   soonLevel,
   timeParts
 } from "./calendar";
@@ -56,8 +59,8 @@ const ANSWER_LIMIT = 10;
 const TIMER_MAX_MS = 2147483647;
 const VIEWS = ["learning", "teaching"];
 const shapeOf = /* @__PURE__ */ __name((rows, level) => `${rows.length}:${level}`, "shapeOf");
-const evaluateSoon = /* @__PURE__ */ __name((answer, view, now, horizon) => {
-  const open = answer ? answer.items.map((item) => ({ item, level: soonLevel(item, view, now, horizon) })).filter((row) => row.level !== LEVEL_PASSED) : [];
+const evaluateSoon = /* @__PURE__ */ __name((answer, view, now, horizon, timezone) => {
+  const open = answer ? answer.items.map((item) => ({ item, level: soonLevel(item, view, now, horizon, timezone) })).filter((row) => row.level !== LEVEL_PASSED) : [];
   const rows = open.filter((row) => row.level > LEVEL_CALM).slice(0, ROWS);
   return {
     rows,
@@ -66,7 +69,7 @@ const evaluateSoon = /* @__PURE__ */ __name((answer, view, now, horizon) => {
   };
 }, "evaluateSoon");
 const sameLists = /* @__PURE__ */ __name((a, b) => !!a && JSON.stringify([a.upcoming, a.events]) === JSON.stringify([b.upcoming, b.events]), "sameLists");
-const useUpNext = /* @__PURE__ */ __name((horizon, view, source, turn) => {
+const useUpNext = /* @__PURE__ */ __name((horizon, view, source, turn, timezone) => {
   const [answers, setAnswers] = useState({});
   const [settled, setSettled] = useState({});
   const [failed, setFailed] = useState(null);
@@ -210,7 +213,7 @@ const useUpNext = /* @__PURE__ */ __name((horizon, view, source, turn) => {
   const advance = /* @__PURE__ */ __name(() => {
     const now2 = serverNow();
     const { view: drawnview, horizon: drawnhorizon, answer: held } = latest.current;
-    const next = evaluateSoon(held, drawnview, now2, drawnhorizon);
+    const next = evaluateSoon(held, drawnview, now2, drawnhorizon, timezone);
     refill(held, now2);
     if (shapeOf(next.rows, next.level) !== drawn.current) {
       setClock(now2);
@@ -252,7 +255,7 @@ const useUpNext = /* @__PURE__ */ __name((horizon, view, source, turn) => {
     ask(latest.current.view);
   }, "retry");
   const now = clock > 0 ? clock : serverNow();
-  const { rows, level, later } = evaluateSoon(answer, view, now, horizon);
+  const { rows, level, later } = evaluateSoon(answer, view, now, horizon, timezone);
   drawn.current = shapeOf(rows, level);
   return {
     rows,
@@ -270,14 +273,13 @@ const useUpNext = /* @__PURE__ */ __name((horizon, view, source, turn) => {
     serverMs
   };
 }, "useUpNext");
-const afterToday = /* @__PURE__ */ __name((time, now, timezone) => {
-  const at = timeParts(time, timezone);
-  const today = timeParts(now, timezone);
-  return at.year * 1e4 + at.month * 100 + at.day > today.year * 1e4 + today.month * 100 + today.day;
-}, "afterToday");
 const clockOf = /* @__PURE__ */ __name((strings, time, now, timezone) => {
+  const later = daysLater(time, now, timezone);
+  if (later > 1) {
+    return dayMonth(strings, timeParts(time - 1, timezone));
+  }
   const text = clockTime(strings, timeParts(time, timezone));
-  return afterToday(time, now, timezone) ? fill(strings.cal_soon_tomorrow_at, text) : text;
+  return later === 1 ? fill(strings.cal_soon_tomorrow_at, text) : text;
 }, "clockOf");
 const countdownOf = /* @__PURE__ */ __name((strings, row, now, timezone) => {
   const { item } = row;
@@ -321,7 +323,7 @@ const UpNext = /* @__PURE__ */ __name(({
   const { view, settled, failed, retrying, retry, answer, horizon } = soon;
   const [minute, setMinute] = useState({ from: 0, at: 0 });
   const now = minute.from === soon.now ? minute.at : soon.now;
-  const { rows, level, later } = evaluateSoon(answer, view, now, horizon);
+  const { rows, level, later } = evaluateSoon(answer, view, now, horizon, timezone);
   const live = useRef(soon);
   live.current = soon;
   const active = !!answer && answer.items.length > 0;
@@ -413,11 +415,11 @@ const UpNext = /* @__PURE__ */ __name(({
   if (failed) {
     return /* @__PURE__ */ jsxDEV("div", { className: "compass-soon-fail", children: /* @__PURE__ */ jsxDEV(RetryNotice, { message: strings.cal_soon_error, retrying, config, onRetry: retry }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-      lineNumber: 715,
+      lineNumber: 716,
       columnNumber: 17
     }) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-      lineNumber: 714,
+      lineNumber: 715,
       columnNumber: 13
     });
   }
@@ -429,12 +431,12 @@ const UpNext = /* @__PURE__ */ __name(({
       /* @__PURE__ */ jsxDEV("div", { className: "compass-soon-head", children: [
         /* @__PURE__ */ jsxDEV(Title, { id: titleid, className: "compass-soon-title h6 mb-0", children: strings.cal_soon_title }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-          lineNumber: 729,
+          lineNumber: 730,
           columnNumber: 29
         }),
         /* @__PURE__ */ jsxDEV("span", { className: "compass-soon-sub", children: fill(strings.cal_soon_horizon, String(calendar.soon.hours)) }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-          lineNumber: 730,
+          lineNumber: 731,
           columnNumber: 29
         }),
         /* @__PURE__ */ jsxDEV(
@@ -462,13 +464,13 @@ const UpNext = /* @__PURE__ */ __name(({
                 false,
                 {
                   fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                  lineNumber: 746,
+                  lineNumber: 747,
                   columnNumber: 33
                 }
               ),
               /* @__PURE__ */ jsxDEV(Tip, { text: strings.cal_soon_hide, align: "end" }, void 0, false, {
                 fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                lineNumber: 751,
+                lineNumber: 752,
                 columnNumber: 33
               })
             ]
@@ -477,18 +479,18 @@ const UpNext = /* @__PURE__ */ __name(({
           true,
           {
             fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-            lineNumber: 734,
+            lineNumber: 735,
             columnNumber: 29
           }
         )
       ] }, void 0, true, {
         fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-        lineNumber: 728,
+        lineNumber: 729,
         columnNumber: 25
       }),
       /* @__PURE__ */ jsxDEV("ul", { className: "compass-soon-list", children: rows.map((row) => {
         const { item } = row;
-        const istoday = !afterToday(item.timestart, now, timezone);
+        const istoday = !laterDay(item.timestart, now, timezone);
         return /* @__PURE__ */ jsxDEV(
           "li",
           {
@@ -501,24 +503,24 @@ const UpNext = /* @__PURE__ */ __name(({
               /* @__PURE__ */ jsxDEV("div", { className: "compass-soon-when", children: [
                 /* @__PURE__ */ jsxDEV("span", { className: "compass-soon-time", children: clockOf(strings, item.timestart, now, timezone) }, void 0, false, {
                   fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                  lineNumber: 769,
+                  lineNumber: 770,
                   columnNumber: 45
                 }),
                 /* @__PURE__ */ jsxDEV("span", { className: countdownClass(row.level), children: [
                   row.level === LEVEL_NOW && /* @__PURE__ */ jsxDEV("span", { className: "compass-soon-dot", "aria-hidden": "true" }, void 0, false, {
                     fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                    lineNumber: 774,
+                    lineNumber: 775,
                     columnNumber: 53
                   }),
                   countdownOf(strings, row, now, timezone)
                 ] }, void 0, true, {
                   fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                  lineNumber: 772,
+                  lineNumber: 773,
                   columnNumber: 45
                 })
               ] }, void 0, true, {
                 fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                lineNumber: 768,
+                lineNumber: 769,
                 columnNumber: 41
               }),
               /* @__PURE__ */ jsxDEV(
@@ -528,7 +530,7 @@ const UpNext = /* @__PURE__ */ __name(({
                   "data-purpose": item.purpose,
                   children: item.iconurl && /* @__PURE__ */ jsxDEV("img", { className: "activityicon", src: item.iconurl, alt: "" }, void 0, false, {
                     fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                    lineNumber: 783,
+                    lineNumber: 784,
                     columnNumber: 62
                   })
                 },
@@ -536,31 +538,31 @@ const UpNext = /* @__PURE__ */ __name(({
                 false,
                 {
                   fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                  lineNumber: 779,
+                  lineNumber: 780,
                   columnNumber: 41
                 }
               ),
               /* @__PURE__ */ jsxDEV("div", { className: "compass-soon-what", children: [
                 /* @__PURE__ */ jsxDEV("a", { className: "compass-soon-name", href: item.viewurl, title: item.name, children: item.name }, void 0, false, {
                   fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                  lineNumber: 786,
+                  lineNumber: 787,
                   columnNumber: 45
                 }),
                 /* @__PURE__ */ jsxDEV("span", { className: "compass-soon-meta", children: [
                   item.courseshortname && /* @__PURE__ */ jsxDEV("span", { className: "compass-cal-course", title: item.courseshortname, children: item.courseshortname }, void 0, false, {
                     fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                    lineNumber: 789,
+                    lineNumber: 790,
                     columnNumber: 53
                   }),
                   kindPillOf(item, strings, istoday, timezone)
                 ] }, void 0, true, {
                   fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                  lineNumber: 787,
+                  lineNumber: 788,
                   columnNumber: 45
                 })
               ] }, void 0, true, {
                 fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-                lineNumber: 785,
+                lineNumber: 786,
                 columnNumber: 41
               }),
               actionOf(item, strings, row.level === LEVEL_NOW)
@@ -570,13 +572,13 @@ const UpNext = /* @__PURE__ */ __name(({
           true,
           {
             fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-            lineNumber: 760,
+            lineNumber: 761,
             columnNumber: 37
           }
         );
       }) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-        lineNumber: 754,
+        lineNumber: 755,
         columnNumber: 25
       }),
       later > 0 && /* @__PURE__ */ jsxDEV("p", { className: "compass-soon-more", children: [
@@ -594,26 +596,26 @@ const UpNext = /* @__PURE__ */ __name(({
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-            lineNumber: 805,
+            lineNumber: 806,
             columnNumber: 33
           }
         )
       ] }, void 0, true, {
         fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-        lineNumber: 802,
+        lineNumber: 803,
         columnNumber: 29
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-      lineNumber: 727,
+      lineNumber: 728,
       columnNumber: 21
     }) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-      lineNumber: 726,
+      lineNumber: 727,
       columnNumber: 17
     }) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-      lineNumber: 725,
+      lineNumber: 726,
       columnNumber: 13
     }),
     hidden && /* @__PURE__ */ jsxDEV("p", { className: "compass-soon-quiet", children: [
@@ -635,18 +637,18 @@ const UpNext = /* @__PURE__ */ __name(({
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-          lineNumber: 821,
+          lineNumber: 822,
           columnNumber: 21
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-      lineNumber: 818,
+      lineNumber: 819,
       columnNumber: 17
     })
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/UpNext.tsx",
-    lineNumber: 724,
+    lineNumber: 725,
     columnNumber: 9
   });
 }, "UpNext");

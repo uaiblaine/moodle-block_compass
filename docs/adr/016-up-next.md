@@ -137,7 +137,9 @@ clock (decision 5), re-evaluated once a minute:
     (`strip::on_until()`), and both views' answers drop it from then on. A term-long event is not something about
     to happen: with its real end the gate stayed open, and a request went out, at every page view for weeks, and
     it held the first of the two rows ahead of today's deadline. An appointment of up to 24 hours keeps the ladder's
-    "now" until it ends, past midnight too. The strip and the day card still show the long event on each of its days.
+    "now" until it ends, past midnight too. The browser holds the same rule (`calendar.ts` `soonLevel()`), for a page still open past that
+    midnight. On that first day its row says the date it ends on, in the form of the late pill, and "tomorrow" is said
+    of the next day alone. The strip and the day card still show the long event on each of its days.
 
   Otherwise the client sets one timer to the earliest instant the gate would open, and asks then if
   the page is still open and visible.

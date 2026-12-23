@@ -1465,15 +1465,18 @@ with. The decision text above is kept as the maintainer reviewed it.
       card and Up next's teaching list agree with the strip and with the learning side. This closes ADR-016's
       "started yesterday" limit.
 
-    - **A zone whose clock skips midnight** (Cairo on 2026-04-24, Santiago on 2026-09-06). A date moved from such a day
+    - **A zone whose clock changes at midnight.** Where it skips it (Cairo on 2026-04-24, Santiago on 2026-09-06). A date moved from such a day
       kept its first hour, 01:00: the day ended an hour late, listing 00:30 of the next day which the strip counts there,
-      and the window reached an hour past its last day. `day::bounds()`, `strip::window()` and the open catalogue's
-      `catalogue::band()` set the time again after each move.
+      and the window reached an hour past its last day. Where the clock repeats midnight (the Azores on 2026-10-25), an
+      instant after it was given the second one, and today, or a window beginning that day, lost its first hour.
+      `classes/local/days.php` moves a date as a date and only then asks when it begins; `day::bounds()`,
+      `strip::window()` and the open catalogue's `catalogue::band()` take every edge from it.
     - **Up next** announces the start of an event longer than a day and does not keep it (ADR-016, same date).
 
     Tests: `strip_test::test_an_event_of_several_days_counts_on_each_day_it_covers` (the strip and the card, day by
     day, in both views), `strip_test::test_a_period_counts_an_event_of_several_days_once`, `…::test_a_teaching_day_finds_the_events_already_on_through_the_entry`,
-    `…::test_a_day_without_a_midnight_keeps_its_bounds`, `calendar.test.ts`. Gates: `cal_event_*`, `cal_midnight_*`.
+    `…::test_a_day_without_a_midnight_keeps_its_bounds`,
+    `…::test_a_day_with_two_midnights_begins_at_the_first`, `calendar.test.ts`. Gates: `cal_event_*`, `cal_midnight_*`.
 
 ## Consequences
 

@@ -14,17 +14,17 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The closed line's periods as the browser sums them: an event of several days is one item of each period.
+ * The browser's twins of the strip's rules for an event of several days.
  *
- * The server's twin is strip::periods() (tests/local/calendar/strip_test.php,
- * test_a_period_counts_an_event_of_several_days_once).
+ * periodsOf(): one item of each period (strip::periods()). soonLevel(): on now for its first day only
+ * (strip::on_until()). Their server tests are in tests/local/calendar/strip_test.php.
  *
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {addDays, periodsOf} from '../src/calendar';
-import type {StripDay} from '../src/types';
+import {LEVEL_NOW, LEVEL_PASSED, LEVEL_SOON, addDays, periodsOf, soonLevel} from '../src/calendar';
+import type {DayItem, StripDay} from '../src/types';
 
 const TODAY = '2026-12-23';
 
@@ -54,5 +54,37 @@ describe('block_compass/calendar: periodsOf', () => {
         const days = [2, 3, 4].map((offset) => day(offset, 1, 0));
 
         expect(periodsOf(days, 'learning', TODAY, true, false).periods[3].count).toBe(3);
+    });
+});
+
+describe('block_compass/calendar: soonLevel', () => {
+    const HOUR = 3600;
+    const ZONE = 'America/Sao_Paulo';
+    // 2026-12-23 09:00 in the zone; its midnight comes at 03:00 UTC, so a UTC day would answer otherwise.
+    const nine = Date.UTC(2026, 11, 23, 12) / 1000;
+    const midnight = nine + 15 * HOUR;
+
+    /**
+     * An event's rung.
+     *
+     * @param {number} start When it starts.
+     * @param {number} duration Seconds it lasts.
+     * @param {number} now Now.
+     * @returns {number} The rung.
+     */
+    const rung = (start: number, duration: number, now: number): number =>
+        soonLevel({kind: 'event', timestart: start, timeduration: duration} as DayItem, 'learning', now, 6 * HOUR, ZONE);
+
+    it('keeps an event longer than a day on now until its first midnight, then lets it go', () => {
+        const days = 5 * 24 * HOUR;
+        expect(rung(nine, days, nine - 2 * HOUR)).toBe(LEVEL_SOON);
+        expect(rung(nine, days, midnight - 1)).toBe(LEVEL_NOW);
+        expect(rung(nine, days, midnight)).toBe(LEVEL_PASSED);
+    });
+
+    it('keeps an appointment of up to a day on now until it ends, past midnight too', () => {
+        const start = midnight - 2 * HOUR;
+        expect(rung(start, 24 * HOUR, midnight + 21 * HOUR)).toBe(LEVEL_NOW);
+        expect(rung(start, 24 * HOUR, midnight + 22 * HOUR)).toBe(LEVEL_PASSED);
     });
 });
