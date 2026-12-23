@@ -199,7 +199,8 @@ final class ghost_rules_test extends advanced_testcase {
      *
      * Hidden and archived courses stay out of the total (ADR-021), so with the filter at rest the
      * listed total can be 0 while the Hidden group holds rows. With a query, the star, a scope or a
-     * selection active the sentence stays.
+     * selection active the sentence stays. A search that failed draws no sentence either: nobody knows
+     * what matches (accessibility_rules_test holds that term).
      *
      * Changes that must make it fail: the sentence drawn under a special group again, or an active
      * query (the control) no longer counting as a filter.
@@ -215,7 +216,7 @@ final class ghost_rules_test extends advanced_testcase {
         $drawn = $this->slice($explore, 'const specialdrawn', ');');
         $this->assertStringContainsString('group.id === GROUP_DORMANT || ondemand(group.id)', $drawn);
         $this->assertStringContainsString('slice.show && slice.count > 0', $drawn);
-        $this->assertStringContainsString('const noresults = nomatch && !(unfiltered && specialdrawn);', $explore);
+        $this->assertStringContainsString('const noresults = !searchlost && nomatch && !(unfiltered && specialdrawn);', $explore);
         // Control: the sentence is still drawn from noresults, and the old test is the base of nomatch.
         $this->assertMatchesRegularExpression(
             '/\{noresults && \(\n(?:\s*\/\/[^\n]*\n)*\s*<div className="compass-noresults">/',

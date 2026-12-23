@@ -453,7 +453,9 @@ forbids two-modifier members in `db/upgrade.php`, the lang file and `block_compa
   need tool_muprog: they skip on GitHub and run under `mdl ci` through `.mdl-ci.yml`, as do the tests that need
   enrol_apply, enrol_conditional, block_feedback_tracker and Boost Union.
 - Behat: seven smoke scenarios at most (five until the maintainer kept the seventh, Up next's, on
-  2026-10-21), every one with core's axe step scoped to the block;
+  2026-10-21), every one with core's axe step scoped to the block; an announcement held by a live region alone is
+  asserted with `"…" "text" should exist in the ".compass-explore > [role='status']" "css_element"`, never `I should
+  see` (its keyed child is not "displayed" for WebDriver);
   `accessibility_rules_test` (24 static rules with vacuity guards) is the other half; a hidden
   element with a display utility shows anyway (`bootstrap_compat_test` holds it). Re-run
   `phpunit-init` when any mounted `version.php` moved; Behat and `mdl ci` never on the same

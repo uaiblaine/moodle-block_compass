@@ -164,8 +164,10 @@ Feature: The Compass block puts the courses that need attention first
     # and "should not see" fails the instant it finds the text rather than waiting for it to
     # go. The live region says how many rows survived the filter, so waiting for it is waiting
     # for the filter itself. (Course 4 is also in tier 1, so asserting it proves nothing about
-    # tier 3 either way.)
-    Then I should see "1 course shown" in the "Compass" "block"
+    # tier 3 either way.) In this drawer the open field takes the bar's line and its count with it, so
+    # the region alone holds the text; "I should see" cannot read it there, because WebDriver calls an
+    # element inside a visually hidden one not displayed.
+    Then "1 course shown" "text" should exist in the ".compass-explore > [role='status']" "css_element"
     And I should see "Course 4" in the "Compass" "block"
     And I should not see "Course 2" in the "Compass" "block"
     # At the narrow step the open field takes the bar's line and the cluster hides; Escape closes the
@@ -252,14 +254,15 @@ Feature: The Compass block puts the courses that need attention first
     # page shifts under the next click: the button is located, the groups reopen, and the click
     # lands on a course link that has moved into its place. The announced count changes only
     # once the cleared query has been applied - three listed courses plus the archived one,
-    # held and counted - so waiting for it is waiting for the layout to settle.
-    Then I should see "4 courses shown" in the "Compass" "block"
+    # held and counted - so waiting for it is waiting for the layout to settle. The field is open: the
+    # live region alone holds the count, as in the scenario above.
+    Then "4 courses shown" "text" should exist in the ".compass-explore > [role='status']" "css_element"
     And I should see "1 course" in the "//details[contains(@class, 'compass-group')][.//span[contains(@class, 'compass-group-name') and text()='Archived']]" "xpath_element"
     And I should see "Course 2" in the "//details[contains(@class, 'compass-group')][.//span[contains(@class, 'compass-group-name') and text()='Archived']]" "xpath_element"
     And I click on "Unarchive Course 2" "button" in the "Compass" "block"
     # The announcement is made only after the write has been awaited, so waiting for it is
     # waiting for the row to be gone - navigating away on the click would race the write.
-    And I should see "Course 2 brought back" in the "Compass" "block"
+    And "Course 2 brought back" "text" should exist in the ".compass-body > [role='alert']" "css_element"
     And I am on the "My courses" page
     And I click on "Removed from view" "button" in the "Course overview" "block"
     And I click on "All" "link" in the "Course overview" "block"
