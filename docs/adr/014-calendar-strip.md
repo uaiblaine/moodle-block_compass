@@ -311,7 +311,7 @@ presents it as exact, and the hover settles it (decision 7).
 The statement is a `UNION ALL` of two branches, one statement and one read:
 
 - action events by `timesort`;
-- standard events by `timestart`.
+- standard events by `timestart` (and, since amendment 20, by the end of one already on).
 
 Both branches join the course module, because modules write standard events too: quiz open
 (`mod/quiz/lib.php:1234`), lesson available (`mod/lesson/lib.php:164`), workshop phases
@@ -1415,6 +1415,41 @@ with. The decision text above is kept as the maintainer reviewed it.
     `get_day_budget_test`, renamed to four reads;
     `day_test::test_a_deadline_that_passes_while_cached_is_late_where_it_is_still_open`. Gates:
     `cal_day_revalidate_call`, `fam_stored_day_first`, `fam_kind_instant` and the `fam_passed_*` ones.
+
+20. **An event of several days counts on every day it covers (family audit Q81, 2026-12-23).** Decision 5's
+    statement found standard events by `timestart` alone, so a three-day event had a mark on its first day only,
+    and one that started before the window none, while the learning day card lists it on each day (core's vault
+    matches `timestart + timeduration > from`). Leaving it was considered, because it moves the measured statement,
+    the weights and the periods; each has a bounded answer:
+    - **The statement.** Branch two reads `timestart < to AND (timestart >= from OR timestart + timeduration >
+      from)`, core's own rule. It is still one statement: the strip's and a day's read counts do not change.
+      The upper bound is written `timestart + 0 < to`: with it alone on the bare column PostgreSQL combined the
+      learner's index with every event of the site before the window's end (2.06M index entries against 0.53M),
+      a cost that grows with the site's history. Measured on E1's bench (3M events; one standard event in ten made
+      to last 2 to 41 days, one in ten an hour), PostgreSQL 18.7, six runs of each form in turn on a loaded machine:
+
+      | Learner | Rows | As before | Bare column | As written | Third branch for the events already on |
+      |---|---|---|---|---|---|
+      | 48 courses | 199, then 203 | 34.5 ms (27.2) | 30.9 ms (24.9) | **27.2 ms (24.2)** | 46.2 ms (34.5) |
+      | 286 courses | 1,310, then 1,325 | 202 ms (164) | 343 ms (281) | **261 ms (133)** | 254 ms (204) |
+
+      Medians, the fastest run in brackets; the buffers read are the same within 4 % (37,412 before, 38,113 as
+      written, at 286 courses). MariaDB was not measured again: it drives the branch from the course index already
+      (E1), which the `+ 0` leaves as the only choice. The queries are P6 in `docs/perf/bench-calendar.sql`.
+    - **The days.** `strip::covered()` names the window's days from the event's first to the day of its last second
+      (one that ends at midnight does not touch the day that begins), at most the window's 72. No read.
+    - **The weights.** 0.5 on each covered day, as decision 4 gives an event; the card lists it there. A long event
+      alone keeps a day at the light step.
+    - **The periods.** A period counts the event once. Each day carries `ongoing`, its events that the day before
+      counts too, and `strip::periods()` and `calendar.ts` `periodsOf()` leave them out except on a period's first
+      day. `get_strip` returns `ongoing` for the browser's sum.
+    - **The teaching view.** `day::teaching_kept()` keeps an event still on at the range's start, so the teaching day
+      card and Up next's teaching list agree with the strip and with the learning side. This closes ADR-016's
+      "started yesterday" limit.
+
+    Tests: `strip_test::test_an_event_of_several_days_counts_on_each_day_it_covers` (the strip and the card, day by
+    day, in both views), `strip_test::test_a_period_counts_an_event_of_several_days_once`, `calendar.test.ts`. Gates:
+    `cal_event_*`.
 
 ## Consequences
 

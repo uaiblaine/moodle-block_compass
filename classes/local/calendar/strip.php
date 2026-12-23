@@ -46,7 +46,8 @@ use core_calendar\local\event\entities\action_event_interface;
  * - truncated: the counted statement hit FUTURE_LIMIT, or the grading statement hit its bound;
  *   bounded: the course set was cut at inventory_max (decision 5);
  * - views: learning and teaching, each {days, needle}. days maps Y-m-d to one counter per kind
- *   of the view (LEARNING_KINDS or TEACHING_KINDS), weight (float), step and countstep (0 to 4)
+ *   of the view (LEARNING_KINDS or TEACHING_KINDS), ongoing (of its events, those the window's day before
+ *   counts too: an event counts on every day it covers), weight (float), step and countstep (0 to 4)
  *   and courseids (int[], the courses with a shown item that day); a teaching day also carries
  *   waiting, the submissions waiting to be graded that day, and waitingcourseids (int[], the courses
  *   of that grading work alone, which the closed line's grading cell lights). needle is the day from
@@ -320,8 +321,9 @@ final class strip {
         string $firstday,
         bool $whole = true
     ): array {
-        // Read before the build: a role changed while it runs leaves the entry under the old value, refused.
+        // Both read before the build: a role or a membership changed while it runs leaves the entry under the old value, refused.
         $capgen = capability_generation::current();
+        $generation = calendar_cache::generation($userid);
         $built = self::compute($userid, $now, $tz, $whole);
         $entry = calendar_cache::entry(
             $built['payload'],
@@ -338,7 +340,8 @@ final class strip {
             $built['events'],
             $built['until'],
             $capgen,
-            $built['passing']
+            $built['passing'],
+            $generation
         );
         calendar_cache::set($userid, $entry);
 
@@ -545,7 +548,8 @@ final class strip {
      * open, in the learning view, left out while the past part is not known (a counted-only entry);
      * grading work in the teaching view, left out when grading is not counted. The other periods
      * count every kind the view shows, done excluded, and in the teaching view grading work only
-     * when the ledger is the source. The waiting lead is the window's submissions waiting, with the
+     * when the ledger is the source. An event of several days counts once in each period it touches, on the
+     * first of its days there (the days' ongoing member). The waiting lead is the window's submissions waiting, with the
      * ledger only, and waitingcourseids the courses of that waiting work (the days' own
      * waitingcourseids, never their courseids, which hold every kind). js/esm/src/calendar.ts,
      * periodsOf(), sums an open strip's payload the same way for
@@ -563,6 +567,12 @@ final class strip {
         $base = new \DateTimeImmutable($today . ' 00:00:00', new \DateTimeZone('UTC'));
         $tomorrow = $base->modify('+1 day')->format('Y-m-d');
         $weekend = $base->modify('+' . (1 + self::WEEK_DAYS) . ' days')->format('Y-m-d');
+        $firsts = [
+            $today,
+            $tomorrow,
+            $base->modify('+2 days')->format('Y-m-d'),
+            $base->modify('+' . (2 + self::WEEK_DAYS) . ' days')->format('Y-m-d'),
+        ];
         if ($view === 'teaching') {
             // Grading overdue comes from the counted statement's past gradingdue rows, which a counts
             // pass reads too: it needs the ledger, not the past part.
@@ -605,6 +615,10 @@ final class strip {
             $count = 0;
             foreach ($key === 'late' ? $pastkinds : $kinds as $kind) {
                 $count += (int) ($day[$kind] ?? 0);
+            }
+            // The day before is in the period too, and counted these events.
+            if ($key !== 'late' && !in_array($date, $firsts, true)) {
+                $count -= (int) ($day['ongoing'] ?? 0);
             }
             if ($count === 0) {
                 continue;
@@ -834,7 +848,11 @@ final class strip {
             }
             $targets = $item['view'] === 'both' ? self::VIEWS : [$item['view']];
             foreach ($targets as $view) {
-                self::add($views[$view], $view, $item['day'], $item['kind'], $item['weight'], $item['courseid'], $item['waiting']);
+                foreach ($item['days'] ?? [$item['day']] as $nth => $day) {
+                    self::add($views[$view], $view, $day, $item['kind'], $item['weight'], $item['courseid'], $item['waiting']);
+                    // Counted the day before too: a period of several days takes it once ({@see periods()}).
+                    $views[$view][$day]['ongoing'] += $nth > 0 ? 1 : 0;
+                }
             }
         }
         foreach ($past as $item) {
@@ -1352,7 +1370,9 @@ final class strip {
      * the window's past days is still work). It carries the facts the weight and the grading read:
      * the course module's visibility and availability, the user's completion, the grade item, the
      * activity completion criterion, the effective group mode and the module context. Branch two,
-     * standard events by timestart over the same range.
+     * standard events that start in the same range or are still on at its first instant, core's own rule
+     * for a range (event_vault::timefield_pagination_from(), withduration), so an event of several days is
+     * found from every day it covers ({@see covered()}).
      *
      * Both branches join the course module (modules write standard events too: quiz/lib.php,
      * lesson/lib.php, workshop/lib.php) and the course of the event, which for a user override
@@ -1603,6 +1623,7 @@ final class strip {
         $params += $cparams + $gparams + $tparams + $guardparams + [
             'stype' => CALENDAR_EVENT_TYPE_STANDARD,
             'sfrom' => $from,
+            'sfrom2' => $from,
             'sto' => $to,
             'suser' => $userid,
         ];
@@ -1628,9 +1649,12 @@ final class strip {
             $categoryvisible = 'AND (e.categoryid = 0 OR cat.visible = 1)';
         }
 
+        // The + 0 keeps the timestart index out: the first bound left it (an event still on at $from may have
+        // started at any time), and with the upper one alone PostgreSQL reads every past event of the site.
         $sql = "{$head}
              {$categoryjoin}
-                 WHERE e.visible = 1 AND e.type = :stype AND e.timestart >= :sfrom AND e.timestart < :sto
+                 WHERE e.visible = 1 AND e.type = :stype AND e.timestart + 0 < :sto
+                   AND (e.timestart >= :sfrom OR e.timestart + e.timeduration > :sfrom2)
                    AND (mo.id IS NULL OR mo.visible = 1)
                    AND (cm.id IS NULL OR (cm.deletioninprogress = 0 AND (cm.visible = 1 OR cm.course {$tin})))
                    AND (c.id IS NULL OR c.visible = 1)
@@ -1688,8 +1712,9 @@ final class strip {
      * @param array $window From window().
      * @param \DateTimeZone $tz The user's timezone.
      * @param bool $grading Whether to count the grading candidates now.
-     * @return array [list of items (view, kind, day, weight, courseid, waiting, row), whether the
-     *     grading statement was cut at its bound, the deferred grading candidates (empty with $grading)].
+     * @return array [list of items (view, kind, day, weight, courseid, waiting, row; an event also has days,
+     *     those of the window it covers), whether the grading statement was cut at its
+     *     bound, the deferred grading candidates (empty with $grading)].
      */
     public static function collect(
         int $userid,
@@ -1815,6 +1840,7 @@ final class strip {
         $waiting = grading::source()->waiting(array_slice($assignments, 0, grading::LIMIT, true), $now);
 
         $items = [];
+        $dates = self::dates($window);
         foreach ($candidates as $candidate) {
             $row = $candidate['row'];
             $courseid = (int) $row->courseid;
@@ -1851,10 +1877,50 @@ final class strip {
                 'courseid' => $courseid,
                 'waiting' => $count,
                 'row' => $row,
-            ];
+            ] + ($kind === 'event' ? ['days' => self::covered($row, $dates, $tz)] : []);
         }
 
         return [$items, $cut, $deferred];
+    }
+
+    /**
+     * The window's days in order, for {@see covered()}.
+     *
+     * @param array $window From window().
+     * @return string[] Y-m-d.
+     */
+    private static function dates(array $window): array {
+        // A calendar walk in one zone: the days' names, not their instants.
+        $day = new \DateTimeImmutable($window['firstday'], new \DateTimeZone('UTC'));
+        $dates = [];
+        while (($date = $day->format('Y-m-d')) <= $window['lastday']) {
+            $dates[] = $date;
+            $day = $day->modify('+1 day');
+        }
+
+        return $dates;
+    }
+
+    /**
+     * The days of the window a standard event covers, as the day card lists it on each of them.
+     *
+     * From its first day to the day of its last second: one that ends at midnight does not touch the day that
+     * begins then, and an instant covers its own day. The part before or after the window is left out.
+     *
+     * @param \stdClass $row A row from future(): sorttime (the start) and timeduration.
+     * @param string[] $dates The window's days, from dates().
+     * @param \DateTimeZone $tz The user's timezone.
+     * @return string[] Y-m-d, in order.
+     */
+    private static function covered(\stdClass $row, array $dates, \DateTimeZone $tz): array {
+        $start = (int) $row->sorttime;
+        $first = self::local_day($start, $tz);
+        $last = self::local_day($start + max(0, (int) $row->timeduration - 1), $tz);
+        if ($first === $last && $first >= $dates[0]) {
+            return [$first];
+        }
+
+        return array_values(array_filter($dates, fn(string $date): bool => $date >= $first && $date <= $last));
     }
 
     /**
@@ -2326,7 +2392,7 @@ final class strip {
     ): void {
         if (!isset($days[$day])) {
             $kinds = $view === 'teaching' ? self::TEACHING_KINDS : self::KINDS;
-            $days[$day] = array_fill_keys($kinds, 0) + ['weight' => 0.0, 'courseids' => []];
+            $days[$day] = array_fill_keys($kinds, 0) + ['ongoing' => 0, 'weight' => 0.0, 'courseids' => []];
             if ($view === 'teaching') {
                 $days[$day]['waiting'] = 0;
                 $days[$day]['waitingcourseids'] = [];

@@ -752,6 +752,83 @@ final class strip_test extends advanced_testcase {
     }
 
     /**
+     * An event of several days counts on every day it covers inside the window, as the day card lists it.
+     *
+     * Three course events in each of a learning and a teaching course: one that started twenty days ago (before the
+     * window) and ends in the middle of tomorrow, one from in three days to the midnight that ends the fifth day
+     * from now, and an instant in four days. The days before the window have no counter; a day that only the end at
+     * midnight touches has none either. Each covered day's card lists as many events as the strip counts, in both
+     * views, the first day of the window and a day with nothing included: the two are one answer.
+     *
+     * @return void
+     */
+    public function test_an_event_of_several_days_counts_on_each_day_it_covers(): void {
+        global $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'America/Sao_Paulo']);
+        $learning = $gen->create_course();
+        $teaching = $gen->create_course();
+        $gen->enrol_user($user->id, $learning->id, 'student');
+        $gen->enrol_user($user->id, $teaching->id, 'editingteacher');
+        $this->setUser($user);
+        $tz = \core_date::get_user_timezone_object();
+        $now = time();
+        $midnight = fn(int $days): int => (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0)
+            ->modify("{$days} days")->getTimestamp();
+        foreach ([$learning, $teaching] as $course) {
+            $this->event('course', (int) $course->id, 0, 0, $midnight(-20), $midnight(1) + 12 * HOURSECS - $midnight(-20));
+            $this->event('course', (int) $course->id, 0, 0, $midnight(3), $midnight(6) - $midnight(3));
+            $this->event('course', (int) $course->id, 0, 0, $midnight(4) + HOURSECS);
+        }
+
+        $built = strip::compute((int) $user->id, $now, $tz);
+        $output = $PAGE->get_renderer('core');
+        foreach (strip::VIEWS as $view) {
+            $days = $built['payload']['views'][$view]['days'];
+            $counted = [];
+            $listed = [];
+            foreach ([-10, -1, 0, 1, 2, 3, 4, 5, 6] as $offset) {
+                $date = strip::local_day($midnight($offset), $tz);
+                $counted[$offset] = $days[$date]['event'] ?? 0;
+                $items = day::build((int) $user->id, $date, $view, $built['sets'], $now, $tz, $output)['items'];
+                $listed[$offset] = count($items);
+            }
+            $this->assertSame([-10 => 1, -1 => 1, 0 => 1, 1 => 1, 2 => 0, 3 => 1, 4 => 2, 5 => 1, 6 => 0], $counted, $view);
+            $this->assertSame($counted, $listed, $view . ': the card and the strip disagree');
+            $this->assertArrayNotHasKey(strip::local_day($midnight(-11), $tz), $days, $view . ': before the window');
+            $this->assertSame(1.0, $days[strip::local_day($midnight(4), $tz)]['weight'], $view . ': each event weighs 0.5 a day');
+            $this->assertSame(
+                [(int) ($view === 'learning' ? $learning->id : $teaching->id)],
+                $days[strip::local_day($midnight(5), $tz)]['courseids'],
+                $view . ': a covered day lights the course'
+            );
+        }
+    }
+
+    /**
+     * A period counts an event of several days once, however many of its days the event covers.
+     *
+     * One event from today to the end of the eighth day from now, and an instant in five days: Today 1, Tomorrow 1,
+     * This week 2 (not 6) and Later 1 (not 2).
+     *
+     * @return void
+     */
+    public function test_a_period_counts_an_event_of_several_days_once(): void {
+        [$userid, $courses, $tz] = $this->revalidation_fixture();
+        $now = time();
+        $midnight = fn(int $days): int => (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0)
+            ->modify("{$days} days")->getTimestamp();
+        $this->event('course', (int) $courses[0]->id, 0, 0, $midnight(0), $midnight(9) - $midnight(0));
+        $this->event('course', (int) $courses[0]->id, 0, 0, $midnight(5) + HOURSECS);
+
+        $counts = strip::counts($userid, $now, 1, $tz);
+
+        $periods = array_column($counts['views']['learning']['periods'], 'count', 'key');
+        $this->assertSame(['today' => 1, 'tomorrow' => 1, 'week' => 2, 'later' => 1], $periods);
+    }
+
+    /**
      * Above inventory_max the course set keeps the starred courses, then the most recently opened.
      *
      * Four courses and a bound of two: the starred one that was never opened and the most recently
@@ -1242,9 +1319,17 @@ final class strip_test extends advanced_testcase {
      * @param int $groupid The group, 0 for none.
      * @param int $userid The owner of a personal event, 0 for the current user.
      * @param int $timestart When.
+     * @param int $duration Seconds it lasts, 0 for an instant.
      * @return void
      */
-    private function event(string $eventtype, int $courseid, int $groupid, int $userid, int $timestart): void {
+    private function event(
+        string $eventtype,
+        int $courseid,
+        int $groupid,
+        int $userid,
+        int $timestart,
+        int $duration = 0
+    ): void {
         global $USER;
 
         \calendar_event::create((object) [
@@ -1259,7 +1344,7 @@ final class strip_test extends advanced_testcase {
             'instance' => 0,
             'type' => CALENDAR_EVENT_TYPE_STANDARD,
             'timestart' => $timestart,
-            'timeduration' => 0,
+            'timeduration' => $duration,
             'timesort' => $timestart,
         ], false);
     }
