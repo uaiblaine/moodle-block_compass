@@ -19,13 +19,19 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { useLayoutEffect, useRef } from "react";
-const RetryNotice = /* @__PURE__ */ __name(({ message, retrying, config, onRetry }) => {
+const RetryNotice = /* @__PURE__ */ __name(({ message, retrying, config, onRetry, onLeave }) => {
   const { labels } = config;
   const classes = retrying ? "btn btn-sm btn-outline-secondary disabled" : "btn btn-sm btn-outline-secondary";
   const button = useRef(null);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
   useLayoutEffect(() => () => {
     const node = button.current;
     if (!node || document.activeElement !== node) {
+      return;
+    }
+    if (leave.current) {
+      leave.current();
       return;
     }
     const block = node.closest(".block_compass");
@@ -35,7 +41,7 @@ const RetryNotice = /* @__PURE__ */ __name(({ message, retrying, config, onRetry
   return /* @__PURE__ */ jsxDEV("div", { className: "alert alert-warning compass-error compass-retry", role: "alert", children: [
     /* @__PURE__ */ jsxDEV("span", { className: "compass-retry-message", children: message }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/RetryNotice.tsx",
-      lineNumber: 80,
+      lineNumber: 90,
       columnNumber: 13
     }),
     /* @__PURE__ */ jsxDEV("span", { className: "compass-retry-actions", children: [
@@ -57,7 +63,7 @@ const RetryNotice = /* @__PURE__ */ __name(({ message, retrying, config, onRetry
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/RetryNotice.tsx",
-          lineNumber: 82,
+          lineNumber: 92,
           columnNumber: 17
         }
       ),
@@ -73,18 +79,18 @@ const RetryNotice = /* @__PURE__ */ __name(({ message, retrying, config, onRetry
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/RetryNotice.tsx",
-          lineNumber: 95,
+          lineNumber: 105,
           columnNumber: 17
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/RetryNotice.tsx",
-      lineNumber: 81,
+      lineNumber: 91,
       columnNumber: 13
     })
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/RetryNotice.tsx",
-    lineNumber: 79,
+    lineNumber: 89,
     columnNumber: 9
   });
 }, "RetryNotice");

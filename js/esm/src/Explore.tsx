@@ -525,7 +525,8 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     const details = useRowDetails(config.card.generated);
 
     const section = useRef<HTMLElement>(null);
-    // Where the keyboard goes if the row whose star was pressed leaves with the next commit (toggleFavourite()).
+    // Where the keyboard goes when what held it leaves with a commit: a row whose star was pressed
+    // (toggleFavourite()), the notice of a failed search (leaveSearch()).
     const leaving = useRef<(() => void) | null>(null);
     // The toolbar state as last read or written, so the mount - where React runs every effect
     // once whatever the values - and a chip pressed back to where it was write nothing.
@@ -1434,7 +1435,34 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         const refocus = leaving.current;
         leaving.current = null;
         refocus?.();
-    }, [data, pages, hits]);
+    }, [data, pages, hits, searchfailed]);
+
+    /**
+     * The keyboard of a search's Try again, once the notice leaves: the first result, else the search box,
+     * else the button that opens it (a closed box takes no focus).
+     *
+     * The results replace the notice in the same commit and are not in the page while it leaves, so the
+     * target is left for the layout effect above.
+     *
+     * @returns {void}
+     */
+    const leaveSearch = useCallback((): void => {
+        const selectors = ['.compass-flat .compass-row-link', '.compass-search-input', '.compass-line-searchopen'];
+        /**
+         * Focus the first of them that takes it.
+         *
+         * @returns {void}
+         */
+        leaving.current = () => {
+            for (const selector of selectors) {
+                const target = section.current?.querySelector<HTMLElement>(selector);
+                target?.focus();
+                if (target && document.activeElement === target) {
+                    return;
+                }
+            }
+        };
+    }, []);
 
     /**
      * Archive one course or bring it back, then look again.
@@ -1853,9 +1881,19 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         </div>
     ) : undefined), [dormantrows, busy, archiveAll, labels.archiving, labels.archiveall]);
 
+    // In the page from the first render, whatever the section shows: its first message comes in the commit that
+    // replaces the loading line, and a region added together with its text is not reliably read. The first child,
+    // under one key, of every section below, so React keeps the node. Its own keyed child is replaced, so a
+    // repeated message is still a change in it (Block.tsx says why).
+    const liveregion = (
+        <span key="live" className="visually-hidden" role="status" aria-live="polite">
+            <span key={announcement.at}>{announcement.text}</span>
+        </span>
+    );
     if (failed !== null) {
         return (
             <section className="compass-explore" ref={section} tabIndex={-1}>
+                {liveregion}
                 <RetryNotice
                     message={failed === 'transport' ? labels.connectionlost : labels.loaderror}
                     retrying={false}
@@ -1870,6 +1908,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         // after a press, where Block's own line is off screen.
         return (
             <section className="compass-explore" ref={section} tabIndex={-1}>
+                {liveregion}
                 <div className="compass-status text-muted small" role="status" aria-live="polite">
                     {reconnecting
                         ? fillObject(labels.reconnecting, {
@@ -1924,6 +1963,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
     return (
         <section className="compass-explore" ref={section} tabIndex={-1} aria-labelledby={titleid}>
+            {liveregion}
             {/* No count: the bar beside the star counts what the criteria keep, and the live region says it. */}
             <Heading className="compass-explore-title compass-section-title" id={titleid} tabIndex={-1}>
                 {labels.allcourses_title}
@@ -2046,6 +2086,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                                 retrying={searching}
                                 config={config}
                                 onRetry={() => setSearchgen((current) => current + 1)}
+                                onLeave={leaveSearch}
                             />
                         ) : (
                             <RowList
@@ -2094,11 +2135,6 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     )}
                 </div>
             )}
-            {/* The region stays and its keyed child is replaced, so a repeated message is still a change in it
-                (Block.tsx says why). */}
-            <span className="visually-hidden" role="status" aria-live="polite">
-                <span key={announcement.at}>{announcement.text}</span>
-            </span>
         </section>
     );
 };

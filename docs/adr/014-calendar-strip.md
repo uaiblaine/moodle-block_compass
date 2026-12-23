@@ -1381,8 +1381,8 @@ with. The decision text above is kept as the maintainer reviewed it.
     Test: `get_strip_test::test_an_override_of_a_course_outside_the_learning_set_adds_no_past_work`, with the
     kept course's override as its control and core's vault returning the hidden course's override asserted
     first. Gate: `aud3_past_course_set` in `mutations/gates.conf`.
-19. **A stored day asks what a new one asks, and late begins at the instant (family audit, 2026-12-23).** Two
-    corrections, each where one path kept a rule the other did not.
+19. **A stored day asks what a new one asks, and late begins at the instant (family audit, 2026-12-23).** The
+    corrections, each where one path kept a rule another did not.
     - **A reopened day re-validates its sets (S3).** Amendment 4's re-validation ran only before a day was
       built. Disabling an enrolment method names no user, so no event drops the entry, and a day opened before
       kept naming the course's events until the TTL. `day::get()` now calls `strip::revalidated()` before it
@@ -1391,14 +1391,30 @@ with. The decision text above is kept as the maintainer reviewed it.
       and 5, and amendment 17's "stays at 2 reads"): it costs **4** through the service, the floor plus the
       stamp and the groups statements. A new day is unchanged (11 teaching, 66 learning at most), and so is a
       hit on the strip. Amendment 4's residual loses "a day already opened in the entry".
+      **The 4 reads hold up to `inventory_max` courses.** Above it the entry's course set is the most recently
+      opened courses, so the stamp's last access is compared too (`strip::stamp_compared()`): any course visit
+      since the build rebuilds the entry, and the reopened day costs a build of the counts and of the day.
     - **Late means before now (Q11).** Decision 5 puts the boundary at the current instant and
       `strip::collect()` follows it, but `day::kind()` compared days, so a deadline of this morning was late on
       the strip and "Due soon" on the card, with no cut-off date. `kind()` compares the action's time with now.
       The table of decision 4 reads "past day" for Late and for Past and closed: read it as "due before now".
+    - **Late is decided when served, not when built.** The entry lives up to 30 minutes and a deadline can pass
+      inside them. The entry keeps the open work whose time comes within the TTL (`passing`), a stored day the
+      deadline of each open item (`day::DEADLINES`, never returned), and `strip::payload()` and `day::shown()`
+      apply them on every read, with no read and nothing rebuilt. `strip::still_open()` decides what a passed
+      deadline becomes, from what core's callbacks read: an event named `close`, or an assignment past its
+      cut-off date, is over and leaves; anything else is late. The counted statement carries the cut-off date
+      for it (`assign` by primary key). Residuals, until the TTL: a course id stays among a day's when its only
+      item closed, a plugin outside core whose `close` event does not close it is left out, and an open page
+      changes only when it asks again.
+    - **For the owner:** an activity's opening time (a quiz's open, a meeting's start) is an action event too, so
+      it counts as late from the minute after it opens, as core's exporter and the strip already did. Left as is.
 
     Tests: `get_day_test::test_a_stored_day_lists_no_course_whose_enrolment_method_was_disabled`,
     `day_test::test_a_deadline_passed_earlier_today_is_late_on_the_card_and_the_strip`, and the two budgets of
-    `get_day_budget_test`, renamed to four reads. Gates: `cal_day_revalidate_call`, `fam_kind_instant`.
+    `get_day_budget_test`, renamed to four reads;
+    `day_test::test_a_deadline_that_passes_while_cached_is_late_where_it_is_still_open`. Gates:
+    `cal_day_revalidate_call`, `fam_stored_day_first`, `fam_kind_instant` and the `fam_passed_*` ones.
 
 ## Consequences
 

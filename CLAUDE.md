@@ -126,7 +126,8 @@ Breaking one is a design change: stop and raise it with the maintainer.
   (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. Every day,
 reopened or new, asks the enrolment stamp and the groups first (`strip::revalidated()`, ADR-014 amendment 19): a
 disabled enrolment method names no user. What names no
-user refuses the entries in `is_fresh()` instead (audit 2026-12-06): a role definition or override moves
+user refuses the entries in `is_fresh()` instead (audit 2026-12-06; a deadline that passes while an entry is
+served rebuilds nothing: `strip::payload()` and `day::shown()` make it late, or drop it where it closed): a role definition or override moves
 `capability_generation` (capability_assigned, capability_unassigned, role_deleted), and a strip entry carries
 `until`, the next start or end of one of the user's enrolments; a learning day and a stored day drop the items
 of a course not strictly visible now (`strip::visible_courses()`), and every category event asks
@@ -158,7 +159,8 @@ of a course not strictly visible now (`strip::visible_courses()`), and every cat
   `get_strip` 2 on a hit, ≤ 61 cold or warm (62 with `block_feedback_tracker` installed: its
   calendar's one statement, ADR-014 amendment 10), 6 to complete a counted-only entry (7 with
   it); `get_strip_counts` 2 on a fresh entry (whole or counted only), 11 cold and 11 warm (the
-  counts pass: no vault, no days off, grading only with the ledger; ADR-014 amendment 11); `get_day` 4 reopened, 11 teaching (PostgreSQL),
+  counts pass: no vault, no days off, grading only with the ledger; ADR-014 amendment 11); `get_day` 4 reopened (above `inventory_max` any course visit since the build
+  moves the bounded entry's stamp and rebuilds it), 11 teaching (PostgreSQL),
   ≤ 66 learning (every day re-validates the entry's stamp and groups, +2) (ADR-014 amendments 5 and 19);
   `get_soon` (ADR-016) never cached, its fixture stated in its budget test: learning 46 cold / 41 warm
   for three open items, teaching 16 / 11 (19 / 12 with the ledger), about 12 reads per open event

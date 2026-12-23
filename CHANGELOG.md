@@ -21,17 +21,20 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
 - **A calendar day opened before an enrolment method was disabled no longer lists the course's events**
   (ADR-014 amendment 19). Disabling a method names no user, so the stored day was served until its 30 minutes
   ran out. A reopened day now checks the enrolment stamp and the groups first, as a new one does: 4 reads, from 2.
+  Above `inventory_max` courses, any course visit since then builds it again.
 
 ### Fixed
 
 - **A deadline that passed earlier today is late on its card**, with its cut-off date, as the strip already counted
-  it. The card said "Due soon" until midnight.
+  it. The card said "Due soon" until midnight. A deadline that passes while the strip or a day is cached is late at
+  once on both, or gone where the activity closed, with nothing rebuilt.
 - **A failed search says so.** With more than `inventory_max` courses, a first search that failed left the groups
   on screen as if nothing had been typed, and a later one kept the older results under the notice. The notice with
-  Try again now stands alone in their place.
+  Try again now stands alone in their place, and a retry that succeeds puts the keyboard on the first result.
 - **Releasing a star while only favourites are shown keeps the keyboard in the list**: it goes to the star of the
   next course, not to the top of the page. The archive control no longer drops it when a write fails.
-- **Announcements are more reliably read**: the two live regions stay in the page and only their text is replaced.
+- **Announcements are more reliably read**: the two live regions are in the page from the first render and only their
+  text is replaced.
 - **Each star is named by its course** ("Favourite: Algebra") and its name no longer changes when it is pressed.
   The strings `addtofavourites` and `removefromfavourites` are gone; `favouritecourse` is new.
 - **A course shown or hidden by core's dated tasks is seen at once** (`course_started`, `course_ended`), not up to

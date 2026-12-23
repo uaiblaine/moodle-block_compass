@@ -57,6 +57,9 @@ use core_cache\cache;
  *   is refused from that instant on: the course set and every day it shaped were decided by it;
  * - capgen: the site's capability generation read before the build ({@see capability_generation}); a
  *   role definition or override changed since then refuses the entry;
+ * - passing: the learner's open work whose time comes within TTL of the build, as facts. Served after
+ *   that time it is late, or gone if the activity closed ({@see calendar\strip::payload()}); the stored
+ *   payload stays as built;
  * - upcoming and events: per view, the gate of Up next (ADR-016 decision 3): the counted deadline
  *   times of today and tomorrow from the build instant on ({@see calendar\strip::upcoming()}), and the
  *   standard events of today and tomorrow not over at it, as [start, end] pairs
@@ -172,6 +175,7 @@ final class calendar_cache {
      * @param int $until The first enrolment instant after the build ({@see calendar\strip::until()}), 0 for none.
      * @param string|null $capgen The capability generation read before the build; null reads the current one,
      *     which only a caller that built nothing (a test) may rely on.
+     * @param array $passing The open work whose time comes within TTL ({@see calendar\strip::payload()}).
      * @return array The entry.
      */
     public static function entry(
@@ -188,7 +192,8 @@ final class calendar_cache {
         ?array $upcoming = null,
         ?array $events = null,
         int $until = 0,
-        ?string $capgen = null
+        ?string $capgen = null,
+        array $passing = []
     ): array {
         return [
             'payload' => $payload,
@@ -207,6 +212,7 @@ final class calendar_cache {
             'events' => $events ?? ['learning' => [], 'teaching' => []],
             'until' => $until,
             'capgen' => $capgen ?? capability_generation::current(),
+            'passing' => $passing,
         ];
     }
 

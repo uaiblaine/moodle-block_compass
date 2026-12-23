@@ -99,6 +99,9 @@ final class strip {
     /** @var string[] The learning view's kinds, one counter per day each (decision 4). */
     public const KINDS = ['gradedsoon', 'graded', 'todo', 'late', 'event', 'done'];
 
+    /** @var string[] The learning kinds still due: what becomes late, or closes, when its time passes. */
+    public const OPEN_KINDS = ['gradedsoon', 'graded', 'todo'];
+
     /** @var string[] The teaching view's kinds: grading due today or tomorrow, grading, a class deadline, an event. */
     public const TEACHING_KINDS = ['gradesoon', 'grade', 'class', 'event'];
 
@@ -136,7 +139,7 @@ final class strip {
      * @return array The payload (see the class docblock).
      */
     public static function get(int $userid, int $now, int $signin, \DateTimeZone $tz): array {
-        return self::entry($userid, $now, $signin, $tz)['payload'];
+        return self::payload(self::entry($userid, $now, $signin, $tz), $now, $tz);
     }
 
     /**
@@ -157,7 +160,7 @@ final class strip {
      */
     public static function counts(int $userid, int $now, int $signin, \DateTimeZone $tz): array {
         $entry = self::entry($userid, $now, $signin, $tz, false);
-        $payload = $entry['payload'];
+        $payload = self::payload($entry, $now, $tz);
         $past = calendar_cache::is_complete($entry);
         // The source the entry was built under, not the setting now: a hit is always the current source.
         $grading = ($entry['grading'] ?? '') === grading::SOURCE_TRACKER;
@@ -178,6 +181,84 @@ final class strip {
                     + self::gate_lists($entry, 'teaching'),
             ],
         ];
+    }
+
+    /**
+     * An entry's payload as it stands now: a deadline that passed since the build is late, or gone if it closed.
+     *
+     * The build counted it as due and the entry lives up to TTL, so the counters are moved here, on every read
+     * and never in the stored entry ({@see complete()} adds the past to what was built). No read. A course id
+     * stays among its day's when its only item left: a course lit with nothing on that day, until TTL.
+     *
+     * @param array $entry A fresh entry from {@see entry()}.
+     * @param int $now Unix time to treat as now.
+     * @param \DateTimeZone $tz The user's timezone.
+     * @return array The payload.
+     */
+    public static function payload(array $entry, int $now, \DateTimeZone $tz): array {
+        $payload = $entry['payload'];
+        $passed = array_filter($entry['passing'] ?? [], fn(array $item): bool => $item['time'] < $now);
+        if (!$passed) {
+            return $payload;
+        }
+        $days = self::unfinish($payload['views']['learning']['days']);
+        foreach ($passed as $item) {
+            $day = $item['day'];
+            $days[$day][$item['kind']]--;
+            $days[$day]['weight'] -= $item['weight'];
+            if (self::still_open($item['eventtype'], $item['cutoff'], $now)) {
+                self::add($days, 'learning', $day, 'late', self::weight('late', null, false, $now), $item['courseid'], 0);
+            } else if (array_sum(array_intersect_key($days[$day], array_flip(self::KINDS))) === 0) {
+                unset($days[$day]);
+            }
+        }
+        $payload['views']['learning'] = self::finish($days, 'learning', self::window($now, $tz));
+
+        return $payload;
+    }
+
+    /**
+     * Whether an activity takes work after an action event of it has passed: late if so, over if not.
+     *
+     * What core's callbacks decide from the same facts, for a moment without asking them. Every core activity
+     * that names an event 'close' (quiz, lesson, choice, feedback, data, SCORM) refuses work from it on, and an
+     * assignment from its cut-off date; the others go on. An activity outside core is read by the same name.
+     *
+     * @param string $eventtype The event's type.
+     * @param int $cutoff The assignment's cut-off date, 0 for none.
+     * @param int $now Unix time to treat as now, after the event.
+     * @return bool
+     */
+    public static function still_open(string $eventtype, int $cutoff, int $now): bool {
+        return $eventtype !== 'close' && ($cutoff === 0 || $cutoff >= $now);
+    }
+
+    /**
+     * The learner's open work whose time can pass while the entry is served, for {@see payload()}.
+     *
+     * @param array $items The items compute() counted.
+     * @param int $now The build instant.
+     * @return array List of time, day, kind, weight, courseid, eventtype and cutoff.
+     */
+    private static function passing(array $items, int $now): array {
+        $passing = [];
+        foreach ($items as $item) {
+            $time = (int) $item['row']->sorttime;
+            if (!in_array($item['kind'], self::OPEN_KINDS, true) || $time >= $now + calendar_cache::TTL) {
+                continue;
+            }
+            $passing[] = [
+                'time' => $time,
+                'day' => $item['day'],
+                'kind' => $item['kind'],
+                'weight' => $item['weight'],
+                'courseid' => $item['courseid'],
+                'eventtype' => (string) $item['row']->eventtype,
+                'cutoff' => (int) $item['row']->cutoffdate,
+            ];
+        }
+
+        return $passing;
     }
 
     /**
@@ -256,7 +337,8 @@ final class strip {
             $built['upcoming'],
             $built['events'],
             $built['until'],
-            $capgen
+            $capgen,
+            $built['passing']
         );
         calendar_cache::set($userid, $entry);
 
@@ -268,8 +350,9 @@ final class strip {
      *
      * The part: the deferred grading candidates counted ({@see grading::source()}), the past through
      * core's vault, and the days off. The past runs to the instant the counted part started from,
-     * the entry's build time, not to now: a deadline that passed in between is still counted as the
-     * future part counted it, and never twice. The candidates carry their module context's preload
+     * the entry's build time, not to now: a deadline that passed in between was counted by the future
+     * part, which {@see payload()} serves as late, so it is never counted twice. The candidates carry
+     * their module context's preload
      * columns, its path rebuilt from the course layer's current entry, and mod/assign:grade is asked
      * again under it, so a course moved or a capability lost since the build counts no grading work;
      * the capability checks read nothing. A course hidden or being deleted since the count contributes
@@ -795,6 +878,7 @@ final class strip {
             'grading' => $gradingsource,
             'upcoming' => $upcoming,
             'events' => $events,
+            'passing' => self::passing($items, $now),
             'until' => self::until($inventory, $now),
         ];
     }
@@ -1361,7 +1445,7 @@ final class strip {
      *
      * @param string $p The branch's parameter prefix.
      * @param string $sortcolumn timesort or timestart.
-     * @param string $facts The completion, grade item and criterion columns, or NULLs.
+     * @param string $facts The completion, grade item, criterion and cut-off date columns, or NULLs.
      * @return array [SQL from SELECT to the last shared join, parameters].
      */
     private static function branch_head(string $p, string $sortcolumn, string $facts): array {
@@ -1436,7 +1520,7 @@ final class strip {
         [$head, $params] = self::branch_head(
             'a',
             'timesort',
-            'cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid'
+            'cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, asg.cutoffdate'
         );
         [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'ac');
         [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'ag', true, -1);
@@ -1453,6 +1537,7 @@ final class strip {
             'agradingdue' => self::GRADINGDUE,
             'agradingdue2' => self::GRADINGDUE,
             'auser' => $userid,
+            'aassign' => 'assign',
         ];
         $sql = "{$head}
              LEFT JOIN {course_modules_completion} cmc ON cmc.userid = :acmcuser AND cmc.coursemoduleid = cm.id
@@ -1461,6 +1546,7 @@ final class strip {
                                        AND gi.itemnumber = 0 AND gi.gradetype <> :agradenone
              LEFT JOIN {course_completion_criteria} ccc ON ccc.course = cm.course AND ccc.criteriatype = :acrittype
                                                        AND ccc.moduleinstance = cm.id
+             LEFT JOIN {assign} asg ON e.modulename = :aassign AND asg.id = e.instance
                  WHERE e.visible = 1 AND e.type = :atype AND e.timesort >= :afrom AND e.timesort < :ato
                    AND (e.timesort >= :anow OR e.eventtype = :agradingdue)
                    AND (mo.id IS NULL OR mo.visible = 1)
@@ -1505,7 +1591,11 @@ final class strip {
         if (!$types && !$activities) {
             return null;
         }
-        [$head, $params] = self::branch_head('s', 'timestart', 'NULL AS completionstate, NULL AS gradeitemid, NULL AS criterionid');
+        [$head, $params] = self::branch_head(
+            's',
+            'timestart',
+            'NULL AS completionstate, NULL AS gradeitemid, NULL AS criterionid, NULL AS cutoffdate'
+        );
         [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'sc');
         [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'sg', true, -1);
         [$tin, $tparams] = $DB->get_in_or_equal($teachingids, SQL_PARAMS_NAMED, 'st', true, -1);

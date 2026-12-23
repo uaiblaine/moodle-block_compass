@@ -265,4 +265,43 @@ final class withheld_group_test extends advanced_testcase {
         $this->setUser($learner);
         $this->assertSame(4, $measure(1), 'A category is unlisted: its paths, the cohorts and the roles as well.');
     }
+
+    /**
+     * Budget: unlisted categories above the group depth add no read each.
+     *
+     * The provider asks a capability at every unlisted category of a group's path. At depth 3 two of them lie
+     * above the group, whose contexts the group's own entry does not bring. The answer is the control that the
+     * path was read: the group is withheld.
+     *
+     * @return void
+     */
+    public function test_unlisted_ancestors_above_the_group_depth_cost_no_read_each(): void {
+        $gen = $this->getDataGenerator();
+        $ids = [];
+        $parent = 0;
+        foreach (['Campus', 'Faculty', 'Department', 'Programme'] as $name) {
+            $parent = $ids[] = (int) $gen->create_category(['name' => $name, 'parent' => $parent])->id;
+        }
+        $course = $gen->create_course(['category' => $parent]);
+        $learner = $gen->create_user();
+        $gen->enrol_user($learner->id, $course->id, 'student');
+        $this->setAdminUser();
+        category_discoverability::set_state($ids[0], category_discoverability::STATE_UNLISTED);
+        category_discoverability::set_state($ids[1], category_discoverability::STATE_UNLISTED);
+        $this->setUser($learner);
+        $generator = $gen->get_plugin_generator('block_compass');
+        explore::build((int) $learner->id, time(), 3);
+        $generator->simulate_new_request();
+        $meter = budget::start();
+        explore::build((int) $learner->id, time(), 3);
+        $base = $meter->reads();
+
+        $generator->simulate_new_request();
+        category_access::reset_caches();
+        $meter = budget::start();
+        $built = explore::build((int) $learner->id, time(), 3);
+
+        $this->assertSame(4, $meter->reads() - $base);
+        $this->assertSame(['Programme'], array_column($built['groups'], 'name'));
+    }
 }

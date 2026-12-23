@@ -776,7 +776,19 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     const refocus = leaving.current;
     leaving.current = null;
     refocus?.();
-  }, [data, pages, hits]);
+  }, [data, pages, hits, searchfailed]);
+  const leaveSearch = useCallback(() => {
+    const selectors = [".compass-flat .compass-row-link", ".compass-search-input", ".compass-line-searchopen"];
+    leaving.current = () => {
+      for (const selector of selectors) {
+        const target = section.current?.querySelector(selector);
+        target?.focus();
+        if (target && document.activeElement === target) {
+          return;
+        }
+      }
+    };
+  }, []);
   const archive = useCallback(async (courseid, name, archived) => {
     if (busy) {
       return;
@@ -1032,47 +1044,62 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1843,
+      lineNumber: 1871,
       columnNumber: 13
     }
   ) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1834,
+    lineNumber: 1862,
     columnNumber: 9
   }) : void 0, [dormantrows, busy, archiveAll, labels.archiving, labels.archiveall]);
+  const liveregion = /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", role: "status", "aria-live": "polite", children: /* @__PURE__ */ jsxDEV("span", { children: announcement.text }, announcement.at, false, {
+    fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
+    lineNumber: 1890,
+    columnNumber: 13
+  }) }, "live", false, {
+    fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
+    lineNumber: 1889,
+    columnNumber: 9
+  });
   if (failed !== null) {
-    return /* @__PURE__ */ jsxDEV("section", { className: "compass-explore", ref: section, tabIndex: -1, children: /* @__PURE__ */ jsxDEV(
-      RetryNotice,
-      {
-        message: failed === "transport" ? labels.connectionlost : labels.loaderror,
-        retrying: false,
-        config,
-        onRetry: () => loadInventory(true)
-      },
-      void 0,
-      false,
-      {
-        fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1859,
-        columnNumber: 17
-      }
-    ) }, void 0, false, {
+    return /* @__PURE__ */ jsxDEV("section", { className: "compass-explore", ref: section, tabIndex: -1, children: [
+      liveregion,
+      /* @__PURE__ */ jsxDEV(
+        RetryNotice,
+        {
+          message: failed === "transport" ? labels.connectionlost : labels.loaderror,
+          retrying: false,
+          config,
+          onRetry: () => loadInventory(true)
+        },
+        void 0,
+        false,
+        {
+          fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
+          lineNumber: 1897,
+          columnNumber: 17
+        }
+      )
+    ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1858,
+      lineNumber: 1895,
       columnNumber: 13
     });
   }
   if (!data) {
-    return /* @__PURE__ */ jsxDEV("section", { className: "compass-explore", ref: section, tabIndex: -1, children: /* @__PURE__ */ jsxDEV("div", { className: "compass-status text-muted small", role: "status", "aria-live": "polite", children: reconnecting ? fillObject(labels.reconnecting, {
-      attempt: String(reconnecting.attempt),
-      attempts: String(reconnecting.attempts)
-    }) : labels.loading }, void 0, false, {
+    return /* @__PURE__ */ jsxDEV("section", { className: "compass-explore", ref: section, tabIndex: -1, children: [
+      liveregion,
+      /* @__PURE__ */ jsxDEV("div", { className: "compass-status text-muted small", role: "status", "aria-live": "polite", children: reconnecting ? fillObject(labels.reconnecting, {
+        attempt: String(reconnecting.attempt),
+        attempts: String(reconnecting.attempts)
+      }) : labels.loading }, void 0, false, {
+        fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
+        lineNumber: 1912,
+        columnNumber: 17
+      })
+    ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1873,
-      columnNumber: 17
-    }) }, void 0, false, {
-      fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1872,
+      lineNumber: 1910,
       columnNumber: 13
     });
   }
@@ -1097,9 +1124,10 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
   const Heading = sectionTag(config.headinglevel);
   const indexentries = showindex ? data.groups.filter((group2) => indexed(group2.id, slices.get(group2.id) ?? NO_SLICE)).sort((a, b) => Number(a.id === GROUP_ARCHIVED) - Number(b.id === GROUP_ARCHIVED)).map((group2) => ({ id: group2.id, name: group2.name, anchor: groupAnchor(titleid, group2.id) })) : [];
   return /* @__PURE__ */ jsxDEV("section", { className: "compass-explore", ref: section, tabIndex: -1, "aria-labelledby": titleid, children: [
+    liveregion,
     /* @__PURE__ */ jsxDEV(Heading, { className: "compass-explore-title compass-section-title", id: titleid, tabIndex: -1, children: labels.allcourses_title }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1928,
+      lineNumber: 1968,
       columnNumber: 13
     }),
     /* @__PURE__ */ jsxDEV(
@@ -1140,7 +1168,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-            lineNumber: 1947,
+            lineNumber: 1987,
             columnNumber: 21
           }
         ),
@@ -1166,19 +1194,19 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1934,
+        lineNumber: 1974,
         columnNumber: 13
       }
     ),
     details.failed && /* @__PURE__ */ jsxDEV(RetryNotice, { message: labels.progresserror, retrying: false, config, onRetry: details.retry }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1985,
+      lineNumber: 2025,
       columnNumber: 17
     }),
     /* @__PURE__ */ jsxDEV("div", { className: "compass-explore-body", children: [
       showindex && /* @__PURE__ */ jsxDEV(CategoryIndex, { entries: indexentries, label: labels.categoryindex, onOpen: openGroup }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1989,
+        lineNumber: 2029,
         columnNumber: 21
       }),
       grouped && /* @__PURE__ */ jsxDEV("div", { className: "compass-groups flex-grow-1", children: data.groups.map((group2) => {
@@ -1223,13 +1251,13 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-            lineNumber: 2007,
+            lineNumber: 2047,
             columnNumber: 33
           }
         );
       }) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1992,
+        lineNumber: 2032,
         columnNumber: 21
       }),
       !grouped && /* @__PURE__ */ jsxDEV("div", { className: "compass-flat flex-grow-1", children: searchlost ? /* @__PURE__ */ jsxDEV(
@@ -1238,13 +1266,14 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           message: labels.connectionlost,
           retrying: searching,
           config,
-          onRetry: () => setSearchgen((current) => current + 1)
+          onRetry: () => setSearchgen((current) => current + 1),
+          onLeave: leaveSearch
         },
         void 0,
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2044,
+          lineNumber: 2084,
           columnNumber: 29
         }
       ) : /* @__PURE__ */ jsxDEV(
@@ -1270,17 +1299,17 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2051,
+          lineNumber: 2092,
           columnNumber: 29
         }
       ) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2042,
+        lineNumber: 2082,
         columnNumber: 21
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1987,
+      lineNumber: 2027,
       columnNumber: 13
     }),
     noresults && // The Design System's full empty state (empty-state.md, ADR-024): the icon, the sentence as its
@@ -1298,13 +1327,13 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2077,
+          lineNumber: 2118,
           columnNumber: 21
         }
       ),
       /* @__PURE__ */ jsxDEV("p", { className: "compass-noresults-title", children: labels.noresults }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2082,
+        lineNumber: 2123,
         columnNumber: 21
       }),
       !unfiltered && /* @__PURE__ */ jsxDEV(
@@ -1322,27 +1351,18 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2084,
+          lineNumber: 2125,
           columnNumber: 25
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2076,
+      lineNumber: 2117,
       columnNumber: 17
-    }),
-    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", role: "status", "aria-live": "polite", children: /* @__PURE__ */ jsxDEV("span", { children: announcement.text }, announcement.at, false, {
-      fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2100,
-      columnNumber: 17
-    }) }, void 0, false, {
-      fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2099,
-      columnNumber: 13
     })
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1926,
+    lineNumber: 1965,
     columnNumber: 9
   });
 }, "Explore");

@@ -377,7 +377,7 @@ rule named the ancestor at `group_depth` whatever its state, so a learner with a
 unlisted top category read that category's name on the group, in full and paged mode. `explore::resolve()`,
 the one source of `build()`, `rows()` and `search()`, now replaces a withheld ancestor by the course's own
 category (the owner's decision: never the withheld name). Withheld means core would not list the category to
-the viewer (`category_meta::lists_courses()`) or `local_unlistedcourses` does not let them discover it
+the viewer (`category_meta::lists_courses()`: hidden, or no `moodle/category:viewcourselist` there) or `local_unlistedcourses` does not let them discover it
 (`category_access::are_categories_discoverable()`). The own category is the name core prints on the course's
 card to anybody who has the course, so a course directly in a withheld category stays under it. The answer is
 asked on every request and never cached. Cost beyond the budgets above, only when some course rolls up to an

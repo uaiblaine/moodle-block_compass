@@ -30,6 +30,7 @@ use core_collator;
 use core_text;
 use local_unlistedcourses\access;
 use local_unlistedcourses\category_access;
+use local_unlistedcourses\category_discoverability;
 
 /**
  * Builds every tier 3 payload.
@@ -742,7 +743,9 @@ final class explore {
      *
      * Reads: none when every course sits in the category that heads its group. Otherwise the provider's one
      * statement for the unlisted ids, memoised for the request; while some category is unlisted, up to three
-     * more of the provider's (paths, cohorts, roles), whatever the number of groups.
+     * more of the provider's (paths, cohorts, roles), whatever the number of groups and the depth: the contexts
+     * of the unlisted categories above a group, at which it asks a capability, come from the category layer
+     * (one statement for its misses).
      *
      * @param array $groupof Category id => group category id, from {@see category_meta::group_id()}.
      * @param array $categories Category id => category_meta entry, the group ancestors included.
@@ -759,6 +762,16 @@ final class explore {
         }
         // Core's rule first: it loads each group's context from its entry, which the provider then asks for.
         $asked = array_keys(array_filter($listed));
+        $above = [];
+        foreach ($asked as $groupid) {
+            foreach (explode('/', trim($categories[$groupid]['path'], '/')) as $id) {
+                $above[(int) $id] = (int) $id;
+            }
+        }
+        $above = array_diff(array_intersect($above, $above ? category_discoverability::unlisted_ids() : []), $asked);
+        foreach ($above ? category_meta::get_many($above) : [] as $entry) {
+            category_meta::context_of($entry);
+        }
         $discoverable = $asked ? category_access::are_categories_discoverable($asked) : [];
         foreach ($groupof as $categoryid => $groupid) {
             if (isset($listed[$groupid]) && empty($discoverable[$groupid])) {
