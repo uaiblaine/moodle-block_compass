@@ -29,6 +29,7 @@ use block_compass\local\capability_generation;
 use block_compass\local\category_meta;
 use block_compass\local\config;
 use block_compass\local\course_meta;
+use block_compass\local\days;
 use block_compass\local\hidden_courses;
 use block_compass\local\inventory;
 use core\context;
@@ -726,20 +727,18 @@ final class strip {
      * @return array firstday, today, tomorrow and lastday (Y-m-d); from, todaystart and to (Unix time, to exclusive).
      */
     public static function window(int $now, \DateTimeZone $tz): array {
-        $today = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
-        // The time is set again after each move: midnight does not exist on the day a zone's clock skips it, and a
-        // move from such a day would keep the hour it starts at.
-        $first = $today->modify('-' . self::PAST_DAYS . ' days')->setTime(0, 0);
-        $end = $today->modify('first day of this month')->modify('+2 months')->setTime(0, 0);
+        $today = self::local_day($now, $tz);
+        $first = days::move($today, '-' . self::PAST_DAYS . ' days');
+        $end = days::move($today, 'first day of +2 months');
 
         return [
-            'firstday' => $first->format('Y-m-d'),
-            'today' => $today->format('Y-m-d'),
-            'tomorrow' => $today->modify('+1 day')->format('Y-m-d'),
-            'lastday' => $end->modify('-1 day')->format('Y-m-d'),
-            'from' => $first->getTimestamp(),
-            'todaystart' => $today->getTimestamp(),
-            'to' => $end->getTimestamp(),
+            'firstday' => $first,
+            'today' => $today,
+            'tomorrow' => days::move($today, '+1 day'),
+            'lastday' => days::move($end, '-1 day'),
+            'from' => days::start($first, $tz),
+            'todaystart' => days::start($today, $tz),
+            'to' => days::start($end, $tz),
         ];
     }
 
@@ -1083,7 +1082,7 @@ final class strip {
             return $start + $duration;
         }
 
-        return (new \DateTimeImmutable('@' . $start))->setTimezone($tz)->modify('+1 day')->setTime(0, 0)->getTimestamp();
+        return days::start(days::move(self::local_day($start, $tz), '+1 day'), $tz);
     }
 
     /**
@@ -2000,12 +1999,9 @@ final class strip {
      * @return string[] Y-m-d.
      */
     private static function dates(array $window): array {
-        // A calendar walk in one zone: the days' names, not their instants.
-        $day = new \DateTimeImmutable($window['firstday'], new \DateTimeZone('UTC'));
         $dates = [];
-        while (($date = $day->format('Y-m-d')) <= $window['lastday']) {
+        for ($date = $window['firstday']; $date <= $window['lastday']; $date = days::move($date, '+1 day')) {
             $dates[] = $date;
-            $day = $day->modify('+1 day');
         }
 
         return $dates;
