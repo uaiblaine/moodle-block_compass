@@ -1,0 +1,1 @@
+s/\$events = self::readable\(self::events\(\$userid, \$courseids, \$groupids, \$from, \$to, \$categoryids\), \$courseids\);/\$events = self::events(\$userid, \$courseids, \$groupids, \$from, \$to, \$categoryids);/;

@@ -31,7 +31,7 @@ use local_unlistedcourses\access;
  * Wrapper of the block_compass/inventory definition.
  *
  * Key: user id. Value: a nine-field stamp and one row per enrolment, keyed by
- * the user_enrolments id — twelve integers, no course data. Nothing invalidates
+ * the user_enrolments id — thirteen integers, no course data. Nothing invalidates
  * the entry from events: before it is trusted, one statement recomputes the
  * stamp and any difference recomputes the entry. "Active" is decided at read
  * time from the stored window and statuses, because a window opening or
@@ -79,6 +79,16 @@ final class inventory {
      * statement (attention::new_rows()); a cached row that lacks it reads as 0.
      */
     public const COMPLETED = 11;
+    /**
+     * @var int Row field: 1 when the row is on an enrol_muprog instance (a program's), else 0.
+     *
+     * Such a row is created, suspended, when the learner is allocated to the program, and only made
+     * active when the program releases the course, which writes the row's timemodified and nothing
+     * else; so for these rows the release is the date the learner received the course
+     * ({@see self::since()}). Non-zero is also what tells {@see programs} the viewer has program
+     * rows at all, so nobody else pays for the program question; a cached row that lacks it reads as 0.
+     */
+    public const PROGRAM = 12;
 
     /**
      * @var string[] The stamp's fields, in the order they are compared.
@@ -150,6 +160,7 @@ final class inventory {
             'fcomp4' => attention::FAVOURITE_COMPONENT,
             'ftype4' => attention::FAVOURITE_ITEMTYPE,
             'applymethod' => relationship::APPLY_METHOD,
+            'programmethod' => programs::METHOD,
             'ccuser5' => $userid,
             'ccuser6' => $userid,
         ];
@@ -158,6 +169,7 @@ final class inventory {
                     ue.timemodified AS uemodified, e.timemodified AS emodified,
                     la.timeaccess, CASE WHEN f.id IS NULL THEN 0 ELSE 1 END AS isfavourite,
                     CASE WHEN e.enrol = :applymethod THEN e.id ELSE 0 END AS applyinstance,
+                    CASE WHEN e.enrol = :programmethod THEN 1 ELSE 0 END AS program,
                     CASE WHEN cc.id IS NULL THEN 0 ELSE 1 END AS completed,
                     (SELECT MAX(la2.timeaccess) FROM {user_lastaccess} la2 WHERE la2.userid = :lauser) AS maxaccess,
                     (SELECT COUNT(*) FROM {favourite} f3
@@ -197,6 +209,7 @@ final class inventory {
                 self::ISFAVOURITE => (int) $record->isfavourite,
                 self::APPLYINSTANCE => (int) $record->applyinstance,
                 self::COMPLETED => (int) $record->completed,
+                self::PROGRAM => (int) $record->program,
             ];
             $stamp['enrolments']++;
             $stamp['maxid'] = max($stamp['maxid'] ?? 0, $ueid);
@@ -319,8 +332,8 @@ final class inventory {
      *
      * Active is the provider's ENROLLED relationship at $now (relationship::of_row()), which is
      * core's own rule, the one attention's SQL applies. Of several active rows for one course
-     * the earliest timecreated wins, tie-broken by the lowest user_enrolments id — the row
-     * attention's New strip and counts use.
+     * the earliest since() wins (the creation, or a program row's release), tie-broken by the lowest
+     * user_enrolments id — the row attention's New strip and counts use.
      *
      * Two modes over the hidden set, and they are complements of each other. By default
      * the hidden courses are left out, which is what every tier 3 answer means by "active".
@@ -420,7 +433,7 @@ final class inventory {
             }
             if (isset($courses[$courseid])) {
                 $kept = $courses[$courseid]['waitlisted'] ? access::RELATIONSHIP_WAITLISTED : access::RELATIONSHIP_PENDING;
-                $earlier = $kept === $type && $row[self::TIMECREATED] < $courses[$courseid]['timecreated'];
+                $earlier = $kept === $type && self::since($row) < $courses[$courseid]['timecreated'];
                 if (!relationship::outranks($type, $kept) && !$earlier) {
                     continue;
                 }
@@ -433,9 +446,9 @@ final class inventory {
     }
 
     /**
-     * Keep the row for a course unless one with an earlier timecreated is already kept.
+     * Keep the row for a course unless one with an earlier since() is already kept.
      *
-     * Rows are visited in id order, so an equal timecreated keeps the lower id — the same row
+     * Rows are visited in id order, so an equal since() keeps the lower id — the same row
      * {@see attention::earliest_enrolment_row_sql()} picks for the New strip; keep the two in step.
      *
      * @param array $courses The per-course entries built so far, extended in place.
@@ -445,10 +458,67 @@ final class inventory {
      * @return void
      */
     private static function keep_earliest(array &$courses, int $courseid, int $ueid, array $row): void {
-        if (isset($courses[$courseid]) && $courses[$courseid]['timecreated'] <= $row[self::TIMECREATED]) {
+        if (isset($courses[$courseid]) && $courses[$courseid]['timecreated'] <= self::since($row)) {
             return;
         }
         $courses[$courseid] = self::entry($courseid, $ueid, $row);
+    }
+
+    /**
+     * The instant the learner received the course through a row: when the row was created, or, for a
+     * program's row, when it was last modified.
+     *
+     * A program's row is created at the allocation, suspended, and becomes active when the program
+     * releases the course, a write that changes its timemodified alone (tool_muprog's sync passes the
+     * status and nothing else); so its creation is the allocation date, months before the learner could
+     * open the course, and its last modification is the release. New (explore::is_new()), the
+     * never-opened clause of dormancy and the row each course keeps read this, and tier 1's statements
+     * apply the same rule in SQL ({@see attention::since_sql()}); keep the two in step. A cached row that
+     * lacks PROGRAM reads as an ordinary row.
+     *
+     * @param array $row An inventory row.
+     * @return int Unix time.
+     */
+    public static function since(array $row): int {
+        return ($row[self::PROGRAM] ?? 0) === 1 ? $row[self::UEMODIFIED] : $row[self::TIMECREATED];
+    }
+
+    /**
+     * Whether the entry holds a row on a program's enrolment method, active or not.
+     *
+     * @param array $entry An entry from get().
+     * @return bool
+     */
+    public static function has_program_rows(array $entry): bool {
+        foreach ($entry['rows'] as $row) {
+            if (($row[self::PROGRAM] ?? 0) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The per-course entry of a course the entry holds rows in, from its earliest row by since(), whatever
+     * the rows' status: the population entry of a course no other population selected
+     * ({@see explore::resolve()}'s locked courses), whose rows are all inactive.
+     *
+     * @param array $entry An entry from get().
+     * @param int $courseid The course.
+     * @return array|null The entry, as courses() builds it; null when no row is in the course.
+     */
+    public static function any_row(array $entry, int $courseid): ?array {
+        $courses = [];
+        $rows = $entry['rows'];
+        ksort($rows);
+        foreach ($rows as $ueid => $row) {
+            if ($row[self::COURSEID] === $courseid) {
+                self::keep_earliest($courses, $courseid, (int) $ueid, $row);
+            }
+        }
+
+        return $courses[$courseid] ?? null;
     }
 
     /**
@@ -457,13 +527,14 @@ final class inventory {
      * @param int $courseid The row's course.
      * @param int $ueid The row's user_enrolments id.
      * @param array $row The row.
-     * @return array 'courseid', 'ueid', 'timecreated', 'timeaccess', 'isfavourite', 'completed'.
+     * @return array 'courseid', 'ueid', 'timecreated' (the row's since(), not always its creation), 'timeaccess',
+     *     'isfavourite', 'completed'.
      */
     private static function entry(int $courseid, int $ueid, array $row): array {
         return [
             'courseid' => $courseid,
             'ueid' => $ueid,
-            'timecreated' => $row[self::TIMECREATED],
+            'timecreated' => self::since($row),
             'timeaccess' => $row[self::TIMEACCESS],
             'isfavourite' => $row[self::ISFAVOURITE] === 1,
             'completed' => ($row[self::COMPLETED] ?? 0) === 1,

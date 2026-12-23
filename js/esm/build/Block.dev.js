@@ -62,6 +62,7 @@ const CHIP_OF_KIND = {
   scheduled: "scheduled"
 };
 const specialLine = /* @__PURE__ */ __name((labels, counts) => [
+  counts.locked > 0 ? fillCount(labels, "ghost_locked", counts.locked) : "",
   counts.invisible > 0 ? fillCount(labels, "ghost_invisible", counts.invisible) : "",
   counts.archived > 0 ? fillCount(labels, "ghost_archived", counts.archived) : ""
 ].filter((part) => part !== "").join(" \xB7 "), "specialLine");
@@ -298,7 +299,7 @@ const Block = /* @__PURE__ */ __name((config) => {
   const firststrip = data ? config.strips.find((strip) => data[strip.name].length > 0)?.name ?? null : null;
   const newsAt = /* @__PURE__ */ __name((place) => config.news && newsplace === place ? /* @__PURE__ */ jsxDEV(OpenCourses, { config, news: config.news, state: news, mode: newsmode, narrow: brackets.newsnarrow }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-    lineNumber: 632,
+    lineNumber: 636,
     columnNumber: 9
   }) : null, "newsAt");
   const notice = /* @__PURE__ */ __name((kind, text, label, view) => /* @__PURE__ */ jsxDEV("p", { className: "compass-strip-note small text-muted", "data-region": `${kind}-notice`, children: [
@@ -317,13 +318,13 @@ const Block = /* @__PURE__ */ __name((config) => {
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-        lineNumber: 650,
+        lineNumber: 654,
         columnNumber: 13
       }
     )
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-    lineNumber: 647,
+    lineNumber: 651,
     columnNumber: 9
   }), "notice");
   return /* @__PURE__ */ jsxDEV("div", { ref: root, className: "compass-body", tabIndex: -1, children: [
@@ -345,7 +346,7 @@ const Block = /* @__PURE__ */ __name((config) => {
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-        lineNumber: 666,
+        lineNumber: 670,
         columnNumber: 17
       }
     ),
@@ -356,22 +357,22 @@ const Block = /* @__PURE__ */ __name((config) => {
       attempts: String(reconnecting.attempts)
     }) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 682,
+      lineNumber: 686,
       columnNumber: 17
     }),
     !data && error === null && reconnecting === null && /* @__PURE__ */ jsxDEV("div", { className: "compass-status visually-hidden", role: "status", "aria-live": "polite", children: labels.loading }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 692,
+      lineNumber: 696,
       columnNumber: 17
     }),
     !data && error === null && /* @__PURE__ */ jsxDEV(Tier1Skeleton, { skeleton: config.tier1.skeleton }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 696,
+      lineNumber: 700,
       columnNumber: 41
     }),
     error !== null && /* @__PURE__ */ jsxDEV(RetryNotice, { message: error, retrying: false, config, onRetry: retry }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 698,
+      lineNumber: 702,
       columnNumber: 17
     }),
     data && config.strips.map((strip) => /* @__PURE__ */ jsxDEV(Fragment, { children: [
@@ -394,7 +395,7 @@ const Block = /* @__PURE__ */ __name((config) => {
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-          lineNumber: 702,
+          lineNumber: 706,
           columnNumber: 21
         }
       ),
@@ -407,7 +408,7 @@ const Block = /* @__PURE__ */ __name((config) => {
       strip.name === firststrip && newsAt("below")
     ] }, strip.name, true, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 701,
+      lineNumber: 705,
       columnNumber: 17
     })),
     data && firststrip === null && newsAt("below"),
@@ -425,17 +426,17 @@ const Block = /* @__PURE__ */ __name((config) => {
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-        lineNumber: 731,
+        lineNumber: 735,
         columnNumber: 21
       }
     ) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 730,
+      lineNumber: 734,
       columnNumber: 17
     }),
     data && shown === 0 && !specialonly && /* @__PURE__ */ jsxDEV("p", { className: "compass-empty text-muted", children: data.counts.total === 0 && !ghostDrawn(data.counts) ? labels.nocourses : labels.emptyattention }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 742,
+      lineNumber: 746,
       columnNumber: 17
     }),
     newsAt("empty"),
@@ -455,22 +456,26 @@ const Block = /* @__PURE__ */ __name((config) => {
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-        lineNumber: 749,
+        lineNumber: 753,
         columnNumber: 21
       }
     ) }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 748,
+      lineNumber: 752,
       columnNumber: 17
     }),
-    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", role: "alert", "aria-live": "assertive", children: announcement.text }, announcement.at, false, {
+    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", role: "alert", "aria-live": "assertive", children: /* @__PURE__ */ jsxDEV("span", { children: announcement.text }, announcement.at, false, {
       fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-      lineNumber: 763,
+      lineNumber: 768,
+      columnNumber: 17
+    }) }, void 0, false, {
+      fileName: "public/blocks/compass/js/esm/src/Block.tsx",
+      lineNumber: 767,
       columnNumber: 13
     })
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/Block.tsx",
-    lineNumber: 664,
+    lineNumber: 668,
     columnNumber: 9
   });
 }, "Block");

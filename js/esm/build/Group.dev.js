@@ -44,7 +44,8 @@ const Group = /* @__PURE__ */ __name(({
   archived,
   onArchive,
   onToggleFavourite,
-  busy
+  busy,
+  scope
 }) => {
   const { labels, icons } = config;
   const more = useRef(null);
@@ -79,23 +80,23 @@ const Group = /* @__PURE__ */ __name(({
                 children: [
                   /* @__PURE__ */ jsxDEV("span", { className: "expanded-icon icon-no-margin p-1", dangerouslySetInnerHTML: markup(icons.expanded) }, void 0, false, {
                     fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-                    lineNumber: 135,
+                    lineNumber: 136,
                     columnNumber: 25
                   }),
                   /* @__PURE__ */ jsxDEV("span", { className: "collapsed-icon icon-no-margin p-1", children: [
                     /* @__PURE__ */ jsxDEV("span", { className: "dir-rtl-hide", dangerouslySetInnerHTML: markup(icons.collapsed) }, void 0, false, {
                       fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-                      lineNumber: 137,
+                      lineNumber: 138,
                       columnNumber: 29
                     }),
                     /* @__PURE__ */ jsxDEV("span", { className: "dir-ltr-hide", dangerouslySetInnerHTML: markup(icons.collapsedrtl) }, void 0, false, {
                       fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-                      lineNumber: 138,
+                      lineNumber: 139,
                       columnNumber: 29
                     })
                   ] }, void 0, true, {
                     fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-                    lineNumber: 136,
+                    lineNumber: 137,
                     columnNumber: 25
                   })
                 ]
@@ -104,24 +105,24 @@ const Group = /* @__PURE__ */ __name(({
               true,
               {
                 fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-                lineNumber: 129,
+                lineNumber: 130,
                 columnNumber: 21
               }
             ),
             name
           ] }, void 0, true, {
             fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-            lineNumber: 126,
+            lineNumber: 127,
             columnNumber: 17
           }),
           /* @__PURE__ */ jsxDEV("span", { className: "compass-group-count small text-muted", children: fillCount(labels, "coursesingroup", count) }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-            lineNumber: 143,
+            lineNumber: 144,
             columnNumber: 17
           })
         ] }, void 0, true, {
           fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-          lineNumber: 125,
+          lineNumber: 126,
           columnNumber: 13
         }),
         toolbar,
@@ -137,12 +138,12 @@ const Group = /* @__PURE__ */ __name(({
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-            lineNumber: 154,
+            lineNumber: 155,
             columnNumber: 21
           }
         ) }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-          lineNumber: 153,
+          lineNumber: 154,
           columnNumber: 17
         }),
         /* @__PURE__ */ jsxDEV("div", { className: "compass-rows-shell", ref: list, "aria-busy": loading || void 0, children: /* @__PURE__ */ jsxDEV(
@@ -161,18 +162,19 @@ const Group = /* @__PURE__ */ __name(({
             archived,
             onArchive,
             onToggleFavourite,
-            busy
+            busy,
+            scope
           },
           void 0,
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-            lineNumber: 167,
+            lineNumber: 168,
             columnNumber: 17
           }
         ) }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-          lineNumber: 166,
+          lineNumber: 167,
           columnNumber: 13
         }),
         (hasmore || loading) && !failed && /* @__PURE__ */ jsxDEV(
@@ -189,7 +191,7 @@ const Group = /* @__PURE__ */ __name(({
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-            lineNumber: 188,
+            lineNumber: 190,
             columnNumber: 17
           }
         )
@@ -199,7 +201,7 @@ const Group = /* @__PURE__ */ __name(({
     true,
     {
       fileName: "public/blocks/compass/js/esm/src/Group.tsx",
-      lineNumber: 119,
+      lineNumber: 120,
       columnNumber: 9
     }
   );

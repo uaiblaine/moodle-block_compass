@@ -18,7 +18,8 @@
  * a sentence.
  *
  * The state area the theme's course card and local_dimensions draw too, with the theme's wording,
- * colour families and icons: Access from a date for an enrolment that starts later, Application
+ * colour families and icons: Access from a date for an enrolment that starts later, Not yet released for a course
+ * the learner waits for in a program (the theme's tone for it, the scheduled one, and its key), Application
  * under review for one awaiting a decision, On the waiting list for one a manager deferred. A row
  * the learner can enter draws none, because every course Compass lists is the learner's own and
  * Enrolled would be said on every card. Beside it, InvisiblePill says a tier 3 course is hidden from students.
@@ -37,7 +38,7 @@ import type {InventoryRow} from './types';
 
 type StatePillProps = {
     // A tier 3 row, or a tier 1 card, which carries sched alone: the three fields are all the pill reads.
-    row: Pick<InventoryRow, 'sched' | 'pend' | 'wait'>,
+    row: Pick<InventoryRow, 'sched' | 'pend' | 'wait' | 'lock'>,
     labels: Record<string, string>,
     // The course is complete for this learner: the green seal, under the progress setting or not (D4, D13).
     complete?: boolean,
@@ -54,6 +55,14 @@ type StatePillProps = {
  * @returns {object} The rendered pill, or null.
  */
 const StatePill = ({row, labels, complete = false}: StatePillProps) => {
+    if (row.lock !== undefined) {
+        return (
+            <span className="compass-state compass-state-locked">
+                <i className="fa fa-unlock-keyhole" aria-hidden="true"></i>
+                <span>{labels.state_locked}</span>
+            </span>
+        );
+    }
     if (row.sched !== undefined) {
         return (
             <span className="compass-state compass-state-scheduled">

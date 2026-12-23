@@ -1,0 +1,39 @@
+# Local-only extra plugins for moodle-dev's `mdl ci` (bin/lib/local-extras.sh there).
+# GitHub's CI never reads this file, and it is export-ignored. The block asks each of these
+# plugins at run time and declares none of them, and its ci.yml installs none, so the tests
+# that need one skip on GitHub and the mutation gates that only those tests can redden read
+# green there.
+extra-plugins:
+  # tool_muprog holds the programs whose courses local_unlistedcourses calls locked (access::get_program_courses()):
+  # the block's "locked in a program" tests (tests/local/programs_test.php and the program cases of the explore,
+  # attention and inventory tests) drive its generator and skip wherever it is absent (GitHub's CI, which never
+  # installs it), as do the program gates of mutations/gates.conf. Its own dependencies (tool_mulib, enrol_muprog,
+  # tool_mucatalog, tool_mureport) arrive through its $plugin->dependencies. `ref` is the commit local_unlistedcourses'
+  # program tests were written against.
+  - repo: moodle-tool_muprog
+    path: admin/tool/muprog
+    branches: [MOODLE_503_STABLE]
+    ref: b624e05d6948c804b4632e2bd3485a843e028471
+  # The route methods of the open-courses line that core does not ship: each has a test of its own in
+  # tests/local/news_test.php. enrol_conditional brings local_enrolconditions through its $plugin->dependencies.
+  - repo: moodle-enrol_apply
+    path: enrol/apply
+    branches: [MOODLE_503_STABLE]
+    ref: a7b9984e2d544ecac73f35752bc6fc726a494f2f
+  - repo: moodle-enrol_conditional
+    path: enrol/conditional
+    branches: [MOODLE_503_STABLE]
+    ref: 070cc64164c69d331f95f3fb0df986f368301bc2
+  # The ledger of the strip's grading and the days-off calendar: tests/local/calendar/tracker_grading_test.php and
+  # days_off_test.php.
+  - repo: moodle-block_feedback_tracker
+    path: blocks/feedback_tracker
+    branches: [MOODLE_503_STABLE]
+    ref: 882affec71c0ff92d67eefa0f0d29d20a4b6d054
+  # The fallback course image and the page's body classes under Boost Union: tests/external/get_card_details_test.php
+  # and tests/output/page_test.php. The 5.3 checkout is the one under moodle-dev/deps; ~/dev/moodle-theme_boost_union
+  # is 5.2's.
+  - repo: moodle-dev/deps/moodle-theme_boost_union-53
+    path: theme/boost_union
+    branches: [MOODLE_503_STABLE]
+    ref: 0443a6e26b3422ad576b98a8b6b698fa22c58de9

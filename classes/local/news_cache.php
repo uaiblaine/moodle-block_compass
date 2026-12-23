@@ -39,7 +39,10 @@ use core_cache\cache;
  * - lang: current_language() when it was built, since the names are formatted;
  * - depth: config::news_depth() it was grouped under;
  * - digest: the digest of the catalogue it was built from;
- * - built: the instant it was built.
+ * - built: the instant it was built;
+ * - capgen: the site's capability generation read before the build ({@see capability_generation}): the
+ *   build asked viewhiddencategories and viewcourselist of every candidate's categories, and a role
+ *   definition or override changed since then refuses the entry.
  *
  * A miss is false, never an empty array.
  *
@@ -77,7 +80,12 @@ final class news_cache {
     }
 
     /**
-     * Whether an entry may be served: the hit conditions of ADR-017 decision 5, and the grouping depth.
+     * Whether an entry may be served: the hit conditions of ADR-017 decision 5, the grouping depth and the
+     * capability generation.
+     *
+     * The generation is read here ({@see capability_generation::current()}), so that no door can skip it: no
+     * read of its own while core's config cache is warm. An entry stored before it existed lacks it and is
+     * refused (the upgrade purges it anyway).
      *
      * @param array $entry A cached entry.
      * @param int $signin The sign-in marker now, $USER->currentlogin.
@@ -100,7 +108,7 @@ final class news_cache {
         int $now
     ): bool {
         // Since ADR-019 the counts by kind are required: an entry stored before it is rebuilt, never read without them.
-        foreach (['groups', 'kinds', 'signin', 'from', 'to', 'lang', 'depth', 'digest', 'built'] as $key) {
+        foreach (['groups', 'kinds', 'signin', 'from', 'to', 'lang', 'depth', 'digest', 'built', 'capgen'] as $key) {
             if (!isset($entry[$key])) {
                 return false;
             }
@@ -112,7 +120,8 @@ final class news_cache {
             && (string) $entry['lang'] === $lang
             && (int) $entry['depth'] === $depth
             && (string) $entry['digest'] === $digest
-            && $now - (int) $entry['built'] < self::TTL;
+            && $now - (int) $entry['built'] < self::TTL
+            && (string) $entry['capgen'] === capability_generation::current();
     }
 
     /**

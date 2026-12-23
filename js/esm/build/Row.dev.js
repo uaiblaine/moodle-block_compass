@@ -49,6 +49,7 @@ import Star from "./Star";
 import StatePill, { InvisiblePill } from "./StatePill";
 import { isEnrolled, relativeTime } from "./filter";
 import { fill } from "./str";
+import { rowUrl } from "./rowlink";
 const Row = /* @__PURE__ */ __name(({
   row,
   config,
@@ -62,12 +63,13 @@ const Row = /* @__PURE__ */ __name(({
   archived,
   onArchive,
   onToggleFavourite,
-  busy
+  busy,
+  scope
 }) => {
   const { labels } = config;
   const opened = row.opened || 0;
   const enrolled = isEnrolled(row);
-  const url = enrolled ? `${window.M.cfg.wwwroot}/course/view.php?id=${row.id}` : `${window.M.cfg.wwwroot}/enrol/index.php?id=${row.id}`;
+  const url = rowUrl(row, scope);
   const element = useRef(null);
   useEffect(() => {
     const node = element.current;
@@ -100,6 +102,8 @@ const Row = /* @__PURE__ */ __name(({
   let meta = null;
   if (row.pend) {
     meta = labels.pendingmeta;
+  } else if (row.lock !== void 0) {
+    meta = row.lock === "" ? labels.lockedmeta_step : fill(labels.lockedmeta_until, row.lock);
   } else if (enrolled) {
     meta = opened > 0 ? fill(labels.lastopened, relativeTime(opened, now, lang)) : labels.neveropened;
   }
@@ -113,87 +117,87 @@ const Row = /* @__PURE__ */ __name(({
       children: [
         !nothumb && /* @__PURE__ */ jsxDEV("span", { className: "compass-row-thumb", "aria-hidden": "true", children: thumb }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-          lineNumber: 146,
+          lineNumber: 149,
           columnNumber: 26
         }),
         /* @__PURE__ */ jsxDEV("a", { href: url, className: "compass-row-link text-reset text-decoration-none", children: /* @__PURE__ */ jsxDEV("span", { className: "compass-row-name", title: row.name, children: row.name }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-          lineNumber: 149,
+          lineNumber: 152,
           columnNumber: 17
         }) }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-          lineNumber: 148,
+          lineNumber: 151,
           columnNumber: 13
         }),
         /* @__PURE__ */ jsxDEV("div", { className: "compass-row-line", children: [
           kind !== void 0 && /* @__PURE__ */ jsxDEV("span", { className: "compass-card-kind compass-row-chip", title: kind.name, children: [
             kind.icon !== void 0 && /* @__PURE__ */ jsxDEV("i", { className: `fa ${kind.icon}`, "aria-hidden": "true" }, void 0, false, {
               fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-              lineNumber: 158,
+              lineNumber: 161,
               columnNumber: 53
             }),
             kind.name
           ] }, void 0, true, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 157,
+            lineNumber: 160,
             columnNumber: 21
           }),
           row.new && /* @__PURE__ */ jsxDEV("span", { className: "compass-card-kind compass-row-chip", title: labels.badge_new, children: labels.badge_new }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 162,
+            lineNumber: 165,
             columnNumber: 29
           }),
           row.ev !== void 0 && /* @__PURE__ */ jsxDEV("span", { className: "compass-row-ev small text-muted", title: row.ev, children: row.ev }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 166,
+            lineNumber: 169,
             columnNumber: 21
           }),
           /* @__PURE__ */ jsxDEV(StatePill, { row, labels, complete }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 168,
+            lineNumber: 171,
             columnNumber: 17
           }),
           markhidden && row.invis && /* @__PURE__ */ jsxDEV(InvisiblePill, { label: labels.hiddenfromstudents }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 169,
+            lineNumber: 172,
             columnNumber: 45
           }),
           /* @__PURE__ */ jsxDEV(Crests, { badges: detail?.badges, label: labels.crests, inline: true }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 170,
+            lineNumber: 173,
             columnNumber: 17
           }),
           meta !== null && /* @__PURE__ */ jsxDEV("span", { className: "compass-row-meta small text-muted", title: meta, children: meta }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 171,
+            lineNumber: 174,
             columnNumber: 35
           }),
           enrolled && row.comp && config.card.progress && waiting && /* @__PURE__ */ jsxDEV("div", { className: "compass-row-progress", children: /* @__PURE__ */ jsxDEV("span", { className: "compass-skeleton compass-skeleton-progress", "aria-hidden": "true" }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 178,
+            lineNumber: 181,
             columnNumber: 25
           }) }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 177,
+            lineNumber: 180,
             columnNumber: 21
           }),
           enrolled && row.comp && config.card.progress && answered && !complete && detail.hascompletion && detail.progress !== null && /* @__PURE__ */ jsxDEV("div", { className: "compass-row-progress", children: /* @__PURE__ */ jsxDEV(Progress, { progress: detail.progress, labels, compact: true }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 184,
+            lineNumber: 187,
             columnNumber: 25
           }) }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 183,
+            lineNumber: 186,
             columnNumber: 21
           }),
           answered && !detail.hascompletion && detail.teacher && /* @__PURE__ */ jsxDEV("span", { className: "compass-row-nocompletion small text-muted", title: labels.nocompletion, children: labels.nocompletion }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-            lineNumber: 188,
+            lineNumber: 191,
             columnNumber: 21
           })
         ] }, void 0, true, {
           fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-          lineNumber: 155,
+          lineNumber: 158,
           columnNumber: 13
         }),
         enrolled && /* @__PURE__ */ jsxDEV("span", { className: "compass-row-controls", children: [
@@ -210,7 +214,7 @@ const Row = /* @__PURE__ */ __name(({
             false,
             {
               fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-              lineNumber: 198,
+              lineNumber: 201,
               columnNumber: 25
             }
           ),
@@ -228,13 +232,13 @@ const Row = /* @__PURE__ */ __name(({
             false,
             {
               fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-              lineNumber: 206,
+              lineNumber: 209,
               columnNumber: 21
             }
           )
         ] }, void 0, true, {
           fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-          lineNumber: 196,
+          lineNumber: 199,
           columnNumber: 17
         })
       ]
@@ -243,7 +247,7 @@ const Row = /* @__PURE__ */ __name(({
     true,
     {
       fileName: "public/blocks/compass/js/esm/src/Row.tsx",
-      lineNumber: 139,
+      lineNumber: 142,
       columnNumber: 9
     }
   );

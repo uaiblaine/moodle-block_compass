@@ -1269,6 +1269,152 @@ with. The decision text above is kept as the maintainer reviewed it.
     `counts_test::test_completion_counts_no_grading_for_a_separate_groups_grader_in_no_group`; gates
     `cal_strip_grading_separate_excluded`, `cal_strip_grading_excluded_skip`, and
     `cal_strip_grading_separate_none` re-pointed.
+16. **An entry is refused when what it was decided under has moved, even with no event naming the user
+    (external audit, 2026-12-06; F-01, F-02, F-03).** Three facts outlived the `calendarstrip` entry's 30
+    minutes. Each one let a stored or newly built day name a course or an event the viewer can no longer
+    read.
+    - **Time.** An enrolment's `timeend` passing, or a scheduled `timestart` arriving, writes no row, so
+      the inventory stamp does not move. `local_unlistedcourses` reads the enrolment as ended or begun from
+      that instant on. The entry now stores `until`, the earliest `timestart` or `timeend` of the user's
+      enrolment rows after the build instant (`strip::until()`). `calendar_cache::is_fresh()` refuses it
+      once now reaches that instant (0: no such instant).
+    - **Role definitions.** A role override or definition change (`capability_assigned`,
+      `capability_unassigned`, `role_deleted`) names no user, so `observer::access_changed()` cannot drop
+      anyone's entry. The three events (`'internal' => false`) move a site-wide token,
+      `capability_generation` (`set_config('capgeneration', ..., 'block_compass')`, a random 20 characters).
+      The token is read before the build, stored in the entry, and compared in `is_fresh()`.
+      - It moves at most once per request, then again at shutdown. Core's role save writes capability by
+        capability with no transaction, so a build racing the save could store the token of a half-saved
+        role; the second write refuses that entry.
+      - It does not move during install or upgrade.
+      - The store is shared: the config cache is a MUC application cache, purged on `set_config()` on every
+        node.
+    - **Course visibility.** Core's vault (`api::get_events`) filters an event's own `visible` and its
+      module's, not its course's. Hiding a course writes no event this plugin observes for the user's entry.
+      A learning day now keeps only the events of a course strictly visible now (`day::readable()`), and a
+      stored day is filtered by the same rule on every read (`day::shown()`). The one rule is
+      `strip::visible_courses()`: `visible = 1` and not being deleted, from `coursemeta`, which hide and show
+      delete by key. A teaching day was already live through `c.visible = 1` in `strip::future()`, Up
+      next's learning side goes through `learning_kept()`, and its teaching side through the same SQL.
+    - **Category events.** They reached `collect()` with only core's vault behind them. Core's vault lists a
+      category's events to a member of any course below it, whatever the category's visibility. They now
+      ask `category_meta::lists_courses()`: visible or `moodle/category:viewhiddencategories`, and
+      `moodle/category:viewcourselist`, core's `can_view_category()`. `news::listable()` asks the same
+      function (ADR-017 amendment 3).
+
+    **Residuals, accepted.**
+    - A strip entry's counts, its course ids and its gate lists still name a course hidden since the
+      build, until the TTL or the user's next access event. They are numbers and times only: no name and no
+      event leaves through them, and the day the course id lights refuses the course's items.
+    - An event edited after a day was stored still shows as stored. That is decision 4's accepted lag, unchanged.
+    - An override that changes `mod/<name>:view` without moving the token cannot happen: every override write
+      is one of the three events.
+
+    Tests through the services, each with its control in the same method:
+    - `get_day_test::test_an_enrolment_that_ends_refuses_the_entry_and_its_stored_days`
+    - `…::test_a_course_hidden_since_the_build_is_named_by_no_day`
+    - `…::test_a_role_override_refuses_a_stored_teaching_day`
+    - `…::test_a_category_event_needs_the_category_listable`
+    - `get_soon_test::test_a_course_hidden_since_the_build_is_not_up_next`
+    - `observer_test::test_each_role_change_moves_the_capability_generation`
+    - `…::test_the_generation_moves_once_a_second_and_not_during_an_upgrade` (renamed by amendment 17)
+    - `calendar_cache_test::test_until_and_the_capability_generation_make_an_entry_stale`
+    - `…::test_until_is_the_first_enrolment_instant_after_the_build`
+
+    Gates: the `aud_*` block "Audit 2026-12-06" in `mutations/gates.conf`.
+17. **What amendment 16's fixes left open (re-audit, 2026-12-07; R-01, R-02).** Three gaps, each a door the
+    previous round did not reach.
+    - **R-01: the generation in a long process.** Amendment 16 wrote the token at the first capability
+      event of a process and then never again until shutdown. A web request ends within seconds, but a
+      long CLI process does not (cron with keepalive, a sync script): a revocation an hour after an earlier
+      change in the same process left every entry built under the first token current until the process
+      ended, or until the TTL if it was killed. The once-per-process flag is now a one-second cooldown on
+      core's clock (`\core\clock`): a change writes at once unless this process wrote less than
+      `capability_generation::COOLDOWN` seconds ago. A role save, which raises its events within a second,
+      still writes once. The shutdown write is kept and registered once per process. The window left is an
+      entry built in the same second as a write while a change of that second followed it, until the next
+      write or the process's end. No write during install or upgrade, as before.
+    - **R-02: completing a counted-only entry.** `strip::complete()` turned the entry's deferred grading
+      candidates and its learning set into items with no visibility check. A course hidden between
+      `get_strip_counts` and `get_strip` contributed grading work and past work. `deferred_grading()` now
+      skips a course the strip may not name, through the same rule as `strip::visible_courses()` (one private
+      function, `names_course()`), and the past part runs over `visible_courses($sets['learning'])`. The
+      budget is unchanged (6 to complete, 7 with `block_feedback_tracker`): the course layer is warm there.
+    - **R-02: a stored day's category events.** `day::shown()` filtered only items with a course, so a
+      category event (courseid 0) in a day stored before its category was hidden, or before the viewer lost
+      `moodle/category:viewcourselist` there, stayed listed until the TTL. The owner chose option A: a built
+      day records each category event's category in an internal member, `day::CATEGORIES` (event id =>
+      category id; the learning view from core's entity, the teaching view from the counted statement's
+      row), stored with the day and never returned. `day::get()` removes it from a fresh day, and `shown()`
+      from a reopened one. `shown()` drops each recorded event whose category `category_meta::lists_courses()`
+      no longer allows the viewer, or that the category layer no longer holds. That is the rule
+      `strip::collect()` and `news::listable()` ask. A reopened day stays at 2 reads with the category layer
+      warm; a cold layer costs one statement for its misses. A day stored before this version has no member
+      and keeps its category events, but the upgrade purges every cache.
+
+    Tests through the services, each with its control in the same method:
+    - `observer_test::test_a_later_change_in_the_same_process_moves_the_generation_again`
+    - `…::test_the_shutdown_write_is_registered_once_per_process`
+    - `…::test_the_generation_moves_once_a_second_and_not_during_an_upgrade`
+    - `get_strip_test::test_a_course_hidden_before_the_open_strip_completes_the_count_adds_nothing`
+    - `get_day_test::test_a_category_hidden_since_a_day_was_stored_lists_none_of_its_events`
+    - `…::test_a_category_no_longer_listable_since_a_day_was_stored_lists_none_of_its_events`. The override
+      moves the generation, which refuses the whole entry, so the test puts the old token back to prove that
+      `shown()` filters by itself.
+    - `get_day_budget_test::test_a_reopened_day_with_a_category_event_costs_two_reads_with_the_category_layer_warm`
+
+    Gates: the `aud2_*` block "Re-audit 2026-12-07" in `mutations/gates.conf`. `aud_capgen_once`,
+    `aud_stored_day_shown` and `aud_visible_courses_rule` were re-pointed at the moved code.
+18. **The past's own overrides (audit round 3, 2026-12-07; N-01).** `strip::past()` asks core's vault with the
+    user's id, so the vault also returns the learner's own overrides, which core stores with no course
+    (`quiz_update_events()`, `lesson_update_events()`, an assignment's extension) whatever course ids were
+    asked; the factory then gives each its module's course. Core's bail-out check refuses an activity that is
+    not uservisible and a hidden course to a viewer without `moodle/course:viewhiddencourses`, but asks
+    `is_enrolled()` without `onlyactive` and nothing about the strip's learning set. So an override in a
+    hidden course the learner may view, or in any course the set leaves out, was counted late or done and
+    named in the day's `courseids`. `past()` now keeps an event only when its course is 0, the site or one of
+    the courses it was asked for: the rule `day::readable()` already applies to a day's events. The finding's
+    second half (ask `uservisible` again) was not taken: core's bail-out asks it before the event exists, so
+    a second check could never be the one that refuses, and its mutation would redden nothing. No read is
+    added.
+
+    Test: `get_strip_test::test_an_override_of_a_course_outside_the_learning_set_adds_no_past_work`, with the
+    kept course's override as its control and core's vault returning the hidden course's override asserted
+    first. Gate: `aud3_past_course_set` in `mutations/gates.conf`.
+19. **A stored day asks what a new one asks, and late begins at the instant (family audit, 2026-12-23).** The
+    corrections, each where one path kept a rule another did not.
+    - **A reopened day re-validates its sets (S3).** Amendment 4's re-validation ran only before a day was
+      built. Disabling an enrolment method names no user, so no event drops the entry, and a day opened before
+      kept naming the course's events until the TTL. `day::get()` now calls `strip::revalidated()` before it
+      looks for the stored day: `{enrol}.timemodified` moves the stamp, the entry is rebuilt with no day, and
+      the day is built again. **This supersedes the 2-read floor of a reopened day** (decision 8, amendments 4
+      and 5, and amendment 17's "stays at 2 reads"): it costs **4** through the service, the floor plus the
+      stamp and the groups statements. A new day is unchanged (11 teaching, 66 learning at most), and so is a
+      hit on the strip. Amendment 4's residual loses "a day already opened in the entry".
+      **The 4 reads hold up to `inventory_max` courses.** Above it the entry's course set is the most recently
+      opened courses, so the stamp's last access is compared too (`strip::stamp_compared()`): any course visit
+      since the build rebuilds the entry, and the reopened day costs a build of the counts and of the day.
+    - **Late means before now (Q11).** Decision 5 puts the boundary at the current instant and
+      `strip::collect()` follows it, but `day::kind()` compared days, so a deadline of this morning was late on
+      the strip and "Due soon" on the card, with no cut-off date. `kind()` compares the action's time with now.
+      The table of decision 4 reads "past day" for Late and for Past and closed: read it as "due before now".
+    - **Late is decided when served, not when built.** The entry lives up to 30 minutes and a deadline can pass
+      inside them. The entry keeps the open work whose time comes within the TTL (`passing`), a stored day the
+      deadline of each open item (`day::DEADLINES`, never returned), and `strip::payload()` and `day::shown()`
+      apply them on every read, with no read and nothing rebuilt. `strip::still_open()` decides what a passed
+      deadline becomes, from what core's callbacks read: an event named `close`, or an assignment past its
+      cut-off date, is over and leaves; anything else is late. The counted statement carries the cut-off date
+      for it (`assign` by primary key). Residuals, until the TTL: a course id stays among a day's when its only
+      item closed, a plugin outside core whose `close` event does not close it is left out, and an open page
+      changes only when it asks again.
+    - **For the owner:** an activity's opening time (a quiz's open, a meeting's start) is an action event too, so
+      it counts as late from the minute after it opens, as core's exporter and the strip already did. Left as is.
+
+    Tests: `get_day_test::test_a_stored_day_lists_no_course_whose_enrolment_method_was_disabled`,
+    `day_test::test_a_deadline_passed_earlier_today_is_late_on_the_card_and_the_strip`, and the two budgets of
+    `get_day_budget_test`, renamed to four reads;
+    `day_test::test_a_deadline_that_passes_while_cached_is_late_where_it_is_still_open`. Gates:
+    `cal_day_revalidate_call`, `fam_stored_day_first`, `fam_kind_instant` and the `fam_passed_*` ones.
 
 ## Consequences
 

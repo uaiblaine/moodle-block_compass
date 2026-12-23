@@ -67,7 +67,8 @@ const drawsCompletion = (card: CourseCard): boolean => card.hascompletion || Boo
  * @param {object} counts Tier 1's counts.
  * @returns {boolean} Whether it does.
  */
-export const ghostDrawn = (counts: Counts): boolean => counts.more > 0 || counts.invisible > 0 || counts.archived > 0;
+export const ghostDrawn = (counts: Counts): boolean => counts.more > 0 || counts.invisible > 0 || counts.archived > 0
+    || counts.locked > 0;
 
 /**
  * The shape an answer settled to, or null while any card's progress is still on its way.

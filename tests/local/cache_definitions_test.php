@@ -46,6 +46,33 @@ final class cache_definitions_test extends advanced_testcase {
     }
 
     /**
+     * The setting that tells administrators which caches to map names every definition, in both languages, and
+     * so does the README.
+     *
+     * An unnamed one stays on the file store of each web node, where a delete on one node is not seen by the next.
+     *
+     * @return void
+     */
+    public function test_every_definition_is_named_where_an_administrator_maps_them(): void {
+        $root = dirname(__DIR__, 2);
+        $names = array_keys($this->definitions());
+        $this->assertNotEmpty($names);
+        $texts = ['README' => (string) file_get_contents($root . '/README.md')];
+        foreach (['en', 'pt_br'] as $lang) {
+            $string = [];
+            if (is_readable("{$root}/lang/{$lang}/block_compass.php")) {
+                require("{$root}/lang/{$lang}/block_compass.php");
+                $texts[$lang] = $string['cachestores_desc'];
+            }
+        }
+        $this->assertArrayHasKey('en', $texts);
+        foreach ($texts as $where => $text) {
+            $unnamed = array_filter($names, fn(string $name): bool => !preg_match("/\\b{$name}\\b/", $text));
+            $this->assertSame([], array_values($unnamed), "{$where} does not name every cache definition.");
+        }
+    }
+
+    /**
      * The three layers every reader fills on a miss.
      *
      * @return array

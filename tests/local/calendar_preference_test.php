@@ -109,6 +109,21 @@ final class calendar_preference_test extends advanced_testcase {
     }
 
     /**
+     * A sign-in of 0 (currentlogin unset) never hides Up next, whatever marker is stored.
+     *
+     * @return void
+     */
+    public function test_a_zero_sign_in_never_hides_up_next(): void {
+        $this->assertNull(calendar_preference::soon(json_encode(['soon' => ['rank' => 2, 'signin' => 0]]), 0));
+        $this->assertNull(calendar_preference::soon(json_encode(['soon' => ['rank' => 2, 'signin' => 5]]), 0));
+        $this->assertSame(
+            ['rank' => 2, 'signin' => 5],
+            calendar_preference::soon(json_encode(['soon' => ['rank' => 2, 'signin' => 5]]), 5),
+            'the control: the same member holds for a real sign-in'
+        );
+    }
+
+    /**
      * A missing or malformed soon member is not hidden, and never changes what the other members read.
      *
      * @return void

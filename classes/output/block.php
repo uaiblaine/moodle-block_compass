@@ -173,24 +173,26 @@ class block implements renderable, templatable {
     public function export_for_template(renderer_base $output): array {
         $keys = [
             'ghost_more', 'ghost_more_one', 'ghost_explore', 'ghost_invisible', 'ghost_invisible_one', 'ghost_archived',
-            'ghost_archived_one', 'strip_more_new', 'strip_more_new_label', 'strip_more_new_label_one',
+            'ghost_archived_one', 'ghost_locked', 'ghost_locked_one', 'strip_more_new', 'strip_more_new_label',
+            'strip_more_new_label_one',
             'strip_more_favourites', 'strip_more_favourites_label', 'strip_more_favourites_one',
             'strip_more_favourites_label_one', 'strip_more_scheduled', 'strip_more_scheduled_label',
             'strip_more_scheduled_label_one',
-            'addtofavourites', 'removefromfavourites', 'favouriteadded', 'favouriteremoved',
+            'favouritecourse', 'favouriteadded', 'favouriteremoved',
             'favouriteerror', 'loaderror', 'nocourses', 'emptyattention', 'nocompletion',
             'lastopened', 'resultsshown', 'resultsshown_one', 'noresults', 'coursesingroup', 'coursesingroup_one',
             'searchtooshort', 'searchtruncated', 'loadingrows', 'pagednote', 'filterupdated',
             'badge_new', 'progressloading', 'progresserror', 'progresspercent', 'progressvalue', 'completed', 'retry',
             'action_review',
             'allcourses_title', 'categoryindex', 'chip_all', 'chip_new', 'chip_favourites', 'chip_pending', 'chip_scheduled',
-            'filterby',
+            'chip_programs', 'filterby',
             'filter', 'filteractive', 'filteractive_one', 'filterpanel', 'clearfilters', 'status',
             'line_chip', 'line_clearall', 'line_cleartext', 'line_namedcount', 'line_organise',
             'line_removechip', 'line_searchchip', 'line_show', 'line_showcourses', 'line_suggestcourses', 'line_suggestfilters',
             'line_suggeststart', 'line_view',
             'pendingmeta', 'pendingnotice', 'pendingnotice_one', 'pendingnoticelabel', 'pendingnoticeview',
-            'state_pending', 'state_scheduled', 'state_waitlisted', 'crests',
+            'state_pending', 'state_scheduled', 'state_waitlisted', 'state_locked', 'lockedmeta_step', 'lockedmeta_until',
+            'crests',
             'neveropened', 'searchcourses', 'searchplaceholder', 'showmore',
             'organise_groupby', 'organise_group_category', 'organise_group_none', 'organise_group_none_paged',
             'organise_sortby', 'organise_sort_name', 'organise_sort_recent',
@@ -317,7 +319,10 @@ class block implements renderable, templatable {
         }
 
         return [
-            'props' => json_encode($props),
+            // Printed raw into an attribute by the template: every character that could close the attribute or
+            // open a tag leaves as a \u escape. No JSON_THROW_ON_ERROR: a label that fails to encode must not
+            // take the Dashboard down.
+            'props' => json_encode($props, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT),
             'tier1' => $skeleton,
             'calendarhead' => $calendar === null ? null : self::calendar_head($calendar, $props['icons']),
         ];

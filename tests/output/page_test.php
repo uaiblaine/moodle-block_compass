@@ -353,4 +353,39 @@ final class page_test extends advanced_testcase {
         $this->assertStringNotContainsString('compass-progress-row', $html, 'the progress row is off');
         $this->assertStringNotContainsString('compass-card-img compass-skeleton', $html, 'the cover is off');
     }
+
+    /**
+     * The props string carries no character that could close the attribute it is printed in or open a tag
+     * (re-audit 2026-12-07, R-03): an apostrophe, a quote inside a value, an angle bracket and an ampersand leave
+     * as \u escapes.
+     *
+     * Core's react helper decodes and re-encodes the props today; the shell's own encoding is the defence that
+     * does not depend on it. The label is overridden through the site's local language pack, the way an
+     * administrator would. Control: the label travels whole, decoded, so the string tested holds it.
+     *
+     * @return void
+     */
+    public function test_the_props_carry_no_character_that_closes_an_attribute_or_opens_a_tag(): void {
+        global $CFG, $PAGE;
+
+        $this->resetAfterTest();
+        $this->setUser($this->getDataGenerator()->create_user());
+        $label = 'O\'Brien\'s <b>"courses"</b> & more';
+        $dir = $CFG->langlocalroot . '/en_local';
+        check_dir_exists($dir);
+        file_put_contents($dir . '/block_compass.php', "<?php\n\$string['ghost_more'] = " . var_export($label, true) . ";\n");
+        get_string_manager()->reset_caches(true);
+        try {
+            $PAGE->set_url('/');
+            $props = (new block())->export_for_template($PAGE->get_renderer('core'))['props'];
+        } finally {
+            unlink($dir . '/block_compass.php');
+            get_string_manager()->reset_caches(true);
+        }
+
+        $this->assertSame($label, json_decode($props, true)['labels']['ghost_more'], 'Control: the label travels whole.');
+        foreach (['<', '>', '&', "'", '\\"'] as $character) {
+            $this->assertStringNotContainsString($character, $props);
+        }
+    }
 }

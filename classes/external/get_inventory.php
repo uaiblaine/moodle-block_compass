@@ -109,7 +109,8 @@ class get_inventory extends external_api {
             'mode' => new external_value(PARAM_ALPHA, 'full, or paged above inventory_max (groups then carry no courses)'),
             'total' => new external_value(
                 PARAM_INT,
-                'Listed courses: active, scheduled or awaiting approval, visible and not archived; the Hidden and '
+                'Listed courses: active, scheduled, awaiting approval or locked in a program, visible and not archived; '
+                    . 'the Hidden and '
                     . 'Archived groups not counted'
             ),
             'fields' => new external_multiple_structure(new external_single_structure([
@@ -132,6 +133,11 @@ class get_inventory extends external_api {
                 ]),
                 'The kinds a row\'s kd refers to, in the listener\'s order, the default kind never among them; present '
                     . 'only while a kind can be drawn',
+                VALUE_OPTIONAL
+            ),
+            'programs' => new external_value(
+                PARAM_BOOL,
+                'Present, and true, only while a course of the viewer\'s live programs is listed in some group',
                 VALUE_OPTIONAL
             ),
             'groups' => new external_multiple_structure(new external_single_structure([

@@ -25,6 +25,7 @@
 namespace block_compass;
 
 use block_compass\local\calendar_cache;
+use block_compass\local\capability_generation;
 use block_compass\local\catalogue_cache;
 use block_compass\local\category_meta;
 use block_compass\local\course_fields;
@@ -45,7 +46,7 @@ use core\event\user_deleted;
  * except the rare custom field definition events, which purge the two field layers
  * ({@see observer::customfield_changed()}).
  *
- * The open catalogue (ADR-017 decision 4) is one key for the site: the nine events that change
+ * The open catalogue (ADR-017 decision 4) is one key for the site: the eleven events that change
  * which courses it holds delete that key, and never a per-user entry (ADR-001's rule).
  *
  * Every observer runs after the commit ('internal' => false in db/events.php): run inside a
@@ -76,6 +77,20 @@ final class observer {
         course_fields::delete((int) $event->objectid);
         // Visibility, start date or category may have moved; an edit that changes no row rebuilds the
         // catalogue with the same digest, so no viewer's entry is lost to it (ADR-017 decision 5).
+        catalogue_cache::delete();
+    }
+
+    /**
+     * Core's task showed a course at its start date, or hid it at its end date.
+     *
+     * The tasks (show_started_courses_task, hide_ended_courses_task) write the visible column and nothing
+     * else, so the course's entry and the catalogue go and its field values stay.
+     *
+     * @param \core\event\base $event A course_started or course_ended event; objectid is the course id.
+     * @return void
+     */
+    public static function course_dated(\core\event\base $event): void {
+        course_meta::delete((int) $event->objectid);
         catalogue_cache::delete();
     }
 
@@ -183,8 +198,8 @@ final class observer {
      * drop the user's calendar strip and open-courses entries.
      *
      * Both entries hold answers decided under the user's roles and memberships: the strip's sets (which
-     * courses are taught, which groups an item is read through) and the days opened from them, which a
-     * reopened day serves without asking again (it costs the floor, ADR-014 amendment 5); the line's
+     * courses are taught, which groups an item is read through) and the days opened from them, of which a
+     * reopened day asks only the enrolment stamp and the groups again (ADR-014 amendment 19); the line's
      * candidates, filtered by the roles on each course's path and by local_unlistedcourses' cohort rule.
      * Without this, a role or a membership taken away would keep showing what it allowed until the entry's
      * 30 minutes ran out. These are events about one user, so the deletes are per key, never a purge. The
@@ -202,6 +217,23 @@ final class observer {
             return;
         }
         pending_deletes::instance()->drop_access((int) $event->relateduserid);
+    }
+
+    /**
+     * What a role allows changed, at the system context or as an override anywhere, or a role was deleted:
+     * move the site-wide generation the strip and news entries are checked against.
+     *
+     * Unlike access_changed(), these events name no user: a role's definition changes what every holder may
+     * see at once, so no entry can be dropped by key and the definitions are never purged. Each entry
+     * records the generation it was built under and is refused under another
+     * ({@see \block_compass\local\capability_generation}). A role saved from its page raises one event per
+     * capability; the generation moves at most twice per process.
+     *
+     * @param \core\event\base $event A capability_assigned, capability_unassigned or role_deleted event.
+     * @return void
+     */
+    public static function capabilities_changed(\core\event\base $event): void {
+        capability_generation::instance()->bump();
     }
 
     /**

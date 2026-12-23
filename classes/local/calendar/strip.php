@@ -25,6 +25,8 @@
 namespace block_compass\local\calendar;
 
 use block_compass\local\calendar_cache;
+use block_compass\local\capability_generation;
+use block_compass\local\category_meta;
 use block_compass\local\config;
 use block_compass\local\course_meta;
 use block_compass\local\hidden_courses;
@@ -97,6 +99,9 @@ final class strip {
     /** @var string[] The learning view's kinds, one counter per day each (decision 4). */
     public const KINDS = ['gradedsoon', 'graded', 'todo', 'late', 'event', 'done'];
 
+    /** @var string[] The learning kinds still due: what becomes late, or closes, when its time passes. */
+    public const OPEN_KINDS = ['gradedsoon', 'graded', 'todo'];
+
     /** @var string[] The teaching view's kinds: grading due today or tomorrow, grading, a class deadline, an event. */
     public const TEACHING_KINDS = ['gradesoon', 'grade', 'class', 'event'];
 
@@ -134,7 +139,7 @@ final class strip {
      * @return array The payload (see the class docblock).
      */
     public static function get(int $userid, int $now, int $signin, \DateTimeZone $tz): array {
-        return self::entry($userid, $now, $signin, $tz)['payload'];
+        return self::payload(self::entry($userid, $now, $signin, $tz), $now, $tz);
     }
 
     /**
@@ -155,7 +160,7 @@ final class strip {
      */
     public static function counts(int $userid, int $now, int $signin, \DateTimeZone $tz): array {
         $entry = self::entry($userid, $now, $signin, $tz, false);
-        $payload = $entry['payload'];
+        $payload = self::payload($entry, $now, $tz);
         $past = calendar_cache::is_complete($entry);
         // The source the entry was built under, not the setting now: a hit is always the current source.
         $grading = ($entry['grading'] ?? '') === grading::SOURCE_TRACKER;
@@ -176,6 +181,84 @@ final class strip {
                     + self::gate_lists($entry, 'teaching'),
             ],
         ];
+    }
+
+    /**
+     * An entry's payload as it stands now: a deadline that passed since the build is late, or gone if it closed.
+     *
+     * The build counted it as due and the entry lives up to TTL, so the counters are moved here, on every read
+     * and never in the stored entry ({@see complete()} adds the past to what was built). No read. A course id
+     * stays among its day's when its only item left: a course lit with nothing on that day, until TTL.
+     *
+     * @param array $entry A fresh entry from {@see entry()}.
+     * @param int $now Unix time to treat as now.
+     * @param \DateTimeZone $tz The user's timezone.
+     * @return array The payload.
+     */
+    public static function payload(array $entry, int $now, \DateTimeZone $tz): array {
+        $payload = $entry['payload'];
+        $passed = array_filter($entry['passing'] ?? [], fn(array $item): bool => $item['time'] < $now);
+        if (!$passed) {
+            return $payload;
+        }
+        $days = self::unfinish($payload['views']['learning']['days']);
+        foreach ($passed as $item) {
+            $day = $item['day'];
+            $days[$day][$item['kind']]--;
+            $days[$day]['weight'] -= $item['weight'];
+            if (self::still_open($item['eventtype'], $item['cutoff'], $now)) {
+                self::add($days, 'learning', $day, 'late', self::weight('late', null, false, $now), $item['courseid'], 0);
+            } else if (array_sum(array_intersect_key($days[$day], array_flip(self::KINDS))) === 0) {
+                unset($days[$day]);
+            }
+        }
+        $payload['views']['learning'] = self::finish($days, 'learning', self::window($now, $tz));
+
+        return $payload;
+    }
+
+    /**
+     * Whether an activity takes work after an action event of it has passed: late if so, over if not.
+     *
+     * What core's callbacks decide from the same facts, for a moment without asking them. Every core activity
+     * that names an event 'close' (quiz, lesson, choice, feedback, data, SCORM) refuses work from it on, and an
+     * assignment from its cut-off date; the others go on. An activity outside core is read by the same name.
+     *
+     * @param string $eventtype The event's type.
+     * @param int $cutoff The assignment's cut-off date, 0 for none.
+     * @param int $now Unix time to treat as now, after the event.
+     * @return bool
+     */
+    public static function still_open(string $eventtype, int $cutoff, int $now): bool {
+        return $eventtype !== 'close' && ($cutoff === 0 || $cutoff >= $now);
+    }
+
+    /**
+     * The learner's open work whose time can pass while the entry is served, for {@see payload()}.
+     *
+     * @param array $items The items compute() counted.
+     * @param int $now The build instant.
+     * @return array List of time, day, kind, weight, courseid, eventtype and cutoff.
+     */
+    private static function passing(array $items, int $now): array {
+        $passing = [];
+        foreach ($items as $item) {
+            $time = (int) $item['row']->sorttime;
+            if (!in_array($item['kind'], self::OPEN_KINDS, true) || $time >= $now + calendar_cache::TTL) {
+                continue;
+            }
+            $passing[] = [
+                'time' => $time,
+                'day' => $item['day'],
+                'kind' => $item['kind'],
+                'weight' => $item['weight'],
+                'courseid' => $item['courseid'],
+                'eventtype' => (string) $item['row']->eventtype,
+                'cutoff' => (int) $item['row']->cutoffdate,
+            ];
+        }
+
+        return $passing;
     }
 
     /**
@@ -237,6 +320,8 @@ final class strip {
         string $firstday,
         bool $whole = true
     ): array {
+        // Read before the build: a role changed while it runs leaves the entry under the old value, refused.
+        $capgen = capability_generation::current();
         $built = self::compute($userid, $now, $tz, $whole);
         $entry = calendar_cache::entry(
             $built['payload'],
@@ -250,7 +335,10 @@ final class strip {
             $built['grading'],
             current_language(),
             $built['upcoming'],
-            $built['events']
+            $built['events'],
+            $built['until'],
+            $capgen,
+            $built['passing']
         );
         calendar_cache::set($userid, $entry);
 
@@ -262,11 +350,14 @@ final class strip {
      *
      * The part: the deferred grading candidates counted ({@see grading::source()}), the past through
      * core's vault, and the days off. The past runs to the instant the counted part started from,
-     * the entry's build time, not to now: a deadline that passed in between is still counted as the
-     * future part counted it, and never twice. The candidates carry their module context's preload
+     * the entry's build time, not to now: a deadline that passed in between was counted by the future
+     * part, which {@see payload()} serves as late, so it is never counted twice. The candidates carry
+     * their module context's preload
      * columns, its path rebuilt from the course layer's current entry, and mod/assign:grade is asked
      * again under it, so a course moved or a capability lost since the build counts no grading work;
-     * the capability checks read nothing. Reads: the course layer's misses (none while it is warm),
+     * the capability checks read nothing. A course hidden or being deleted since the count contributes
+     * neither grading work nor past work ({@see visible_courses()}, the rule of a stored day too; re-audit
+     * 2026-12-07, R-02). Reads: the course layer's misses (none while it is warm),
      * those of grading_groups() and of the grading source when there are candidates, past(), and
      * days_off::read().
      *
@@ -292,9 +383,12 @@ final class strip {
             [$day, $kind, $weight] = [$item['day'], $item['kind'], $item['weight']];
             self::add($views['teaching'], 'teaching', $day, $kind, $weight, $item['courseid'], $item['waiting']);
         }
-        if ($sets['learning'] && in_array('deadlines', config::calendar_sources(), true)) {
-            $groupids = self::groups_in($sets['groups'], $sets['learning']);
-            foreach (self::past($userid, $sets['learning'], $groupids, $window['from'], $built - 1, $tz) as $item) {
+        // The entry's learning set was decided at the count, and core's vault asks no course whether it is
+        // visible: a course hidden or being deleted since then contributes no past work.
+        $learning = $sets['learning'] ? self::visible_courses($sets['learning']) : [];
+        if ($learning && in_array('deadlines', config::calendar_sources(), true)) {
+            $groupids = self::groups_in($sets['groups'], $learning);
+            foreach (self::past($userid, $learning, $groupids, $window['from'], $built - 1, $tz) as $item) {
                 $weight = self::weight($item['kind'], null, false, $built);
                 self::add($views['learning'], 'learning', $item['day'], $item['kind'], $weight, $item['courseid'], 0);
             }
@@ -342,7 +436,9 @@ final class strip {
         $courses = course_meta::get_many(array_column($deferred, 'courseid'));
         foreach ($deferred as $fact) {
             $course = $courses[(int) $fact['courseid']] ?? null;
-            if ($course === null) {
+            // The count deferred the candidate while its course was visible; a hide since then (course_updated
+            // drops the course layer's entry, never this user's) names no grading work of it.
+            if ($course === null || !self::names_course($course)) {
                 continue;
             }
             // A module context's path is its course's plus its own id. The course entry is kept current by
@@ -528,12 +624,13 @@ final class strip {
     }
 
     /**
-     * The entry a NEW day may be built from: the fresh entry, or a rebuilt one when its sets are stale.
+     * The entry a day may be served or built from: the fresh entry, or a rebuilt one when its sets are stale.
      *
      * A fresh entry is trusted for TTL, but the enrolments and group memberships behind its course and
-     * group sets can change inside that time, and a day built from stale sets would list the course-level
-     * and group events of a course or group the user has left (core's api::get_events() does not check
-     * enrolment). So, only when a day is about to be built, the sets are compared with recorded facts:
+     * group sets can change inside that time, and a day built from stale sets, or stored under them, would
+     * list the course-level and group events of a course or group the user has left (core's
+     * api::get_events() does not check enrolment). So, whenever a day or Up next is asked for, the sets are
+     * compared with recorded facts:
      * the inventory stamp the entry was built under against the current one (enrolments and completions,
      * one read: the stamp statement itself, {@see inventory::stamp()}), and the entry's group set against
      * groups() over the entry's own courses (one read). Either difference rebuilds the entry whole, the
@@ -545,17 +642,19 @@ final class strip {
      * The stamp's last access is compared only for a bounded set ({@see self::stamp_compared()}): it moves
      * on every course visit, and an unbounded set does not depend on it.
      *
-     * Residual: the strip's counts (numbers and course ids, never names) and the days already opened
-     * are served from the entry as they were until TTL or until the next day opening finds a difference;
-     * a hidden-course or role change is not in the stamp or the group set and reaches the
-     * sets only at the next rebuild, and so does a visit's recency in an item's weight.
+     * What the stamp cannot see is refused elsewhere, for every door (ADR-014 amendment 16): an enrolment
+     * that ends or starts with no write by the entry's until ({@see until()}), a role definition or
+     * override by its capability generation ({@see calendar_cache::is_fresh()}), a hidden course by the
+     * learning events' filter and the stored days' ({@see visible_courses()}). Residual: the strip's counts
+     * (numbers and course ids, never names) keep a hidden course's items until TTL or the next rebuild, and
+     * so does a visit's recency in an item's weight.
      *
      * @param int $userid The current user.
      * @param array $entry A fresh entry from {@see entry()}.
      * @param int $now Unix time to treat as now.
      * @param int $signin The sign-in marker, $USER->currentlogin.
      * @param \DateTimeZone $tz The user's timezone.
-     * @return array The entry to build the day from.
+     * @return array The entry to serve or build the day from; a rebuilt one holds no day.
      */
     public static function revalidated(int $userid, array $entry, int $now, int $signin, \DateTimeZone $tz): array {
         $stamp = inventory::stamp($userid);
@@ -666,7 +765,7 @@ final class strip {
      *     the grading source the build counted under (tracker or core), which the entry records; and
      *     upcoming: per view, the counted deadline times of today and tomorrow from $now on ({@see upcoming()});
      *     and events: per view, the standard events of today and tomorrow not over at $now, as [start, end]
-     *     pairs ({@see events()}).
+     *     pairs ({@see events()}); and until: the first enrolment instant after $now ({@see until()}).
      */
     public static function compute(int $userid, int $now, \DateTimeZone $tz, bool $whole = true): array {
         self::require_core();
@@ -779,7 +878,74 @@ final class strip {
             'grading' => $gradingsource,
             'upcoming' => $upcoming,
             'events' => $events,
+            'passing' => self::passing($items, $now),
+            'until' => self::until($inventory, $now),
         ];
+    }
+
+    /**
+     * The first instant after $now at which one of the user's enrolment rows starts or ends, 0 when none.
+     *
+     * An enrolment whose timeend passes, or whose timestart arrives, changes who may read a course's events
+     * (local_unlistedcourses' relationship: ended at timeend, active from timestart), and core writes nothing
+     * then: no event, no timemodified, so the inventory stamp does not move ({@see revalidated()}). The entry
+     * records this instant and is refused from it on ({@see calendar_cache::is_fresh()}), whichever door
+     * reads it. Every row of the inventory counts, a superset of the rows behind the sets (an archived
+     * course's row too): an instant that would have changed nothing costs one rebuild. No read: the rows are
+     * the ones the build already holds.
+     *
+     * @param array $inventory An inventory entry ({@see inventory::get()}).
+     * @param int $now The build instant.
+     * @return int Unix time, or 0.
+     */
+    public static function until(array $inventory, int $now): int {
+        $until = 0;
+        foreach ($inventory['rows'] ?? [] as $row) {
+            foreach ([(int) $row[inventory::TIMESTART], (int) $row[inventory::TIMEEND]] as $instant) {
+                if ($instant > $now && ($until === 0 || $instant < $until)) {
+                    $until = $instant;
+                }
+            }
+        }
+
+        return $until;
+    }
+
+    /**
+     * Of the given courses, those the strip may name an item of: strictly visible and not being deleted.
+     *
+     * The rule strip::courses() applies in SQL at a build (c.visible = 1, for every viewer, ADR-028), asked
+     * again of the course layer for a learning day's events ({@see day::learning_kept()}, shared by get_day
+     * and get_soon) and for a stored day's items ({@see day::get()}), because the entry's sets outlive a
+     * hide: core's course_updated drops the course layer's entry, never the user's (ADR-001), and core's
+     * calendar vault does not ask whether a course is visible. Strict visible, never visible_to(): a viewer
+     * with viewhiddencourses gets no more here than strip::courses() gave the sets. Reads: none while the
+     * course layer holds the courses (strip::courses() warms it at the build), one statement for the misses,
+     * which a hide's own delete makes.
+     *
+     * @param int[] $courseids Course ids.
+     * @return int[] The ids kept, as a list.
+     */
+    public static function visible_courses(array $courseids): array {
+        $kept = [];
+        foreach (course_meta::get_many($courseids) as $id => $course) {
+            if (self::names_course($course)) {
+                $kept[] = (int) $id;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Whether the strip may name an item of a course: the one rule of {@see visible_courses()}, for a caller
+     * that holds the course layer's entry already ({@see deferred_grading()}).
+     *
+     * @param array $course An entry from course_meta::get_many().
+     * @return bool Strictly visible and not being deleted.
+     */
+    private static function names_course(array $course): bool {
+        return (int) $course['visible'] === 1 && !course_meta::is_being_deleted($course);
     }
 
     /**
@@ -1210,8 +1376,9 @@ final class strip {
      * Sources ({@see config::CALENDAR_SOURCES}): without deadlines branch one is not run; branch
      * two keeps activity events when course is on and the non-activity events whose eventtype is
      * among the other sources. Category events are asked for only with category ids, and kept only
-     * when their category is visible: core's day view asks is_uservisible(), whose
-     * viewhiddencategories exception the strip does not make (as it makes none for courses).
+     * when their category is visible, a prefilter that fails closed: collect() then asks core's whole
+     * rule, viewcourselist included ({@see listable_categories()}), whose viewhiddencategories
+     * exception this statement does not make (as it makes none for courses).
      *
      * Index: event (groupid, courseid, categoryid, visible, userid) for the course, group and
      * category filters and event (userid) for the personal one, as E1 measured on both
@@ -1278,7 +1445,7 @@ final class strip {
      *
      * @param string $p The branch's parameter prefix.
      * @param string $sortcolumn timesort or timestart.
-     * @param string $facts The completion, grade item and criterion columns, or NULLs.
+     * @param string $facts The completion, grade item, criterion and cut-off date columns, or NULLs.
      * @return array [SQL from SELECT to the last shared join, parameters].
      */
     private static function branch_head(string $p, string $sortcolumn, string $facts): array {
@@ -1353,7 +1520,7 @@ final class strip {
         [$head, $params] = self::branch_head(
             'a',
             'timesort',
-            'cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid'
+            'cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, asg.cutoffdate'
         );
         [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'ac');
         [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'ag', true, -1);
@@ -1370,6 +1537,7 @@ final class strip {
             'agradingdue' => self::GRADINGDUE,
             'agradingdue2' => self::GRADINGDUE,
             'auser' => $userid,
+            'aassign' => 'assign',
         ];
         $sql = "{$head}
              LEFT JOIN {course_modules_completion} cmc ON cmc.userid = :acmcuser AND cmc.coursemoduleid = cm.id
@@ -1378,6 +1546,7 @@ final class strip {
                                        AND gi.itemnumber = 0 AND gi.gradetype <> :agradenone
              LEFT JOIN {course_completion_criteria} ccc ON ccc.course = cm.course AND ccc.criteriatype = :acrittype
                                                        AND ccc.moduleinstance = cm.id
+             LEFT JOIN {assign} asg ON e.modulename = :aassign AND asg.id = e.instance
                  WHERE e.visible = 1 AND e.type = :atype AND e.timesort >= :afrom AND e.timesort < :ato
                    AND (e.timesort >= :anow OR e.eventtype = :agradingdue)
                    AND (mo.id IS NULL OR mo.visible = 1)
@@ -1422,7 +1591,11 @@ final class strip {
         if (!$types && !$activities) {
             return null;
         }
-        [$head, $params] = self::branch_head('s', 'timestart', 'NULL AS completionstate, NULL AS gradeitemid, NULL AS criterionid');
+        [$head, $params] = self::branch_head(
+            's',
+            'timestart',
+            'NULL AS completionstate, NULL AS gradeitemid, NULL AS criterionid, NULL AS cutoffdate'
+        );
         [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'sc');
         [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'sg', true, -1);
         [$tin, $tparams] = $DB->get_in_or_equal($teachingids, SQL_PARAMS_NAMED, 'st', true, -1);
@@ -1491,7 +1664,8 @@ final class strip {
      *   reads it), to do without a grade item, graded otherwise, graded and due soon on today's
      *   or tomorrow's date; in a teaching course it is a class deadline, informational, never
      *   through the callbacks (decision 11);
-     * - a standard event is an event of its course's view, or of both views without one;
+     * - a standard event is an event of its course's view, or of both views without one; a category
+     *   event only where the viewer may see the category's items ({@see listable_categories()});
      * - visibility is core's uservisible ({@see \core_course\cm_info::update_user_visible()},
      *   course/classes/cm_info.php:1500-1540 and :1665) for every row with a course module:
      *   mod/<modname>:view at the module context, dropped without it (can_view_module());
@@ -1573,6 +1747,10 @@ final class strip {
             }
             $candidates[] = ['row' => $row, 'role' => $role, 'teacher' => $isteaching, 'context' => $context, 'view' => $view];
         }
+
+        // A category event: core's calendar shows it only where the viewer may see the category's items
+        // (can_view_category(), through calendar_get_view()'s filter); the statement asked visible alone.
+        $candidates = self::listable_categories($candidates, $userid);
 
         // Visibility: the view capability and the teacher's rule per row, then the rows restricted by
         // their own or their section's availability asked of modinfo in one pass.
@@ -1677,6 +1855,46 @@ final class strip {
         }
 
         return [$items, $cut, $deferred];
+    }
+
+    /**
+     * The candidates without the category events whose category the viewer may not see the items of.
+     *
+     * A category event (an event category and no course module) is kept only when
+     * {@see category_meta::lists_courses()} holds at its category: visible or viewhiddencategories, and
+     * moodle/category:viewcourselist, the rule core's calendar asks (core_course_category::is_uservisible())
+     * and the open-courses line asks ({@see \block_compass\local\news}). The statement's cat.visible = 1 stays
+     * as a prefilter that fails closed. Reads: the category layer, nothing while it is warm, one statement
+     * for its misses, and only when a category event is among the rows.
+     *
+     * @param array $candidates collect()'s candidates, each with its row.
+     * @param int $userid The current user.
+     * @return array The candidates kept, keys preserved.
+     */
+    private static function listable_categories(array $candidates, int $userid): array {
+        $ids = [];
+        foreach ($candidates as $candidate) {
+            $row = $candidate['row'];
+            if ($row->cmid === null && (int) ($row->eventcategoryid ?? 0) > 0) {
+                $ids[(int) $row->eventcategoryid] = (int) $row->eventcategoryid;
+            }
+        }
+        if (!$ids) {
+            return $candidates;
+        }
+        $categories = category_meta::get_many($ids);
+        foreach ($candidates as $i => $candidate) {
+            $row = $candidate['row'];
+            $categoryid = (int) ($row->eventcategoryid ?? 0);
+            if ($row->cmid !== null || $categoryid <= 0) {
+                continue;
+            }
+            if (!isset($categories[$categoryid]) || !category_meta::lists_courses($categories[$categoryid], $userid)) {
+                unset($candidates[$i]);
+            }
+        }
+
+        return $candidates;
     }
 
     /**
@@ -1938,11 +2156,17 @@ final class strip {
      * still open. Every other past action event is dropped, or counted done when completion
      * recorded it: one statement over the remaining events' course modules, only when there are
      * any. gradingdue is skipped: grading work comes from the counted statement.
+     * The vault finds a learner's own override by the user, not by the course ids: core stores it with
+     * no course (quiz_update_events(), lesson_update_events(), an assignment's extension) and gives it its
+     * module's course afterwards (event_abstract_factory). So an event counts only when its course is 0,
+     * the site, or one of $courseids, the rule of {@see day::readable()} (audit 2026-12-07, round 3,
+     * N-01). Whether the activity is uservisible and its course viewable is core's own bail-out check
+     * (container.php), asked before the event exists; the plugin does not ask it again.
      * Index (the completion read): course_modules_completion unique (userid, coursemoduleid).
      * Bound: the ids asked.
      *
      * @param int $userid The current user.
-     * @param int[] $courseids The learning courses; SITEID is added here.
+     * @param int[] $courseids The learning courses, as the caller narrowed them; SITEID is added here.
      * @param int[] $groupids The user's groups in them.
      * @param int $from First instant, inclusive.
      * @param int $to Last instant, inclusive (the vault's timesort upper bound is <=).
@@ -1969,6 +2193,7 @@ final class strip {
             true,
             true
         );
+        $named = array_flip(array_map('intval', $courseids));
         $items = [];
         $pending = [];
         foreach ($events as $event) {
@@ -1976,6 +2201,9 @@ final class strip {
                 continue;
             }
             $courseid = $event->get_course() ? (int) $event->get_course()->get('id') : 0;
+            if ($courseid !== 0 && $courseid !== (int) SITEID && !isset($named[$courseid])) {
+                continue;
+            }
             $day = self::local_day($event->get_times()->get_sort_time()->getTimestamp(), $tz);
             if ($event instanceof action_event_interface && $event->get_action()->is_actionable()) {
                 $items[] = ['day' => $day, 'kind' => 'late', 'courseid' => $courseid];

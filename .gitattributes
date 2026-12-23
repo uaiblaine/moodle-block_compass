@@ -22,6 +22,7 @@
 /mutations             export-ignore
 /phpcs.xml             export-ignore
 /.mdlshield            export-ignore
+/.mdl-ci.yml           export-ignore
 # The development build: core's X.dev.js twin of every per-file output and every source map. A site
 # serves them only with developer debugging (the ESM route asks for X.dev.js when the revision is -1)
 # and falls back to X.js when the twin is absent (import_map::resolve_candidate_path()), so the
