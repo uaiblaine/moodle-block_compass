@@ -170,7 +170,7 @@ final class filter_line_rules_test extends basic_testcase {
         $line = $this->source('FilterLine.tsx');
         $field = $this->slice($line, '<input', '/>');
 
-        $this->assertStringContainsString('role="combobox searchbox"', $field);
+        $this->assertStringContainsString('role="combobox "', $field);
         $this->assertStringNotContainsString(' role="combobox"', $field, 'core drives this field too');
         $this->assertStringContainsString('aria-autocomplete="list"', $field);
         $this->assertStringContainsString('aria-expanded={listshown}', $field);

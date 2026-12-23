@@ -33,7 +33,8 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
   next midnight was listed a day early, and the strip and the open-for-enrolment band reached an hour too far; where it
   repeats it (the Azores, Havana) today, or a strip or band beginning that day, lost its first hour.
 - **Enter in the course search with no suggestion highlighted no longer throws.** Core's own combobox handler drove
-  the field beside the block's; it now leaves it alone.
+  the field beside the block's; it now leaves it alone. The way it is told to passes the accessibility checker Moodle
+  ships.
 
 ## Unreleased (2026100560)
 
