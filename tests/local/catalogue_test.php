@@ -152,6 +152,10 @@ final class catalogue_test extends \advanced_testcase {
         $this->assertNotContains((int) $before->id, $this->ids($entry));
         $this->assertNotContains((int) $after->id, $this->ids($entry));
         $this->assertNotContains((int) $rolling->id, $this->ids($entry), 'A rolling course never counts.');
+
+        // At ten in the evening it is the next day in UTC, and still this one here.
+        $evening = $this->uncapped($this->now() + 10 * HOURSECS);
+        $this->assertSame(['2026-10-22', '2026-11-28'], [$evening['from'], $evening['to']]);
     }
 
     /**
