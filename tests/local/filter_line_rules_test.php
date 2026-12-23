@@ -525,16 +525,55 @@ final class filter_line_rules_test extends basic_testcase {
             $keys
         );
         $this->assertStringContainsString(
-            "if (searching && event.target === field.current && query === '') {\n                setSearching(false);",
+            "if (searching && event.target === field.current && query === '') {\n                foldSearch();",
             $line,
             'an empty field stays open when the focus leaves it'
         );
         $this->assertMatchesRegularExpression(
-            "/if \\(next \\|\\| query === ''\\) \\{\\s*setSearching\\(false\\);/",
+            "/if \\(next \\|\\| query === ''\\) \\{\\s*foldSearch\\(\\);/",
             $line,
             'a field with text closes when the focus goes to nothing (another window, a press on what takes no focus)'
         );
         $this->assertStringContainsString("if (hassearch && !open && term !== '') {", $line, 'a text in force has no chip');
+    }
+
+    /**
+     * A press never moves the list under the pointer: the search it makes the reader leave folds as the click arrives.
+     *
+     * The fold brings the text's chip in under the bar and moves the bar's own controls, so between the press and
+     * the release it put another element under the pointer, and the browser gave the click to neither. Both ways a
+     * press leaves the search (the document's listener and the blur) go through foldSearch(), which waits; Escape, a
+     * chosen course and the bar's own buttons call closeSearch() on their key or their click. The behaviour is in
+     * js/esm/tests/FilterLine.test.tsx; this holds the source, on every leg.
+     *
+     * Changes that must make it fail: a way of leaving that folds at once, a press that ends with the release (a tap
+     * is aimed after it), a press that never ends (a drag, a scroll, a context menu), the Tab key waiting for a
+     * pointer, a fold that outlives the search being asked for again.
+     *
+     * @return void
+     */
+    public function test_a_press_that_leaves_the_search_folds_it_with_its_click(): void {
+        $line = $this->source('FilterLine.tsx');
+        $this->assertMatchesRegularExpression('/afterPress\(\(\) => setSearching\(false\)\);/', $line);
+        $this->assertSame(2, substr_count($line, 'setSearching(false)'), 'only foldSearch() and closeSearch() fold the field');
+        $this->assertStringContainsString('setSearching(false);', $this->slice($line, 'const closeSearch = ', 'const choose'));
+        $outside = $this->slice($line, 'const pointerdown = ', 'const keydown = ');
+        $this->assertStringContainsString('foldSearch();', $outside, 'the press outside');
+        $this->assertStringNotContainsString('closeSearch(', $outside, 'the press outside folds at once');
+        $blur = $this->slice($line, 'const focusout = ', "\n    };\n");
+        $this->assertSame(2, substr_count($blur, 'foldSearch();'), 'the blur, onto the bar and out of it');
+        $this->assertStringNotContainsString('closeSearch(', $blur, 'the blur folds at once');
+        $this->assertStringContainsString('forget();', $this->slice($line, 'const openSearch = ', 'const foldSearch'));
+
+        $press = $this->source('press.ts');
+        $this->assertMatchesRegularExpression('/if \(!pressed\.current\) \{\s*change\(\);\s*return;/', $press);
+        $up = $this->slice($press, 'const pointerup = ', '};');
+        $this->assertStringContainsString('window.setTimeout(end, CLICK_WAIT);', $up, 'the release ends the press');
+        $this->assertMatchesRegularExpression('/const CLICK_WAIT = ([4-9]\d\d);/', $press, 'shorter than a double tap');
+        foreach (['click', 'contextmenu', 'pointercancel'] as $event) {
+            $this->assertStringContainsString("document.addEventListener('{$event}', end, true);", $press);
+        }
+        $this->assertMatchesRegularExpression("/if \\(event\\.key === 'Tab'\\) \\{\\s*end\\(\\);/", $press, 'Tab waits');
     }
 
     /**
