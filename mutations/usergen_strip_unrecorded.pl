@@ -1,1 +1,1 @@
-s/\$generation = calendar_cache::generation\(\$userid\);/\$generation = '';/;
+s/\$mark = calendar_cache::begin\(\$userid\);/\$mark = '';/;

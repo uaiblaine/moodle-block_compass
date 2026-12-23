@@ -1,1 +1,1 @@
-s/\$generation = news_cache::generation\(\$userid\);/\$generation = '';/;
+s/\$mark = news_cache::begin\(\$userid\);/\$mark = '';/;

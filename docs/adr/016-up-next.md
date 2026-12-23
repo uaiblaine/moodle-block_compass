@@ -133,6 +133,11 @@ clock (decision 5), re-evaluated once a minute:
   mirrors). It opens when:
   - a deadline time is in `[now, now + horizon]`; or
   - an event pair has start ≤ now + horizon and end > now.
+    *Amended on 2026-12-23:* for an event longer than 24 hours the pair's end is the end of the day it starts
+    (`strip::on_until()`), and both views' answers drop it from then on. A term-long event is not something about
+    to happen: with its real end the gate stayed open, and a request went out, at every page view for weeks, and
+    it held the first of the two rows ahead of today's deadline. An appointment of up to 24 hours keeps the ladder's
+    "now" until it ends, past midnight too. The strip and the day card still show the long event on each of its days.
 
   Otherwise the client sets one timer to the earliest instant the gate would open, and asks then if
   the page is still open and visible.
@@ -169,7 +174,7 @@ clock (decision 5), re-evaluated once a minute:
   that could throw when the calendar or `calendar_soon` is off.
 - **Range**: to `max(end of today, now + horizon)`, from:
   - **teaching:** today's first instant, so an event that started this morning and is still on is
-    found. One that started yesterday is not (recorded limit).
+    found, and since ADR-014 amendment 20 one that started yesterday too.
   - **learning:** now (corrected in stage 13a). Core's vault matches `timestart >= from OR
     timestart + timeduration > from` (`event_vault::timefield_pagination_from()`, `withduration`),
     which is the time rule's open set itself, events in progress included whenever they started.

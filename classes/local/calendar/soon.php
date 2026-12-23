@@ -262,7 +262,7 @@ final class soon {
         $open = [];
         foreach ($kept as $tuple) {
             $event = $tuple[0];
-            $time = self::learning_time($event, $tuple[2], $now);
+            $time = self::learning_time($event, $tuple[2], $now, $tz);
             if ($time !== null) {
                 $open[] = ['time' => $time, 'id' => (int) $event->get_id(), 'value' => $tuple];
             }
@@ -283,19 +283,20 @@ final class soon {
      *
      * An entity with an action is an action event whose callback found it actionable (day::kind()
      * kept nothing else with an action): open from its sort time on, so kept while that is now or
-     * later. Any other kept entity is a standard event (kind event), ordered by its start. It needs no
-     * check of its own: the learning range starts at now, and core's vault selected it by
-     * timestart + timeduration > now and timestart <= to (event_vault::timefield_pagination_from()
-     * and timefield_pagination_to()), so it is on now or starts inside the range. A late item, an
+     * later. Any other kept entity is a standard event (kind event), ordered by its start: core's vault
+     * selected it from now on (event_vault::timefield_pagination_from(), withduration), so it starts inside the
+     * range or is on now, which for one longer than a day ends with its first day
+     * ({@see strip::on_until()}). A late item, an
      * action due before now (day::kind()), would fall to the sort-time rule as well; the kind check
      * says it is never a row.
      *
      * @param event_interface $event The event.
      * @param string $kind Its kind from day::learning_kept().
      * @param int $now Unix time to treat as now.
+     * @param \DateTimeZone $tz The user's timezone.
      * @return int|null
      */
-    private static function learning_time(event_interface $event, string $kind, int $now): ?int {
+    private static function learning_time(event_interface $event, string $kind, int $now, \DateTimeZone $tz): ?int {
         if ($kind === 'late' || $kind === 'done') {
             return null;
         }
@@ -306,10 +307,11 @@ final class soon {
             return $sort >= $now ? $sort : null;
         }
 
-        // A standard event here has not ended: the learning range starts at now, and core's vault keeps
-        // only timestart + timeduration > from (event_vault::timefield_pagination_from(), withduration),
-        // so no end check of ours could ever drop one (the stage 13a sweep found it held by no test).
-        return $times->get_start_time()->getTimestamp();
+        $start = $times->get_start_time()->getTimestamp();
+
+        return strip::on_until($start, $times->get_end_time()->getTimestamp() - $start, $tz) > $now || $start >= $now
+            ? $start
+            : null;
     }
 
     /**
@@ -344,7 +346,7 @@ final class soon {
         }
         $open = [];
         foreach ($kept as $item) {
-            $time = self::teaching_time($item, $now);
+            $time = self::teaching_time($item, $now, $tz);
             if ($time !== null) {
                 $open[] = ['time' => $time, 'id' => (int) $item['row']->id, 'value' => $item];
             }
@@ -368,20 +370,21 @@ final class soon {
      * The time a teaching item is ordered by, or null when the time rule drops it.
      *
      * Grading work (grade, gradesoon) and a class deadline (class) are action events, their time the
-     * row's timesort; an event is a standard event, its start the row's timestart and its end that
-     * plus the row's timeduration. day::teaching_kept() already bounds the item to the range.
+     * row's timesort; an event is a standard event, its start the row's timestart, on until
+     * {@see strip::on_until()}. day::teaching_kept() already bounds the item to the range.
      *
      * @param array $item An item from day::teaching_kept().
      * @param int $now Unix time to treat as now.
+     * @param \DateTimeZone $tz The user's timezone.
      * @return int|null
      */
-    private static function teaching_time(array $item, int $now): ?int {
+    private static function teaching_time(array $item, int $now, \DateTimeZone $tz): ?int {
         $sort = (int) $item['row']->sorttime;
         if ($item['kind'] !== 'event') {
             return $sort >= $now ? $sort : null;
         }
 
-        return $sort + (int) $item['row']->timeduration > $now ? $sort : null;
+        return strip::on_until($sort, (int) $item['row']->timeduration, $tz) > $now ? $sort : null;
     }
 
     /**
