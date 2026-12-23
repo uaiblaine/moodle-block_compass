@@ -1118,7 +1118,10 @@ const FilterLine = (props: FilterLineProps) => {
                     id={fieldid}
                     placeholder={labels.searchplaceholder}
                     autoComplete="off"
-                    role="combobox"
+                    // The trailing space is on purpose: theme_boost/aria drives every [role="combobox"] with a key and a
+                    // click handler of its own, and does not match this value. A browser and axe read the same role;
+                    // a second token ("combobox searchbox") would do for core, but axe reports it as critical.
+                    role="combobox "
                     aria-autocomplete="list"
                     aria-expanded={listshown}
                     aria-controls={listid}

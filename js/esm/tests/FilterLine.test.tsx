@@ -225,3 +225,35 @@ describe('block_compass/FilterLine: leaving the search', () => {
         expect(document.activeElement).toBe(field());
     });
 });
+
+describe('block_compass/FilterLine: the search and core\'s own combobox handler', () => {
+    /** How theme_boost/aria finds the comboboxes it drives (theme/boost/amd/src/aria.js, comboboxFix()). */
+    const CORE = '[role="combobox"][aria-controls]:not([aria-haspopup=dialog])';
+
+    it('is a combobox core does not drive, so Enter with nothing highlighted is left to the line', () => {
+        const core: string[] = [];
+        const listen = (event: KeyboardEvent): void => {
+            if ((event.target as HTMLElement).matches(CORE)) {
+                core.push(event.key);
+            }
+        };
+        document.addEventListener('keydown', listen, true);
+        openOn(<Page text="ca" />);
+
+        // The control: the selector finds a plain combobox, in the same document.
+        const plain = document.createElement('input');
+        plain.setAttribute('role', 'combobox');
+        plain.setAttribute('aria-controls', 'nothing');
+        document.body.append(plain);
+        fireEvent.keyDown(plain, {key: 'Enter'});
+        expect(core).toEqual(['Enter']);
+        plain.remove();
+
+        ['Enter', 'ArrowDown', 'ArrowUp', 'Escape'].forEach((key) => fireEvent.keyDown(field(), {key}));
+        document.removeEventListener('keydown', listen, true);
+
+        expect(core).toEqual(['Enter']);
+        expect(field().getAttribute('aria-controls')).not.toBeNull();
+        expect(field().getAttribute('aria-expanded')).toBe('false');
+    });
+});

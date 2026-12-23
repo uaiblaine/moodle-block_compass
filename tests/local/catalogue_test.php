@@ -152,6 +152,50 @@ final class catalogue_test extends \advanced_testcase {
         $this->assertNotContains((int) $before->id, $this->ids($entry));
         $this->assertNotContains((int) $after->id, $this->ids($entry));
         $this->assertNotContains((int) $rolling->id, $this->ids($entry), 'A rolling course never counts.');
+
+        // At ten in the evening it is the next day in UTC, and still this one here.
+        $evening = $this->uncapped($this->now() + 10 * HOURSECS);
+        $this->assertSame(['2026-10-22', '2026-11-28'], [$evening['from'], $evening['to']]);
+    }
+
+    /**
+     * On a day whose clock skips midnight, the band and the next midnight are still whole days.
+     *
+     * Cairo, 2026-04-24, which begins at 01:00. Control: the zone does skip it.
+     *
+     * @return void
+     */
+    public function test_the_band_of_a_day_without_a_midnight_is_whole_days(): void {
+        $tz = new \DateTimeZone('Africa/Cairo');
+        $at = fn(string $date): \DateTimeImmutable => new \DateTimeImmutable($date . ' 00:00:00', $tz);
+        $this->assertSame('01:00', $at('2026-04-24')->format('H:i'), 'control: the clock skips midnight');
+
+        $band = catalogue::band($at('2026-04-24')->getTimestamp() + HOURSECS, 7, 30, $tz);
+
+        $this->assertSame($at('2026-04-17')->getTimestamp(), $band['from']);
+        $this->assertSame($at('2026-05-25')->getTimestamp(), $band['to']);
+        $this->assertSame($at('2026-04-25')->getTimestamp(), $band['midnight']);
+    }
+
+    /**
+     * On a day whose clock repeats midnight, the band begins at the first of the two.
+     *
+     * The Azores on 2026-10-25 and Havana on 2024-11-03, asked at noon with no day back. Control: midnight comes twice.
+     *
+     * @return void
+     */
+    public function test_the_band_of_a_day_with_two_midnights_begins_at_the_first(): void {
+        foreach (['Atlantic/Azores' => '2026-10-25', 'America/Havana' => '2024-11-03'] as $zone => $date) {
+            $tz = new \DateTimeZone($zone);
+            $first = (new \DateTimeImmutable($date . ' 00:00:00', $tz))->getTimestamp();
+            $second = (new \DateTimeImmutable('@' . ($first + HOURSECS)))->setTimezone($tz);
+            $this->assertSame($date . ' 00:00', $second->format('Y-m-d H:i'), $zone . ': control');
+
+            $band = catalogue::band($first + 13 * HOURSECS, 0, 0, $tz);
+
+            $this->assertSame([$first, $first + 25 * HOURSECS], [$band['from'], $band['to']], $zone);
+            $this->assertSame($first + 25 * HOURSECS, $band['midnight'], $zone);
+        }
     }
 
     /**

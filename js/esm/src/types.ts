@@ -446,6 +446,8 @@ export type CalendarKind = 'gradedsoon' | 'graded' | 'todo' | 'late' | 'event' |
 export type StripDay = Partial<Record<CalendarKind, number>> & {
     date: string,
     waiting?: number,
+    // Of the day's events, those the window's day before counts too: an event counts on every day it covers.
+    ongoing: number,
     weight: number,
     step: number,
     countstep: number,

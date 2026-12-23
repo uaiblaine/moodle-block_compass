@@ -11,6 +11,31 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100561)
+
+### Security
+
+- **A calendar or open-courses entry dropped when a user's access changes stays dropped** (ADR-001, amendment of
+  2026-12-23). A request of that user already running could store the entry it had read before the change, and it was
+  served for up to 30 minutes. Each entry now names the build that made it by a mark a drop takes away, and an entry
+  whose mark is gone is a miss on every node. A hit still costs the cache one read.
+
+### Fixed
+
+- **An event of several days is counted on every day it covers** (ADR-014 amendment 20), one that started before the
+  strip's first day included, as its day card already listed it. The closed strip counts it once in each period. The
+  teaching day card and the teaching Up next list an event still on that started on an earlier day, as the learning
+  ones did.
+- **An event longer than a day is in Up next on the day it starts only** (ADR-016), in both views. A term-long event
+  held its first row, and made every page view ask the server, until it ended. Its row says the date it ends on
+  ("Now · until 28 December"); any later day used to be called "tomorrow".
+- **Days are whole where the clock changes at midnight.** Where it skips it (Cairo, Santiago) an event just after the
+  next midnight was listed a day early, and the strip and the open-for-enrolment band reached an hour too far; where it
+  repeats it (the Azores, Havana) today, or a strip or band beginning that day, lost its first hour.
+- **Enter in the course search with no suggestion highlighted no longer throws.** Core's own combobox handler drove
+  the field beside the block's; it now leaves it alone. The way it is told to passes the accessibility checker Moodle
+  ships.
+
 ## Unreleased (2026100560)
 
 ### Fixed

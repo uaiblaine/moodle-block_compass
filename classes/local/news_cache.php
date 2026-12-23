@@ -42,7 +42,9 @@ use core_cache\cache;
  * - built: the instant it was built;
  * - capgen: the site's capability generation read before the build ({@see capability_generation}): the
  *   build asked viewhiddencategories and viewcourselist of every candidate's categories, and a role
- *   definition or override changed since then refuses the entry.
+ *   definition or override changed since then refuses the entry;
+ * - gen: the mark of the build that made it ({@see user_generation}): a role, enrolment, group or cohort of the
+ *   user changed since then took the mark away, and the entry with it.
  *
  * A miss is false, never an empty array.
  *
@@ -67,16 +69,26 @@ final class news_cache {
      * The user's entry as cached, whether fresh or not.
      *
      * A delete this process's own events asked for is sent first ({@see pending_deletes::before_access()}),
-     * so an entry dropped earlier in the request is never read back.
+     * so an entry dropped earlier in the request is never read back. One that another process dropped while a
+     * request held it, and that request stored again, is a miss too ({@see user_generation::entry()}).
      *
      * @param int $userid The user.
      * @return array|false The entry, or false on a miss.
      */
     public static function get(int $userid) {
         pending_deletes::instance()->before_access($userid);
-        $entry = self::cache()->get($userid);
 
-        return is_array($entry) ? $entry : false;
+        return user_generation::entry(self::cache(), $userid);
+    }
+
+    /**
+     * Mark the start of a build of the user's entry, which records the mark ({@see user_generation}).
+     *
+     * @param int $userid The user.
+     * @return string The mark.
+     */
+    public static function begin(int $userid): string {
+        return user_generation::begin(self::cache(), $userid);
     }
 
     /**
@@ -146,16 +158,16 @@ final class news_cache {
      * @return void
      */
     public static function delete(int $userid): void {
-        self::cache()->delete($userid);
+        self::delete_many([$userid]);
     }
 
     /**
-     * Drop several users' entries in one delete_many, for {@see pending_deletes}.
+     * Drop several users' entries in one batch ({@see user_generation::drop()}), for {@see pending_deletes}.
      *
      * @param int[] $userids The users.
      * @return void
      */
     public static function delete_many(array $userids): void {
-        self::cache()->delete_many(array_values(array_map('intval', $userids)));
+        user_generation::drop(self::cache(), $userids);
     }
 }

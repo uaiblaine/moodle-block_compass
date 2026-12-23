@@ -109,6 +109,7 @@ const TEACHING_COUNTED_CORE = ["class", "event"];
 const periodsOf = /* @__PURE__ */ __name((days, view, today, past, grading) => {
   const tomorrow = addDays(today, 1);
   const weekend = addDays(today, 1 + WEEK_DAYS);
+  const firsts = [today, tomorrow, addDays(today, 2), addDays(today, 2 + WEEK_DAYS)];
   let kinds = LEARNING_COUNTED;
   let pastkinds = past ? ["late"] : [];
   if (view === "teaching") {
@@ -146,7 +147,10 @@ const periodsOf = /* @__PURE__ */ __name((days, view, today, past, grading) => {
     if (!period) {
       return;
     }
-    const count = (key === "late" ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+    let count = (key === "late" ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+    if (key !== "late" && !firsts.includes(day.date)) {
+      count -= day.ongoing;
+    }
     if (count === 0) {
       return;
     }
@@ -229,8 +233,8 @@ const ringClass = /* @__PURE__ */ __name((level) => {
   }
   return level === LEVEL_IMMINENT ? "compass-soon-ring-imminent" : "";
 }, "ringClass");
-const soonLevel = /* @__PURE__ */ __name((item, view, now, horizon) => {
-  const lasts = item.kind === "event" && item.timeduration > 0;
+const soonLevel = /* @__PURE__ */ __name((item, view, now, horizon, timezone) => {
+  const lasts = item.kind === "event" && item.timeduration > 0 && (item.timeduration * 1e3 <= DAY_MS || !laterDay(now, item.timestart, timezone));
   if (lasts && item.timestart <= now && now < item.timestart + item.timeduration) {
     return LEVEL_NOW;
   }
@@ -445,6 +449,11 @@ const timeParts = /* @__PURE__ */ __name((time, timezone) => {
   const { year, month, day } = numbers;
   return { year, month, day, weekday: weekdayOf(year, month, day), hour: numbers.hour % 24, minute: numbers.minute };
 }, "timeParts");
+const daysLater = /* @__PURE__ */ __name((time, than, timezone) => {
+  const [at, from] = [timeParts(time, timezone), timeParts(than, timezone)];
+  return Math.round((Date.UTC(at.year, at.month - 1, at.day) - Date.UTC(from.year, from.month - 1, from.day)) / DAY_MS);
+}, "daysLater");
+const laterDay = /* @__PURE__ */ __name((time, than, timezone) => daysLater(time, than, timezone) > 0, "laterDay");
 const monthName = /* @__PURE__ */ __name((strings, month) => strings[MONTH_KEYS[month - 1]] ?? "", "monthName");
 const monthShort = /* @__PURE__ */ __name((strings, month) => strings[MONTH_SHORT_KEYS[month - 1]] ?? "", "monthShort");
 const monthYear = /* @__PURE__ */ __name((strings, month, year) => fillObject(strings.cal_format_monthyear, { month: monthName(strings, month), year: String(year) }), "monthYear");
@@ -492,6 +501,7 @@ export {
   dayString,
   dayTime,
   daysBetween,
+  daysLater,
   fit,
   fromPayload,
   gateNext,
@@ -500,6 +510,7 @@ export {
   inWeekend,
   itemKinds,
   kindsOf,
+  laterDay,
   leastScroll,
   longDay,
   marks,
