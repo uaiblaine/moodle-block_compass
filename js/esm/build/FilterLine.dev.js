@@ -57,6 +57,7 @@ import Tip, { tipHost, useTipsOff } from "./Tip";
 import ViewToggle from "./ViewToggle";
 import { markParts, matchOf, normalise } from "./filter";
 import { hold } from "./pending";
+import { usePress } from "./press";
 import { fill, fillCount } from "./str";
 import { markup } from "./markup";
 const STEP_CLASSES = {
@@ -170,6 +171,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
   const [viewopen, setViewopen] = useState(false);
   const [trapped, setTrapped] = useState(false);
   const [tipsoff, tipsOn] = useTipsOff();
+  const { afterPress, forget } = usePress("block_compass/FilterLine:fold");
   const [place, setPlace] = useState(
     { list: NOWHERE, panel: null, menu: null }
   );
@@ -379,6 +381,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     if (!hassearch) {
       return;
     }
+    forget();
     setSearching(true);
     setMenuopen(false);
     setViewopen(false);
@@ -391,6 +394,9 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       focusLater(() => field.current);
     }
   }, "openSearch");
+  const foldSearch = useCallback(() => {
+    afterPress(() => setSearching(false));
+  }, [afterPress]);
   const closeSearch = /* @__PURE__ */ __name((back) => {
     closeList();
     if (!searching) {
@@ -481,7 +487,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       if ((state.listopen || state.open) && !box.contains(target)) {
         setListopen(false);
         setActive(-1);
-        setSearching(false);
+        foldSearch();
       }
       if (state.panelopen && !panelel.current?.contains(target) && !toggle.current?.contains(target)) {
         onPanel(false);
@@ -523,7 +529,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       document.removeEventListener("pointerdown", pointerdown);
       document.removeEventListener("keydown", keydown);
     };
-  }, [hassearch, onPanel]);
+  }, [hassearch, onPanel, foldSearch]);
   const closeMenusLeft = /* @__PURE__ */ __name((next) => {
     if (menuopen && !(next && (menu.current?.contains(next) || organise.current?.contains(next)))) {
       setMenuopen(false);
@@ -541,14 +547,14 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     if (next && wrapper.current?.contains(next)) {
       closeList();
       if (searching && event.target === field.current && query === "") {
-        setSearching(false);
+        foldSearch();
       }
       return;
     }
     if (listopen || searching) {
       closeList();
       if (next || query === "") {
-        setSearching(false);
+        foldSearch();
       }
     }
   }, "focusout");
@@ -591,13 +597,13 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 951,
+      lineNumber: 966,
       columnNumber: 9
     }
   );
   const spacer = /* @__PURE__ */ jsxDEV("span", { className: "compass-line-spacer", "aria-hidden": "true" }, "spacer", false, {
     fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-    lineNumber: 959,
+    lineNumber: 974,
     columnNumber: 20
   });
   const starbtn = hasstar ? /* @__PURE__ */ jsxDEV(
@@ -614,7 +620,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 961,
+      lineNumber: 976,
       columnNumber: 9
     }
   ) : null;
@@ -641,7 +647,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-        lineNumber: 973,
+        lineNumber: 988,
         columnNumber: 13
       }
     ),
@@ -654,7 +660,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     })
   ] }, "filters", true, {
     fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-    lineNumber: 972,
+    lineNumber: 987,
     columnNumber: 9
   }) : null;
   const organisebtn = /* @__PURE__ */ jsxDEV(
@@ -694,7 +700,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 999,
+      lineNumber: 1014,
       columnNumber: 9
     }
   );
@@ -728,7 +734,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 1033,
+      lineNumber: 1048,
       columnNumber: 9
     }
   );
@@ -736,17 +742,17 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     total !== null && /* @__PURE__ */ jsxDEV("span", { className: "compass-line-count", "data-region": "compass-total", children: [
       /* @__PURE__ */ jsxDEV("span", { "aria-hidden": "true", children: total }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-        lineNumber: 1065,
+        lineNumber: 1080,
         columnNumber: 21
       }),
       /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", children: fillCount(labels, "resultsshown", total) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-        lineNumber: 1066,
+        lineNumber: 1081,
         columnNumber: 21
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 1064,
+      lineNumber: 1079,
       columnNumber: 17
     }),
     /* @__PURE__ */ jsxDEV("div", { className: "compass-line-capsule", children: [
@@ -756,12 +762,12 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       viewslot
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 1069,
+      lineNumber: 1084,
       columnNumber: 13
     })
   ] }, "cluster", true, {
     fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-    lineNumber: 1062,
+    lineNumber: 1077,
     columnNumber: 9
   });
   const search = hassearch ? /* @__PURE__ */ jsxDEV("div", { className: "compass-line-capsule compass-line-searchcap", children: [
@@ -778,12 +784,12 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
         children: [
           /* @__PURE__ */ jsxDEV("span", { className: "icon-no-margin", "aria-hidden": "true", dangerouslySetInnerHTML: markup(icons.search) }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-            lineNumber: 1089,
+            lineNumber: 1104,
             columnNumber: 17
           }),
           /* @__PURE__ */ jsxDEV(Tip, { text: labels.searchcourses, align: "end" }, void 0, false, {
             fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-            lineNumber: 1090,
+            lineNumber: 1105,
             columnNumber: 17
           })
         ]
@@ -792,14 +798,14 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       true,
       {
         fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-        lineNumber: 1080,
+        lineNumber: 1095,
         columnNumber: 13
       }
     ),
     /* @__PURE__ */ jsxDEV("div", { className: "compass-search", children: [
       /* @__PURE__ */ jsxDEV("label", { className: "visually-hidden", htmlFor: fieldid, children: labels.searchcourses }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-        lineNumber: 1093,
+        lineNumber: 1108,
         columnNumber: 17
       }),
       /* @__PURE__ */ jsxDEV(
@@ -813,7 +819,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-          lineNumber: 1094,
+          lineNumber: 1109,
           columnNumber: 17
         }
       ),
@@ -863,7 +869,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-          lineNumber: 1099,
+          lineNumber: 1114,
           columnNumber: 17
         }
       ),
@@ -884,12 +890,12 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
           children: [
             /* @__PURE__ */ jsxDEV("span", { className: "icon-no-margin", "aria-hidden": "true", dangerouslySetInnerHTML: markup(icons.eraser) }, void 0, false, {
               fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-              lineNumber: 1154,
+              lineNumber: 1169,
               columnNumber: 21
             }),
             /* @__PURE__ */ jsxDEV(Tip, { text: labels.line_cleartext, align: "end" }, void 0, false, {
               fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-              lineNumber: 1155,
+              lineNumber: 1170,
               columnNumber: 21
             })
           ]
@@ -898,18 +904,18 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
         true,
         {
           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-          lineNumber: 1141,
+          lineNumber: 1156,
           columnNumber: 17
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 1092,
+      lineNumber: 1107,
       columnNumber: 13
     })
   ] }, "search", true, {
     fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-    lineNumber: 1079,
+    lineNumber: 1094,
     columnNumber: 9
   }) : null;
   const children = step === "narrow" ? [cluster, search, spacer, scope] : [scope, spacer, cluster, search];
@@ -934,7 +940,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
       children: [
         /* @__PURE__ */ jsxDEV("div", { className: lineClass(step, open, false), ref: line, "data-step": step, children }, void 0, false, {
           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-          lineNumber: 1184,
+          lineNumber: 1199,
           columnNumber: 13
         }),
         hassearch && /* @__PURE__ */ jsxDEV(
@@ -956,7 +962,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
               offered.length > 0 && /* @__PURE__ */ jsxDEV("div", { role: "group", "aria-labelledby": `${listid}-filters`, children: [
                 /* @__PURE__ */ jsxDEV("div", { className: "compass-line-suggesthead", id: `${listid}-filters`, role: "presentation", children: typed ? labels.line_suggestfilters : labels.line_suggeststart }, void 0, false, {
                   fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                  lineNumber: 1204,
+                  lineNumber: 1219,
                   columnNumber: 29
                 }),
                 offered.map((filter, index) => {
@@ -980,13 +986,13 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
                           before,
                           mark !== "" && /* @__PURE__ */ jsxDEV("mark", { className: "compass-line-mark", children: mark }, void 0, false, {
                             fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                            lineNumber: 1227,
+                            lineNumber: 1242,
                             columnNumber: 61
                           }),
                           after
                         ] }, void 0, true, {
                           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                          lineNumber: 1225,
+                          lineNumber: 1240,
                           columnNumber: 41
                         }),
                         filter.group !== "" && /* @__PURE__ */ jsxDEV("span", { className: "compass-line-optiongroup", children: [
@@ -994,7 +1000,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
                           filter.group
                         ] }, void 0, true, {
                           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                          lineNumber: 1230,
+                          lineNumber: 1245,
                           columnNumber: 65
                         }),
                         filter.count !== null && /* @__PURE__ */ jsxDEV("span", { className: "compass-line-optioncount", children: [
@@ -1002,7 +1008,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
                           filter.count
                         ] }, void 0, true, {
                           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                          lineNumber: 1231,
+                          lineNumber: 1246,
                           columnNumber: 67
                         })
                       ]
@@ -1011,20 +1017,20 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
                     true,
                     {
                       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                      lineNumber: 1211,
+                      lineNumber: 1226,
                       columnNumber: 37
                     }
                   );
                 })
               ] }, void 0, true, {
                 fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                lineNumber: 1203,
+                lineNumber: 1218,
                 columnNumber: 25
               }),
               matched.length > 0 && /* @__PURE__ */ jsxDEV("div", { role: "group", "aria-labelledby": `${listid}-courses`, children: [
                 /* @__PURE__ */ jsxDEV("div", { className: "compass-line-suggesthead", id: `${listid}-courses`, role: "presentation", children: labels.line_suggestcourses }, void 0, false, {
                   fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                  lineNumber: 1239,
+                  lineNumber: 1254,
                   columnNumber: 29
                 }),
                 matched.map((course, at) => {
@@ -1048,13 +1054,13 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
                         before,
                         mark !== "" && /* @__PURE__ */ jsxDEV("mark", { className: "compass-line-mark", children: mark }, void 0, false, {
                           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                          lineNumber: 1263,
+                          lineNumber: 1278,
                           columnNumber: 61
                         }),
                         after
                       ] }, void 0, true, {
                         fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                        lineNumber: 1261,
+                        lineNumber: 1276,
                         columnNumber: 41
                       })
                     },
@@ -1062,14 +1068,14 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
                     false,
                     {
                       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                      lineNumber: 1247,
+                      lineNumber: 1262,
                       columnNumber: 37
                     }
                   );
                 })
               ] }, void 0, true, {
                 fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                lineNumber: 1238,
+                lineNumber: 1253,
                 columnNumber: 25
               })
             ]
@@ -1078,7 +1084,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
           true,
           {
             fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-            lineNumber: 1188,
+            lineNumber: 1203,
             columnNumber: 17
           }
         ),
@@ -1093,12 +1099,12 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
               children: [
                 /* @__PURE__ */ jsxDEV("span", { className: "compass-line-chiptext", title: chip.title, children: chip.label }, void 0, false, {
                   fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                  lineNumber: 1282,
+                  lineNumber: 1297,
                   columnNumber: 25
                 }),
                 /* @__PURE__ */ jsxDEV("span", { className: "icon-no-margin", "aria-hidden": "true", dangerouslySetInnerHTML: markup(icons.close) }, void 0, false, {
                   fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-                  lineNumber: 1283,
+                  lineNumber: 1298,
                   columnNumber: 25
                 })
               ]
@@ -1107,7 +1113,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
             true,
             {
               fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-              lineNumber: 1275,
+              lineNumber: 1290,
               columnNumber: 21
             }
           )),
@@ -1127,13 +1133,13 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
             false,
             {
               fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-              lineNumber: 1287,
+              lineNumber: 1302,
               columnNumber: 21
             }
           )
         ] }, void 0, true, {
           fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-          lineNumber: 1273,
+          lineNumber: 1288,
           columnNumber: 13
         })
       ]
@@ -1142,7 +1148,7 @@ const FilterLine = /* @__PURE__ */ __name((props) => {
     true,
     {
       fileName: "public/blocks/compass/js/esm/src/FilterLine.tsx",
-      lineNumber: 1171,
+      lineNumber: 1186,
       columnNumber: 9
     }
   );

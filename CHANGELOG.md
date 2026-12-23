@@ -11,6 +11,16 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100560)
+
+### Fixed
+
+- **The first click after a search in All courses is no longer lost.** Pressing a course, or the Archived heading,
+  with the search field open folded the field at once and brought its chip in above the list, so the list moved
+  before the button was released and the click reached nothing. The field now folds as the click arrives, for a
+  mouse and for a finger; the same holds for a press on the bar's own buttons with the field empty. Leaving the
+  field with Tab still folds it at once.
+
 ## Unreleased (2026100559)
 
 ### Security
