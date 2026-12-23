@@ -1,1 +1,1 @@
-s/\n\s*role="combobox"//;
+s/\n\s*role="combobox searchbox"//;

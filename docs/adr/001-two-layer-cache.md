@@ -687,3 +687,31 @@ entries come from the rows).
 10-minute TTL, and the open catalogue until its own `until`. Both events now delete the course's `coursemeta` key and
 the catalogue (`observer::course_dated()`), and no per-user entry. Pinned by
 `observer_test::test_a_course_shown_or_hidden_by_its_date_drops_its_entry` through the two tasks.
+
+## Amendment (2026-12-23): a drop a running request cannot undo (family audit, S31)
+
+`observer::access_changed()` deletes the user's `calendarstrip` and `news` entries. A request of that user already
+running, on any node, held the entry it had read, or was building one from what it had read, and stored it after the
+delete: the day it opened (`calendar_cache::set_day()`), the completion of a counted entry, Up next's pruning, or the
+build itself. The entry was then served for the rest of its 30 minutes, with the sets and the opened days of the
+access just lost. (A day asks the enrolment stamp and the groups again; a role or a cohort nothing asked again.)
+
+**Decision.** `classes/local/user_generation.php`: a drop writes a new random generation for each user and then
+deletes the entries; an entry carries the generation read before its build (`gen`, beside `capgen`); the wrappers'
+`get()` answers an entry of another generation as a miss. The cache API has no conditional write, so nothing stops
+the late store; it is refused when read, on every node. `user_deleted` goes the same way.
+
+**Cost.** The generation lives in the entry's own definition, under `<userid>_gen`, and `get()` reads both keys with
+one `get_many()`: one HMGET on Redis, as one HGET before, and no database read. A miss adds one cache read before the
+build. A batch of drops adds one `set_many()` per definition to its one `delete_many()`. A purge takes the generation
+with the entries, and it lapses at the definition's TTL counted from the drop, when every entry built before the drop
+is older than the 30 minutes `is_fresh()` allows.
+
+**Left open, on purpose.** The window of the pending batch itself (amendment of 2026-11-13) is unchanged. A build
+reads the generation after the request loaded `$USER->access`, so a role changed between the two is not seen by that
+build, as with `capgen`; that gap is the start of one request. `details` keeps the same shape (a progress computed
+before a completion and stored after its delete), for at most its hour: it shows a percentage, not what a user may see,
+and a user's generation there would recompute every course at each completed activity. `coursemeta` keeps its own answer
+(amendment of 2026-11-14).
+
+Pinned by `tests/local/user_generation_test.php`; gates `usergen_*`.

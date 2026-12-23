@@ -57,6 +57,8 @@ use core_cache\cache;
  *   is refused from that instant on: the course set and every day it shaped were decided by it;
  * - capgen: the site's capability generation read before the build ({@see capability_generation}); a
  *   role definition or override changed since then refuses the entry;
+ * - gen: the user's own generation read before the build ({@see user_generation}); a role, enrolment, group or
+ *   cohort of theirs changed since then refuses the entry, stored again after the change or not;
  * - passing: the learner's open work whose time comes within TTL of the build, as facts. Served after
  *   that time it is late, or gone if the activity closed ({@see calendar\strip::payload()}); the stored
  *   payload stays as built;
@@ -91,16 +93,26 @@ final class calendar_cache {
      * The user's entry as cached, whether fresh or not.
      *
      * A delete this process's own events asked for is sent first ({@see pending_deletes::before_access()}),
-     * so an entry dropped earlier in the request is never read back.
+     * so an entry dropped earlier in the request is never read back. One that another process dropped while a
+     * request held it is refused by its generation ({@see user_generation::entry()}).
      *
      * @param int $userid The user.
      * @return array|false The entry, or false on a miss.
      */
     public static function get(int $userid) {
         pending_deletes::instance()->before_access($userid);
-        $entry = self::cache()->get($userid);
 
-        return is_array($entry) ? $entry : false;
+        return user_generation::entry(self::cache(), $userid);
+    }
+
+    /**
+     * The user's generation, read before a build and recorded in the entry ({@see user_generation}).
+     *
+     * @param int $userid The user.
+     * @return string
+     */
+    public static function generation(int $userid): string {
+        return user_generation::current(self::cache(), $userid);
     }
 
     /**
@@ -176,6 +188,7 @@ final class calendar_cache {
      * @param string|null $capgen The capability generation read before the build; null reads the current one,
      *     which only a caller that built nothing (a test) may rely on.
      * @param array $passing The open work whose time comes within TTL ({@see calendar\strip::payload()}).
+     * @param string $generation The user's generation read before the build ({@see self::generation()}).
      * @return array The entry.
      */
     public static function entry(
@@ -193,7 +206,8 @@ final class calendar_cache {
         ?array $events = null,
         int $until = 0,
         ?string $capgen = null,
-        array $passing = []
+        array $passing = [],
+        string $generation = ''
     ): array {
         return [
             'payload' => $payload,
@@ -213,6 +227,7 @@ final class calendar_cache {
             'until' => $until,
             'capgen' => $capgen ?? capability_generation::current(),
             'passing' => $passing,
+            user_generation::MEMBER => $generation,
         ];
     }
 
@@ -280,16 +295,16 @@ final class calendar_cache {
      * @return void
      */
     public static function delete(int $userid): void {
-        self::cache()->delete($userid);
+        self::delete_many([$userid]);
     }
 
     /**
-     * Drop several users' entries in one delete_many, for {@see pending_deletes}.
+     * Drop several users' entries in one batch ({@see user_generation::drop()}), for {@see pending_deletes}.
      *
      * @param int[] $userids The users.
      * @return void
      */
     public static function delete_many(array $userids): void {
-        self::cache()->delete_many(array_values(array_map('intval', $userids)));
+        user_generation::drop(self::cache(), $userids);
     }
 }

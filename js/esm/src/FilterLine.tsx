@@ -1118,7 +1118,9 @@ const FilterLine = (props: FilterLineProps) => {
                     id={fieldid}
                     placeholder={labels.searchplaceholder}
                     autoComplete="off"
-                    role="combobox"
+                    // Two tokens on purpose: the first is the role in force, and theme_boost/aria, which drives every
+                    // [role="combobox"] with a key and a click handler of its own, does not match the pair.
+                    role="combobox searchbox"
                     aria-autocomplete="list"
                     aria-expanded={listshown}
                     aria-controls={listid}

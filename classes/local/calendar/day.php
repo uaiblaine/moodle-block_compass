@@ -836,8 +836,8 @@ final class day {
      * The teaching items of a range from the counted statement: nothing named, nothing exported.
      *
      * An item is kept when it belongs to the teaching view (or both) and its time (the row's
-     * sorttime: timesort for an action event, timestart otherwise) lies in the range. The statement
-     * finds an event by its start, so one that started before $from and is still on is not found.
+     * sorttime: timesort for an action event, timestart otherwise) lies in the range, or it is an event
+     * that started earlier and is still on at $from, as core's vault finds one on the learning side.
      *
      * @param int $userid The current user.
      * @param int $from First instant, inclusive.
@@ -872,7 +872,8 @@ final class day {
         $kept = [];
         foreach ($items as $item) {
             $time = (int) $item['row']->sorttime;
-            if ($item['view'] !== 'learning' && $time >= $from && $time <= $to) {
+            $on = $time >= $from || ($item['kind'] === 'event' && $time + (int) $item['row']->timeduration > $from);
+            if ($item['view'] !== 'learning' && $on && $time <= $to) {
                 $kept[] = $item;
             }
         }

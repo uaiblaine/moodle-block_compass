@@ -123,7 +123,8 @@ Breaking one is a design change: stop and raise it with the maintainer.
   the catalogue's digest, deleted with the account). **Never invalidate `inventory`, `details`,
   `calendarstrip` or `news` from course or calendar events.** One user's role, enrolment
   (updated, deleted), group and cohort membership events drop that user's `calendarstrip` and `news` by key
-  (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. Every day,
+  (`observer::access_changed()`) and move the user's generation (`user_generation`, read before a build and checked by
+  both wrappers' `get()`: an entry a running request stores after the drop is a miss, ADR-001): a reopened day and the line's candidates were decided under them. Every day,
 reopened or new, asks the enrolment stamp and the groups first (`strip::revalidated()`, ADR-014 amendment 19): a
 disabled enrolment method names no user. What names no
 user refuses the entries in `is_fresh()` instead (audit 2026-12-06; a deadline that passes while an entry is
@@ -369,7 +370,8 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   controls. The search is an icon at every width that opens the field in place (Escape or leaving it empty
   closes it back to its button, the eraser keeps it open, a text left in force is a chip; a press
   that leaves it folds it as the click arrives, never before, `press.ts`: the layout never moves between a press and its
-  click); the combobox and
+  click); the combobox
+  (`role="combobox searchbox"`, two tokens so that `theme_boost/aria` does not drive it as well) and
   its one listbox are FilterLine's. View (`ViewToggle.tsx`) and Organise (`OrganiseMenu.tsx`) are one button each
   opening the same `LineMenu.tsx`: a `role="menu"` of sections of `menuitemradio` items, an icon before each word and
   a tick after the chosen one's (ADR-024); Organise is two sections, Group by and Sort by, independent (ADR-025), and

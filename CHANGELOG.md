@@ -11,6 +11,24 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100561)
+
+### Security
+
+- **A calendar or open-courses entry dropped when a user's access changes stays dropped** (ADR-001, amendment of
+  2026-12-23). A request of that user already running could store the entry it had read before the change, and it was
+  served for up to 30 minutes. Each entry now carries the user's generation, which a drop moves, and an entry of
+  another generation is a miss on every node. A hit still costs the cache one read.
+
+### Fixed
+
+- **An event of several days is counted on every day it covers** (ADR-014 amendment 20), one that started before the
+  strip's first day included, as its day card already listed it. The closed strip counts it once in each period. The
+  teaching day card and the teaching Up next list an event still on that started on an earlier day, as the learning
+  ones did.
+- **Enter in the course search with no suggestion highlighted no longer throws.** Core's own combobox handler drove
+  the field beside the block's; it now leaves it alone.
+
 ## Unreleased (2026100560)
 
 ### Fixed

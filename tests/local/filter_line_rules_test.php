@@ -160,7 +160,8 @@ final class filter_line_rules_test extends basic_testcase {
      * The search is a combobox over one listbox, the active option named, the focus kept in the field.
      *
      * Contract sections 3 and 8. Changes that must make it fail: the field losing its role, its
-     * aria-expanded, aria-controls or aria-activedescendant; the listbox its role; an option its role
+     * aria-expanded, aria-controls or aria-activedescendant; the role written alone, which hands the field to
+     * theme_boost/aria's own handler (Enter with nothing highlighted throws there); the listbox its role; an option its role
      * or aria-selected; a press on the listbox taking the focus from the field.
      *
      * @return void
@@ -169,7 +170,8 @@ final class filter_line_rules_test extends basic_testcase {
         $line = $this->source('FilterLine.tsx');
         $field = $this->slice($line, '<input', '/>');
 
-        $this->assertStringContainsString('role="combobox"', $field);
+        $this->assertStringContainsString('role="combobox searchbox"', $field);
+        $this->assertStringNotContainsString(' role="combobox"', $field, 'core drives this field too');
         $this->assertStringContainsString('aria-autocomplete="list"', $field);
         $this->assertStringContainsString('aria-expanded={listshown}', $field);
         $this->assertStringContainsString('aria-controls={listid}', $field);

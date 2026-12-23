@@ -369,7 +369,7 @@ final class soon {
      *
      * Grading work (grade, gradesoon) and a class deadline (class) are action events, their time the
      * row's timesort; an event is a standard event, its start the row's timestart and its end that
-     * plus the row's timeduration. day::teaching_kept() already bounds the row's time to the range.
+     * plus the row's timeduration. day::teaching_kept() already bounds the item to the range.
      *
      * @param array $item An item from day::teaching_kept().
      * @param int $now Unix time to treat as now.

@@ -317,7 +317,8 @@ state reset, the second call measured.
   gate.
 - **The "started yesterday" limit (decision 4) is teaching-only.** On the learning side core's vault
   matches `timestart + timeduration > from` (`event_vault.php:303,313`), so a learning event that
-  started yesterday and is still on is found.
+  started yesterday and is still on is found. *Closed on 2026-12-23 (ADR-014 amendment 20):* the counted
+  statement now matches the same way, on the teaching side too.
 - **`more` counts over the whole range**, which can include tomorrow's first hours; the "Mais N"
   line's wording should say "mais tarde", not "hoje", when it does. **`truncated`** is the teaching
   statement's `FUTURE_LIMIT` only; the learning source has no bound.

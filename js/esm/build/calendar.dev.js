@@ -109,6 +109,7 @@ const TEACHING_COUNTED_CORE = ["class", "event"];
 const periodsOf = /* @__PURE__ */ __name((days, view, today, past, grading) => {
   const tomorrow = addDays(today, 1);
   const weekend = addDays(today, 1 + WEEK_DAYS);
+  const firsts = [today, tomorrow, addDays(today, 2), addDays(today, 2 + WEEK_DAYS)];
   let kinds = LEARNING_COUNTED;
   let pastkinds = past ? ["late"] : [];
   if (view === "teaching") {
@@ -146,7 +147,10 @@ const periodsOf = /* @__PURE__ */ __name((days, view, today, past, grading) => {
     if (!period) {
       return;
     }
-    const count = (key === "late" ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+    let count = (key === "late" ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+    if (key !== "late" && !firsts.includes(day.date)) {
+      count -= day.ongoing;
+    }
     if (count === 0) {
       return;
     }
