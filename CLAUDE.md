@@ -372,7 +372,7 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   closes it back to its button, the eraser keeps it open, a text left in force is a chip; a press
   that leaves it folds it as the click arrives, never before, `press.ts`: the layout never moves between a press and its
   click); the combobox
-  (`role="combobox searchbox"`, two tokens so that `theme_boost/aria` does not drive it as well) and
+  (`role="combobox "`, with the space, so that `theme_boost/aria` does not drive it as well) and
   its one listbox are FilterLine's. View (`ViewToggle.tsx`) and Organise (`OrganiseMenu.tsx`) are one button each
   opening the same `LineMenu.tsx`: a `role="menu"` of sections of `menuitemradio` items, an icon before each word and
   a tick after the chosen one's (ADR-024); Organise is two sections, Group by and Sort by, independent (ADR-025), and
