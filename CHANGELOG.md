@@ -11,6 +11,15 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100562)
+
+### Fixed
+
+- **An event added in Moodle's own calendar appears in the calendar strip** (ADR-014 amendment 21): personal, group,
+  course, category and site events saved with "New event", or moved to another day there. Core stores them with a
+  module name of `0`, which the strip read as an activity that no longer exists, so they were missing from the
+  counts, the closed strip's line, Up next and the teaching day cards, though the learning day card listed them.
+
 ## Unreleased (2026100561)
 
 ### Security

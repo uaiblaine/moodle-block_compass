@@ -1478,6 +1478,23 @@ with. The decision text above is kept as the maintainer reviewed it.
     `…::test_a_day_without_a_midnight_keeps_its_bounds`,
     `…::test_a_day_with_two_midnights_begins_at_the_first`, `calendar.test.ts`. Gates: `cal_event_*`, `cal_midnight_*`.
 
+21. **An event saved in Moodle's own calendar counts (browser pass, 2026-12-24).** Core's "New event" form cleans the
+    empty `modulename` as an integer and stores `'0'`, and moving an event to another day in the calendar writes
+    `'0'` over an empty one; other writers (`calendar_event::create()`, an import, a component) store `''`. The strip took
+    only `''` for an event with no activity, so it left those out while the learning day card, which reads core's
+    vault, listed them. Both are none now, as core's own `empty()` reads them, and the values are named in one place
+    (`strip::NO_ACTIVITY`): the source filter, the override guard and the rows' own `modulename`, which comes out
+    empty for both, so the day card's teaching side and `collect()` ask nothing new. A name that is neither is an
+    activity's, and one whose course module is gone is still dropped.
+    - **The statement's plan.** The override guard skips the probe for both values, as it did for `''`: a site's
+      manual events share a name, an instance and a type, the walk E2 measured. The probe itself did not change. On
+      PostgreSQL 18.7, over 600,000 synthetic rows, half of them stored `'0'`, two courses' 240 events cost 120 probes by the
+      `modulename, instance, eventtype` index and 2.2 ms; with the guard on `''` alone, 240 probes and 373 ms.
+
+    Tests, through core's form and services: `strip_test::test_an_event_from_cores_dialogue_*` (every event type, an
+    instant and several days, both views, the strip and the card), `…::test_an_event_moved_in_cores_calendar_*`,
+    `…::test_events_from_cores_dialogue_never_replace_each_other`. Gates: `cal_dialogue_event_*`.
+
 ## Consequences
 
 **Positive**

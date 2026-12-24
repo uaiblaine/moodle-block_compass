@@ -128,6 +128,13 @@ final class strip {
     /** @var int Entries a view's upcoming and events lists keep at most (ADR-016 decision 3): the gate needs the first few. */
     public const UPCOMING_LIMIT = 20;
 
+    /**
+     * @var string The values {event}.modulename holds for an event with no activity, as an SQL list. Core's event
+     *     form cleans the empty name as an integer and stores '0' (core_calendar\local\event\forms\create,
+     *     add_default_hidden_elements()), and so does moving an event to another day.
+     */
+    private const NO_ACTIVITY = "('', '0')";
+
     /** @var string[] The preload columns of a module context, kept for a deferred grading candidate. */
     private const CONTEXT_COLUMNS = ['ctxid', 'ctxpath', 'ctxdepth', 'ctxlevel', 'ctxinstance', 'ctxlocked'];
 
@@ -1462,8 +1469,8 @@ final class strip {
      * (modulename, instance, eventtype), the applicable event with the lowest non-null priority
      * (raw_event_retrieval_strategy.php, the MIN(priority) subquery); a user override is written
      * with courseid 0 and priority 0, a group override with the group's sort order
-     * (mod/assign/lib.php, assign_update_events()). The check runs only for module events: course
-     * events have an empty modulename, and an unguarded NOT EXISTS walks the
+     * (mod/assign/lib.php, assign_update_events()). The check runs only for module events: the others
+     * share one modulename ({@see NO_ACTIVITY}), and an unguarded NOT EXISTS walks the
      * modulename-instance-eventtype index over all of them for each row (measured 2.5 s to 106 s,
      * docs/perf/2026-10-13-bench-calendar-e2.md).
      *
@@ -1542,6 +1549,8 @@ final class strip {
     /**
      * The select list and joins both branches share, with a branch's own parameter prefix.
      *
+     * An event with no activity comes out with an empty modulename, whichever way it is stored ({@see NO_ACTIVITY}).
+     *
      * @param string $p The branch's parameter prefix.
      * @param string $sortcolumn timesort or timestart.
      * @param string $facts The completion, grade item, criterion and cut-off date columns, or NULLs.
@@ -1549,7 +1558,8 @@ final class strip {
      */
     private static function branch_head(string $p, string $sortcolumn, string $facts): array {
         $course = 'CASE WHEN e.courseid <> 0 THEN e.courseid ELSE COALESCE(cm.course, 0) END';
-        $sql = "SELECT e.id, {$course} AS courseid, e.groupid, e.type, e.eventtype, e.modulename, e.instance,
+        $modulename = "CASE WHEN e.modulename IN " . self::NO_ACTIVITY . " THEN '' ELSE e.modulename END";
+        $sql = "SELECT e.id, {$course} AS courseid, e.groupid, e.type, e.eventtype, {$modulename} AS modulename, e.instance,
                        e.categoryid AS eventcategoryid, e.userid AS eventuserid,
                        e.{$sortcolumn} AS sorttime, e.timeduration, cm.id AS cmid, cm.visible AS cmvisible,
                        CASE WHEN cm.availability IS NULL AND cs.availability IS NULL AND cs.component IS NULL THEN 0
@@ -1581,7 +1591,7 @@ final class strip {
         // An empty group set must match nothing: groupid = 0 is every course event of the site.
         [$gin, $params] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, $p . 'og', true, -1);
         $params[$p . 'ouser'] = $userid;
-        $sql = "(e.modulename = '' OR NOT EXISTS (
+        $sql = "(e.modulename IN " . self::NO_ACTIVITY . " OR NOT EXISTS (
                     SELECT 1
                       FROM {event} o
                      WHERE o.modulename = e.modulename AND o.instance = e.instance AND o.eventtype = e.eventtype
@@ -1742,12 +1752,12 @@ final class strip {
 
         $sourcesql = [];
         if ($activities) {
-            $sourcesql[] = "e.modulename <> ''";
+            $sourcesql[] = 'e.modulename NOT IN ' . self::NO_ACTIVITY;
         }
         if ($types) {
             [$typein, $typeparams] = $DB->get_in_or_equal($types, SQL_PARAMS_NAMED, $p . 'ty');
             $params += $typeparams;
-            $sourcesql[] = "(e.modulename = '' AND e.eventtype {$typein})";
+            $sourcesql[] = '(e.modulename IN ' . self::NO_ACTIVITY . " AND e.eventtype {$typein})";
         }
 
         $categoryjoin = '';
