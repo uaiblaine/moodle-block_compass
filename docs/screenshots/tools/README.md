@@ -11,7 +11,7 @@ the admin setting), and `session.php` signs in only usernames starting with `dem
 | `seed_demo.php` | Idempotent CLI seeder: 16 courses in four top-level categories (idnumbers `compassdemo_*`), seven more `compassdemo_open_*` courses with an open self enrolment (six that `demo.student` can join, three in Health, two in Technology, one in Business, and one that `demo.teacher` teaches, which the line never counts), re-dated to start from 3 days back to 20 ahead, ten demo users, activities, submissions, completion, events, stars, an archived course, an application awaiting approval, and a Dashboard holding Compass alone for `demo.student` and `demo.teacher`. Each run moves the dates so they sit around the day it runs. |
 | `holidays.php` | `--add` writes a recess (today + 5) and a holiday (today + 9) into `block_feedback_tracker_cday` and records their ids in `holidays-state.json`; `--remove` deletes exactly those ids. Both purge the `calendarstrip` cache. |
 | `session.php` | Prints a session cookie for a user without a password (`--username=`), or ends one (`--destroy=SID`). |
-| `cdp.mjs`, `capture.mjs` | Headless Chrome over the DevTools protocol; one function per screenshot. |
+| `cdp.mjs`, `capture.mjs` | Headless Chrome over the DevTools protocol, on a pipe and so on no port of the machine, gone with its temporary profile when the script ends, an error or Ctrl-C included; one function per screenshot. |
 | `finish.py` | Composes `calendar-styles.png` from the ring and pulse captures, then recompresses every PNG (Pillow). |
 
 ## Logging in as the demo users
@@ -82,6 +82,6 @@ shot fails if the bar is not at its narrow step). `filtered`, `search` and `filt
 they pressed through *Clear filters* and every shot closes what it opened; the panel's remembered
 state still changes, so put `block_compass_explore` back after a run.
 
-Node 22 or later (global `WebSocket`), Google Chrome at its macOS path or `CHROME_BIN`. The card
+Node 22 or later, no npm package, Google Chrome at its macOS path or `CHROME_BIN`. The card
 opens on tomorrow, the richest day of the seeded data. The texts that depend on the clock ("Last
 access 2 hours ago", the month in the header) change with the day of the capture.
