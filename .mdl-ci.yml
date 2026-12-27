@@ -1,0 +1,24 @@
+# Local-only extra plugins for moodle-dev's `mdl ci` (bin/lib/local-extras.sh there).
+# GitHub's CI never reads this file, and it is export-ignored. The block asks each of these
+# plugins at run time and declares none of them, and its ci.yml installs none, so the tests
+# that need one skip on GitHub and the mutation gates that only those tests can redden read
+# green there.
+extra-plugins:
+  # The ledger of the strip's grading and the days-off calendar: tests/local/calendar/tracker_grading_test.php and
+  # days_off_test.php.
+  - repo: moodle-block_feedback_tracker-502
+    path: blocks/feedback_tracker
+    branches: [MOODLE_502_STABLE]
+    ref: 4061aba3236ebcf88b37512dfaed3f3468fe0a21
+  # The fallback course image and the page's body classes under Boost Union: tests/external/get_card_details_test.php
+  # and tests/output/page_test.php.
+  - repo: moodle-theme_boost_union
+    path: theme/boost_union
+    branches: [MOODLE_502_STABLE]
+    ref: 3074171a665d5ef8cf597ea8dc6ef6fb3d07f555
+  # A route method of the open-courses line that core does not ship: tests/local/news_test.php. The plugin's own line is
+  # 5.3 only; this is its frozen line for 5.1 and 5.2.
+  - repo: moodle-enrol_apply-frozen
+    path: enrol/apply
+    branches: [MOODLE_502_STABLE]
+    ref: dcfffde0dcc4e84f320dbec708b7f9cd13a68f5c

@@ -280,6 +280,39 @@ final class get_day_test extends advanced_testcase {
     }
 
     /**
+     * On a site with formatstringstriptags off, both views still return plain text: an activity's event named with
+     * markup does not fail the PARAM_TEXT fields, and a course short name is decoded once.
+     *
+     * @return void
+     */
+    public function test_names_are_plain_text_with_formatstringstriptags_off(): void {
+        global $DB;
+
+        [$teacher, $teach, $learn, $at] = $this->fixture();
+        $DB->set_field('assign', 'name', '<b>Aula</b> 1');
+        $DB->set_field('event', 'name', '<b>Aula</b> 1', ['modulename' => 'assign']);
+        $DB->set_field('course', 'shortname', 'P&amp;D', ['id' => $teach->id]);
+        $DB->set_field('course', 'shortname', '<i>R&D</i>', ['id' => $learn->id]);
+        rebuild_course_cache((int) $teach->id, true);
+        rebuild_course_cache((int) $learn->id, true);
+        set_config('formatstringstriptags', 0);
+        \core\di::reset_container();
+
+        $this->setUser($teacher);
+        $date = strip::local_day($at, \core_date::get_user_timezone_object());
+
+        foreach (['learning' => 'R&D', 'teaching' => 'P&D'] as $view => $shortname) {
+            $items = $this->call($date, $view)['items'];
+            $activities = array_filter($items, fn(array $item): bool => $item['modulename'] === 'assign');
+            $this->assertNotSame([], $activities, $view);
+            foreach ($activities as $item) {
+                $this->assertSame('Aula 1', $item['name'], $view);
+                $this->assertSame($shortname, $item['courseshortname'], $view);
+            }
+        }
+    }
+
+    /**
      * An item says when its course is one the user starred (the mockup's "Starred course" badge).
      *
      * The learning course is starred through core's favourites service before the inventory is
@@ -446,6 +479,54 @@ final class get_day_test extends advanced_testcase {
         );
         $later = $this->call(strip::local_day($at + DAYSECS, $tz), 'learning')['items'];
         $this->assertNotContains($nextday, array_column($later, 'id'), 'A new day does not list the ended course either.');
+    }
+
+    /**
+     * A day stored before an enrolment method was disabled lists nothing of its course when it is reopened,
+     * in either view.
+     *
+     * Disabling a method names no user (enrol_instance_updated), so nothing drops the entry: asserted. Only
+     * the inventory stamp moves (enrol.timemodified), and a reopened day asks it as a new one does. The
+     * controls: the same day before, listing both courses, and the other course's event after.
+     *
+     * @return void
+     */
+    public function test_a_stored_day_lists_no_course_whose_enrolment_method_was_disabled(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $at = $this->noon_in_three_days();
+        foreach (['learning' => 'student', 'teaching' => 'editingteacher'] as $view => $role) {
+            $user = $gen->create_user();
+            $closed = $gen->create_course();
+            $kept = $gen->create_course();
+            foreach ([$closed, $kept] as $offset => $course) {
+                $gen->enrol_user($user->id, $course->id, $role);
+                $this->course_event((int) $course->id, $at + $offset * HOURSECS);
+            }
+            $instance = $DB->get_record('enrol', ['courseid' => $closed->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+            // The stamp counts in seconds: the method's last change is put behind the one made below.
+            $DB->set_field('enrol', 'timemodified', time() - HOURSECS, ['courseid' => $closed->id]);
+            $DB->set_field('enrol', 'timemodified', time() - HOURSECS, ['courseid' => $kept->id]);
+            $this->setUser($user);
+            $date = strip::local_day($at, \core_date::get_user_timezone_object());
+
+            $this->assertSame(
+                [(int) $closed->id, (int) $kept->id],
+                array_column($this->call($date, $view)['items'], 'courseid'),
+                "Control: before, the {$view} day lists both courses."
+            );
+
+            enrol_get_plugin('manual')->update_status($instance, ENROL_INSTANCE_DISABLED);
+            $stored = calendar_cache::get((int) $user->id);
+            $this->assertArrayHasKey(calendar_cache::day_key($view, $date), $stored['days'], 'No event dropped the stored day.');
+
+            $this->assertSame(
+                [(int) $kept->id],
+                array_column($this->call($date, $view)['items'], 'courseid'),
+                "The reopened {$view} day names the course whose method is disabled."
+            );
+        }
     }
 
     /**

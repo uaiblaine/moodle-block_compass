@@ -139,7 +139,7 @@ final class get_strip_test extends advanced_testcase {
         $this->assertSame(['learning', 'teaching'], array_keys($data['views']));
         $days = array_column($data['views']['learning']['days'], null, 'date');
         $this->assertSame(
-            array_merge(['date'], strip::KINDS, ['weight', 'step', 'countstep', 'courseids']),
+            array_merge(['date'], strip::KINDS, ['ongoing', 'weight', 'step', 'countstep', 'courseids']),
             array_keys($days[$date])
         );
         $this->assertSame(1, $days[$date]['graded']);
@@ -149,7 +149,7 @@ final class get_strip_test extends advanced_testcase {
             array_merge(
                 ['date'],
                 strip::TEACHING_KINDS,
-                ['waiting', 'weight', 'step', 'countstep', 'courseids', 'waitingcourseids']
+                ['waiting', 'ongoing', 'weight', 'step', 'countstep', 'courseids', 'waitingcourseids']
             ),
             array_keys($teaching[$date])
         );
@@ -205,6 +205,47 @@ final class get_strip_test extends advanced_testcase {
         $this->assertSame([$due], $data['views']['learning']['upcoming']);
         $this->assertSame([], $data['views']['learning']['events']);
         $this->assertSame([[], []], [$data['views']['teaching']['upcoming'], $data['views']['teaching']['events']]);
+    }
+
+    /**
+     * A deadline that passes after the strip was built is late in the service's next answer, from the same entry.
+     *
+     * The control is the first answer, which counts it as due, and the entry's build instant, unchanged.
+     *
+     * @return void
+     */
+    public function test_a_deadline_passed_since_the_build_is_late_through_the_service(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user();
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $assign = $gen->create_module('assign', [
+            'course' => $course->id,
+            'duedate' => time() + HOURSECS,
+            'assignsubmission_onlinetext_enabled' => 1,
+        ]);
+        // Set once the slow fixture is made, so only the first answer has to come before it.
+        $due = time() + 4;
+        $event = ['modulename' => 'assign', 'instance' => $assign->id, 'eventtype' => 'due'];
+        $DB->set_field('event', 'timesort', $due, $event);
+        $date = strip::local_day($due, \core_date::get_user_timezone_object());
+        $counts = function () use ($date): array {
+            $day = array_column($this->call()['views']['learning']['days'], null, 'date')[$date];
+
+            return [$day['gradedsoon'], $day['late']];
+        };
+
+        $this->assertSame([1, 0], $counts(), 'Control: due when the strip was built.');
+        $built = calendar_cache::get((int) $user->id)['built'];
+        while (time() <= $due) {
+            $this->waitForSecond();
+        }
+
+        $this->assertSame([0, 1], $counts());
+        $this->assertSame($built, calendar_cache::get((int) $user->id)['built'], 'Nothing was rebuilt.');
     }
 
     /**

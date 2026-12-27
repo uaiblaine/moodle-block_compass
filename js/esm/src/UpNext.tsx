@@ -47,7 +47,8 @@ import {actionOf, kindPillOf} from './CalendarCard';
 import RetryNotice from './RetryNotice';
 import Tip, {tipHost} from './Tip';
 import {
-    LEVEL_CALM, LEVEL_IMMINENT, LEVEL_NOW, LEVEL_PASSED, LEVEL_SOON, clockTime, gateNext, gateOpens, soonLevel, timeParts,
+    LEVEL_CALM, LEVEL_IMMINENT, LEVEL_NOW, LEVEL_PASSED, LEVEL_SOON, clockTime, dayMonth, daysLater, gateNext, gateOpens,
+    laterDay, soonLevel, timeParts,
 } from './calendar';
 import {titleTag} from './heading';
 import {hold} from './pending';
@@ -120,17 +121,19 @@ const shapeOf = (rows: SoonRow[], level: number): string => `${rows.length}:${le
  * @param {string} view The view.
  * @param {number} now Unix time, on the server's clock.
  * @param {number} horizon The horizon in seconds.
+ * @param {string} timezone The user's Moodle timezone.
  * @returns {object} The rows drawn, their highest rung and the open items not drawn.
  */
 export const evaluateSoon = (
     answer: SoonAnswer | null,
     view: CalendarView,
     now: number,
-    horizon: number
+    horizon: number,
+    timezone: string
 ): {rows: SoonRow[], level: number, later: number} => {
     const open = answer
         ? answer.items
-            .map((item) => ({item, level: soonLevel(item, view, now, horizon)}))
+            .map((item) => ({item, level: soonLevel(item, view, now, horizon, timezone)}))
             .filter((row) => row.level !== LEVEL_PASSED)
         : [];
     const rows = open.filter((row) => row.level > LEVEL_CALM).slice(0, ROWS);
@@ -159,9 +162,16 @@ const sameLists = (a: GateLists | undefined, b: GateLists): boolean =>
  * @param {string} view The view the strip draws.
  * @param {object|null} source The counts or the summed payload, once they are in; see GateSource.
  * @param {number} turn The block's turn: tier 1's Try again bumps it, and a failed ask is asked again.
+ * @param {string} timezone The user's Moodle timezone.
  * @returns {object} The rows, their level and the rest; see UpNextState.
  */
-export const useUpNext = (horizon: number, view: CalendarView, source: GateSource | null, turn: number): UpNextState => {
+export const useUpNext = (
+    horizon: number,
+    view: CalendarView,
+    source: GateSource | null,
+    turn: number,
+    timezone: string
+): UpNextState => {
     const [answers, setAnswers] = useState<Partial<Record<CalendarView, SoonAnswer>>>({});
     const [settled, setSettled] = useState<Partial<Record<CalendarView, boolean>>>({});
     const [failed, setFailed] = useState<CalendarView | null>(null);
@@ -378,7 +388,7 @@ export const useUpNext = (horizon: number, view: CalendarView, source: GateSourc
     const advance = (): number => {
         const now = serverNow();
         const {view: drawnview, horizon: drawnhorizon, answer: held} = latest.current;
-        const next = evaluateSoon(held, drawnview, now, drawnhorizon);
+        const next = evaluateSoon(held, drawnview, now, drawnhorizon, timezone);
         refill(held, now);
         if (shapeOf(next.rows, next.level) !== drawn.current) {
             setClock(now);
@@ -442,7 +452,7 @@ export const useUpNext = (horizon: number, view: CalendarView, source: GateSourc
     };
 
     const now = clock > 0 ? clock : serverNow();
-    const {rows, level, later} = evaluateSoon(answer, view, now, horizon);
+    const {rows, level, later} = evaluateSoon(answer, view, now, horizon, timezone);
     drawn.current = shapeOf(rows, level);
 
     return {
@@ -463,22 +473,9 @@ export const useUpNext = (horizon: number, view: CalendarView, source: GateSourc
 };
 
 /**
- * Whether an instant falls on a later day than now, in the user's timezone.
- *
- * @param {number} time Unix time.
- * @param {number} now Unix time, on the server's clock.
- * @param {string} timezone The user's Moodle timezone.
- * @returns {boolean} Whether it does: inside a horizon, that day is tomorrow.
- */
-const afterToday = (time: number, now: number, timezone: string): boolean => {
-    const at = timeParts(time, timezone);
-    const today = timeParts(now, timezone);
-
-    return at.year * 10000 + at.month * 100 + at.day > today.year * 10000 + today.month * 100 + today.day;
-};
-
-/**
- * A time of today or tomorrow on the site's clock: "17:30", or "tomorrow 01:00" past midnight.
+ * An instant on the site's clock: "17:30" today, "tomorrow 01:00" past midnight, and past tomorrow, where only the end
+ * of a long event falls, the date alone, as the late pill writes one: "28 December". An end at midnight is the day
+ * before's, the last one the strip and the card show the event on (strip::covered()).
  *
  * @param {object} strings The strip's strings.
  * @param {number} time Unix time.
@@ -487,9 +484,13 @@ const afterToday = (time: number, now: number, timezone: string): boolean => {
  * @returns {string} The time.
  */
 const clockOf = (strings: Record<string, string>, time: number, now: number, timezone: string): string => {
+    const later = daysLater(time, now, timezone);
+    if (later > 1) {
+        return dayMonth(strings, timeParts(time - 1, timezone));
+    }
     const text = clockTime(strings, timeParts(time, timezone));
 
-    return afterToday(time, now, timezone) ? fill(strings.cal_soon_tomorrow_at, text) : text;
+    return later === 1 ? fill(strings.cal_soon_tomorrow_at, text) : text;
 };
 
 /**
@@ -579,7 +580,7 @@ const UpNext = ({
     // The region's own minute: the strip's clock moves only when the rows' count or the level does.
     const [minute, setMinute] = useState({from: 0, at: 0});
     const now = minute.from === soon.now ? minute.at : soon.now;
-    const {rows, level, later} = evaluateSoon(answer, view, now, horizon);
+    const {rows, level, later} = evaluateSoon(answer, view, now, horizon, timezone);
     const live = useRef(soon);
     live.current = soon;
     const active = !!answer && answer.items.length > 0;
@@ -754,7 +755,7 @@ const UpNext = ({
                         <ul className="compass-soon-list">
                             {rows.map((row) => {
                                 const {item} = row;
-                                const istoday = !afterToday(item.timestart, now, timezone);
+                                const istoday = !laterDay(item.timestart, now, timezone);
 
                                 return (
                                     <li

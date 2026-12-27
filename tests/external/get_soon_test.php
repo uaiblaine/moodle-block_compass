@@ -190,6 +190,32 @@ final class get_soon_test extends advanced_testcase {
     }
 
     /**
+     * On a site with formatstringstriptags off, an open assignment named with markup is a plain-text row instead of
+     * a failed PARAM_TEXT response.
+     *
+     * @return void
+     */
+    public function test_an_activity_name_with_markup_is_plain_text_with_formatstringstriptags_off(): void {
+        global $DB;
+
+        [$user, $course, $now] = $this->learner();
+        $assign = $this->assign((int) $course->id, $now + 2 * HOURSECS);
+        $DB->set_field('assign', 'name', '<b>Aula</b> 1', ['id' => $assign->id]);
+        $DB->set_field('event', 'name', '<b>Aula</b> 1', ['modulename' => 'assign']);
+        $DB->set_field('course', 'shortname', 'R&amp;D', ['id' => $course->id]);
+        rebuild_course_cache((int) $course->id, true);
+        set_config('formatstringstriptags', 0);
+        \core\di::reset_container();
+        $this->setUser($user);
+
+        $items = $this->call('learning')['items'];
+
+        $this->assertCount(1, $items);
+        $this->assertSame('Aula 1', $items[0]['name']);
+        $this->assertSame('R&D', $items[0]['courseshortname']);
+    }
+
+    /**
      * A submitted assignment is no row, and its time leaves the counts' gate list afterwards.
      *
      * The learner's entry is built by the counts with two assignments open (the control: both times

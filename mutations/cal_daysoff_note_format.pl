@@ -1,1 +1,1 @@
-s/: format_string\(\$day\['note'\], true, \['context' => \$context, 'escape' => false\]\),/: \$day['note'],/;
+s/: plaintext::format\(\$day\['note'\], \$context\),/: \$day['note'],/;

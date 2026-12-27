@@ -1,1 +1,1 @@
-s/return self::shown\(\$entry\['days'\]\[\$key\], \$userid\);/return \$entry['days'][\$key];/;
+s/return self::shown\(\$entry\['days'\]\[\$key\], \$userid, \$now\);/return \$entry['days'][\$key];/;

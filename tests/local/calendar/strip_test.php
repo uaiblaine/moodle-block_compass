@@ -32,7 +32,9 @@ use block_compass\local\config;
 use block_compass\local\inventory;
 use core_cache\cache;
 use core_calendar\local\event\container;
+use core_external\external_api;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * What the strip counts, view by view (ADR-014 decisions 4, 5 and 11).
@@ -752,6 +754,495 @@ final class strip_test extends advanced_testcase {
     }
 
     /**
+     * An event of several days counts on every day it covers inside the window, as the day card lists it.
+     *
+     * Three course events in each of a learning and a teaching course: one that started twenty days ago (before the
+     * window) and ends in the middle of tomorrow, one from in three days to the midnight that ends the fifth day
+     * from now, and an instant in four days. The days before the window have no counter; a day that only the end at
+     * midnight touches has none either. Each covered day's card lists as many events as the strip counts, in both
+     * views, the first day of the window and a day with nothing included: the two are one answer.
+     *
+     * @return void
+     */
+    public function test_an_event_of_several_days_counts_on_each_day_it_covers(): void {
+        global $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'America/Sao_Paulo']);
+        $learning = $gen->create_course();
+        $teaching = $gen->create_course();
+        $gen->enrol_user($user->id, $learning->id, 'student');
+        $gen->enrol_user($user->id, $teaching->id, 'editingteacher');
+        $this->setUser($user);
+        $tz = \core_date::get_user_timezone_object();
+        $now = time();
+        $midnight = fn(int $days): int => (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0)
+            ->modify("{$days} days")->getTimestamp();
+        foreach ([$learning, $teaching] as $course) {
+            $this->event('course', (int) $course->id, 0, 0, $midnight(-20), $midnight(1) + 12 * HOURSECS - $midnight(-20));
+            $this->event('course', (int) $course->id, 0, 0, $midnight(3), $midnight(6) - $midnight(3));
+            $this->event('course', (int) $course->id, 0, 0, $midnight(4) + HOURSECS);
+        }
+
+        $built = strip::compute((int) $user->id, $now, $tz);
+        $output = $PAGE->get_renderer('core');
+        foreach (strip::VIEWS as $view) {
+            $days = $built['payload']['views'][$view]['days'];
+            $counted = [];
+            $listed = [];
+            foreach ([-10, -1, 0, 1, 2, 3, 4, 5, 6] as $offset) {
+                $date = strip::local_day($midnight($offset), $tz);
+                $counted[$offset] = $days[$date]['event'] ?? 0;
+                $items = day::build((int) $user->id, $date, $view, $built['sets'], $now, $tz, $output)['items'];
+                $listed[$offset] = count($items);
+            }
+            $this->assertSame([-10 => 1, -1 => 1, 0 => 1, 1 => 1, 2 => 0, 3 => 1, 4 => 2, 5 => 1, 6 => 0], $counted, $view);
+            $this->assertSame($counted, $listed, $view . ': the card and the strip disagree');
+            $this->assertArrayNotHasKey(strip::local_day($midnight(-11), $tz), $days, $view . ': before the window');
+            $this->assertSame(1.0, $days[strip::local_day($midnight(4), $tz)]['weight'], $view . ': each event weighs 0.5 a day');
+            $this->assertSame(
+                [(int) ($view === 'learning' ? $learning->id : $teaching->id)],
+                $days[strip::local_day($midnight(5), $tz)]['courseids'],
+                $view . ': a covered day lights the course'
+            );
+        }
+    }
+
+    /**
+     * The five types of event a person can add.
+     *
+     * @return array
+     */
+    public static function event_types(): array {
+        return [
+            'personal' => ['user'],
+            'group' => ['group'],
+            'course' => ['course'],
+            'category' => ['category'],
+            'site' => ['site'],
+        ];
+    }
+
+    /**
+     * An event saved in Moodle's own dialogue counts as one with an empty module name does, whatever its type.
+     *
+     * Core's form stores the module name '0'; other writers store ''. An instant tomorrow and an event from the
+     * second to the fourth day from now, each saved both ways, with the type's own source alone on: two on every
+     * day covered, none beside them, in the strip and on the day's card, where neither names an activity and both
+     * wear the same icon.
+     *
+     * @param string $type The event type.
+     * @return void
+     */
+    #[DataProvider('event_types')]
+    public function test_an_event_from_cores_dialogue_counts_on_each_day_it_covers(string $type): void {
+        global $DB, $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $category = $gen->create_category();
+        $courses = [];
+        foreach (['learning' => 'student', 'teaching' => 'editingteacher'] as $view => $role) {
+            $course = $gen->create_course(['category' => $category->id]);
+            $gen->enrol_user($user->id, $course->id, $role);
+            $group = $gen->create_group(['courseid' => $course->id]);
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
+            $courses[$view] = [(int) $course->id, (int) $group->id];
+        }
+        set_config('calendar_sources', $type, 'block_compass');
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $today = $now - $now % DAYSECS;
+        $spans = [[$today + DAYSECS + 9 * HOURSECS, 0], [$today + 2 * DAYSECS + 9 * HOURSECS, 2 * DAYSECS]];
+
+        // A personal event is its owner's to add; the administrator adds the rest.
+        $type === 'user' ? $this->setUser($user) : $this->setAdminUser();
+        $inboth = !in_array($type, ['course', 'group'], true);
+        foreach ($inboth ? [$courses['learning']] : $courses as [$courseid, $groupid]) {
+            foreach ($spans as [$start, $duration]) {
+                [$fields, $row] = match ($type) {
+                    'user' => [[], [0, 0, (int) $user->id, 0]],
+                    'group' => [['groupcourseid' => $courseid, 'groupid' => $groupid], [$courseid, $groupid, 0, 0]],
+                    'course' => [['courseid' => $courseid], [$courseid, 0, 0, 0]],
+                    'category' => [['categoryid' => $category->id], [0, 0, 0, (int) $category->id]],
+                    'site' => [[], [(int) SITEID, 0, 0, 0]],
+                };
+                $id = $this->dialogue_event($type, $fields, $start, $duration);
+                $stored = $DB->get_record('event', ['id' => $id], '*', MUST_EXIST);
+                $this->assertSame(
+                    ['0', $start, $duration],
+                    [$stored->modulename, (int) $stored->timestart, (int) $stored->timeduration],
+                    'Precondition: how core stores it.'
+                );
+                $this->event($type, $row[0], $row[1], $row[2], $start, $duration, $row[3]);
+            }
+        }
+        $this->assertSame(
+            $DB->count_records('event', ['modulename' => '0']),
+            $DB->count_records('event', ['modulename' => '']),
+            'Precondition: as many events of the other kind.'
+        );
+
+        $this->setUser($user);
+        $built = strip::compute((int) $user->id, $now, $tz);
+        $output = $PAGE->get_renderer('core');
+        foreach (strip::VIEWS as $view) {
+            $counted = [];
+            $listed = [];
+            $drawn = [];
+            for ($offset = 0; $offset <= 5; $offset++) {
+                $date = strip::local_day($today + $offset * DAYSECS, $tz);
+                $counted[$offset] = $built['payload']['views'][$view]['days'][$date]['event'] ?? 0;
+                $items = day::build((int) $user->id, $date, $view, $built['sets'], $now, $tz, $output)['items'];
+                $listed[$offset] = count($items);
+                foreach ($items as $item) {
+                    $drawn[json_encode([$item['modulename'], $item['purpose'], $item['iconurl']])] = $item['modulename'];
+                }
+            }
+            $this->assertSame([0, 2, 2, 2, 2, 0], $counted, $view);
+            $this->assertSame($counted, $listed, $view . ': the card and the strip disagree');
+            $this->assertSame([''], array_values($drawn), $view . ': one look for both, and no activity named');
+        }
+    }
+
+    /**
+     * An event saved in Moodle's own dialogue is no activity's, and an activity's event is still told apart.
+     *
+     * On one day: a personal and a course event from the dialogue, and a quiz that opens. Each source admits its
+     * own: the quiz belongs to the course source, the personal event to its own. Once the quiz's event points at
+     * no quiz it is dropped, and is not taken for an event with no activity.
+     *
+     * @return void
+     */
+    public function test_an_event_from_cores_dialogue_is_told_apart_from_an_activitys(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'student');
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $at = $now - $now % DAYSECS + 3 * DAYSECS + 9 * HOURSECS;
+        $this->setAdminUser();
+        // With a closing time too, the opening is a standard event; alone it would be an action.
+        $quiz = $gen->create_module('quiz', ['course' => $course->id, 'timeopen' => $at, 'timeclose' => $at + 5 * DAYSECS]);
+        $this->dialogue_event('course', ['courseid' => $course->id], $at);
+        $this->setUser($user);
+        $this->dialogue_event('user', [], $at);
+        $count = function (string $sources) use ($user, $now, $tz, $at): int {
+            set_config('calendar_sources', $sources, 'block_compass');
+            $days = strip::build((int) $user->id, $now, $tz)['views']['learning']['days'];
+            return $days[strip::local_day($at, $tz)]['event'] ?? 0;
+        };
+
+        $this->assertSame(1, $count('user'), 'the personal event alone');
+        $this->assertSame(2, $count('course'), 'the course event and the quiz');
+        $this->assertSame(3, $count('course,user'));
+        $this->assertSame(0, $count('site'));
+
+        $DB->set_field('event', 'instance', $quiz->id + 1000, ['modulename' => 'quiz', 'instance' => $quiz->id]);
+        $this->assertSame(1, $count('course'), 'an activity that is gone');
+    }
+
+    /**
+     * An event moved to another day in Moodle's calendar stays in the strip.
+     *
+     * Core writes the module name '0' over the empty one it had.
+     *
+     * @return void
+     */
+    public function test_an_event_moved_in_cores_calendar_is_counted_on_its_new_day(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $this->setUser($user);
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $at = $now - $now % DAYSECS + 3 * DAYSECS + 9 * HOURSECS;
+        $this->event('user', 0, 0, (int) $user->id, $at);
+        set_config('calendar_sources', 'user', 'block_compass');
+        $counted = fn(): array => array_filter(array_map(
+            fn(array $day): int => $day['event'],
+            strip::build((int) $user->id, $now, $tz)['views']['learning']['days']
+        ));
+        $this->assertSame([strip::local_day($at, $tz) => 1], $counted(), 'Control: before the move.');
+
+        $this->calendar_service('core_calendar_update_event_start_day', [
+            'eventid' => (int) $DB->get_field('event', 'id', ['userid' => $user->id]),
+            'daytimestamp' => $at + 2 * DAYSECS,
+        ]);
+
+        $this->assertSame('0', $DB->get_field('event', 'modulename', ['userid' => $user->id]), 'Precondition: what core wrote.');
+        $this->assertSame([strip::local_day($at + 2 * DAYSECS, $tz) => 1], $counted());
+    }
+
+    /**
+     * Events with no activity never replace each other: the override rule is an activity's.
+     *
+     * Asked of them, the rule would walk every such event of the site for each row, since they share a module name,
+     * an instance and a type. The priorities stand in for that cost: with the rule asked, the second event is
+     * replaced by the first. The control: the same two rows, made an assignment's, are one event.
+     *
+     * @return void
+     */
+    public function test_events_from_cores_dialogue_never_replace_each_other(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'student');
+        $group = $gen->create_group(['courseid' => $course->id]);
+        $gen->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
+        $assign = $gen->create_module('assign', ['course' => $course->id]);
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $at = $now - $now % DAYSECS + 3 * DAYSECS + 9 * HOURSECS;
+        $this->setAdminUser();
+        $ids = [];
+        foreach ([1, 2] as $priority) {
+            $ids[] = $id = $this->dialogue_event('group', ['groupcourseid' => $course->id, 'groupid' => $group->id], $at);
+            $DB->set_field('event', 'priority', $priority, ['id' => $id]);
+        }
+        $this->setUser($user);
+        set_config('calendar_sources', 'course,group', 'block_compass');
+        $count = function () use ($user, $now, $tz, $at): int {
+            $days = strip::build((int) $user->id, $now, $tz)['views']['learning']['days'];
+            return $days[strip::local_day($at, $tz)]['event'] ?? 0;
+        };
+
+        $this->assertSame(2, $count());
+
+        foreach ($ids as $id) {
+            $DB->update_record('event', (object) ['id' => $id, 'modulename' => 'assign', 'instance' => $assign->id]);
+        }
+        $this->assertSame(1, $count(), 'Control: an activity\'s are asked the rule.');
+    }
+
+    /**
+     * A period counts an event of several days once, however many of its days the event covers.
+     *
+     * One event from today to the end of the eighth day from now, and an instant in five days: Today 1, Tomorrow 1,
+     * This week 2 (not 6) and Later 1 (not 2).
+     *
+     * @return void
+     */
+    public function test_a_period_counts_an_event_of_several_days_once(): void {
+        [$userid, $courses, $tz] = $this->revalidation_fixture();
+        $now = time();
+        $midnight = fn(int $days): int => (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0)
+            ->modify("{$days} days")->getTimestamp();
+        $this->event('course', (int) $courses[0]->id, 0, 0, $midnight(0), $midnight(9) - $midnight(0));
+        $this->event('course', (int) $courses[0]->id, 0, 0, $midnight(5) + HOURSECS);
+
+        $counts = strip::counts($userid, $now, 1, $tz);
+
+        $periods = array_column($counts['views']['learning']['periods'], 'count', 'key');
+        $this->assertSame(['today' => 1, 'tomorrow' => 1, 'week' => 2, 'later' => 1], $periods);
+    }
+
+    /**
+     * The zones whose clock skips midnight, on the day it does: from 00:00 to 01:00.
+     *
+     * @return array
+     */
+    public static function skipped_midnights(): array {
+        return ['Cairo' => ['Africa/Cairo', '2026-04-24'], 'Santiago' => ['America/Santiago', '2026-09-06']];
+    }
+
+    /**
+     * Where the clock skips midnight, a day still begins and ends at its own first instant.
+     *
+     * The day's successive bounds touch with no overlap, from two days before the skip to two after; the window of
+     * that day begins with its first day's bound and ends with its last's. An event at 00:30 of the day after the
+     * skip is counted and listed on that day alone, and one at 00:30 of the day after the window nowhere, in both
+     * views. Control: the zone does skip midnight on that date.
+     *
+     * @param string $zone The timezone.
+     * @param string $date The day without a midnight, Y-m-d.
+     * @return void
+     */
+    #[DataProvider('skipped_midnights')]
+    public function test_a_day_without_a_midnight_keeps_its_bounds(string $zone, string $date): void {
+        global $PAGE;
+
+        $tz = new \DateTimeZone($zone);
+        $noon = new \DateTimeImmutable($date . ' 12:00:00', $tz);
+        $this->assertSame('01:00', $noon->setTime(0, 0)->format('H:i'), 'control: the clock skips midnight');
+        $offset = fn(int $days): string => $noon->modify("{$days} days")->format('Y-m-d');
+        foreach ([-2, -1, 0, 1] as $days) {
+            $this->assertSame(
+                day::bounds($offset($days), $tz)[1] + 1,
+                day::bounds($offset($days + 1), $tz)[0],
+                "{$offset($days)} ends where the next day begins"
+            );
+        }
+        $now = $noon->getTimestamp();
+        $window = strip::window($now, $tz);
+        $this->assertSame(day::bounds($window['firstday'], $tz)[0], $window['from']);
+        $this->assertSame(day::bounds($window['lastday'], $tz)[1] + 1, $window['to']);
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => $zone]);
+        $this->setUser($user);
+        $courses = ['learning' => $gen->create_course(), 'teaching' => $gen->create_course()];
+        $gen->enrol_user($user->id, $courses['learning']->id, 'student');
+        $gen->enrol_user($user->id, $courses['teaching']->id, 'editingteacher');
+        foreach ($courses as $course) {
+            foreach ([$offset(1), (new \DateTimeImmutable($window['lastday']))->modify('+1 day')->format('Y-m-d')] as $day) {
+                $time = (new \DateTimeImmutable($day . ' 00:30:00', $tz))->getTimestamp();
+                $this->event('course', (int) $course->id, 0, 0, $time);
+            }
+        }
+
+        $built = strip::compute((int) $user->id, $now, $tz, false);
+        $output = $PAGE->get_renderer('core');
+        foreach (strip::VIEWS as $view) {
+            $this->assertSame([$offset(1)], array_keys($built['payload']['views'][$view]['days']), $view . ': counted');
+            $listed = fn(string $day): int => count(
+                day::build((int) $user->id, $day, $view, $built['sets'], $now, $tz, $output)['items']
+            );
+            $this->assertSame([0, 1], [$listed($date), $listed($offset(1))], $view . ': listed');
+        }
+    }
+
+    /**
+     * The zones whose clock repeats midnight, on the day it does: from 01:00 back to 00:00.
+     *
+     * @return array
+     */
+    public static function repeated_midnights(): array {
+        return ['Azores' => ['Atlantic/Azores', '2026-10-25'], 'Havana' => ['America/Havana', '2024-11-03']];
+    }
+
+    /**
+     * Where the clock repeats midnight, a day begins at the first of the two, for the window as for the card.
+     *
+     * Asked at noon of each day from the one before the repeat to the one on which it is the window's first: the
+     * window's first instant, today's and its last are those of the days' cards. An event at the first 00:30 of the
+     * repeated day is counted on it from every one of them, the last included. Control: midnight does come twice.
+     *
+     * @param string $zone The timezone.
+     * @param string $date The day with two midnights, Y-m-d.
+     * @return void
+     */
+    #[DataProvider('repeated_midnights')]
+    public function test_a_day_with_two_midnights_begins_at_the_first(string $zone, string $date): void {
+        $tz = new \DateTimeZone($zone);
+        $first = (new \DateTimeImmutable($date . ' 00:00:00', $tz))->getTimestamp();
+        $this->assertSame($date . ' 00:00', (new \DateTimeImmutable('@' . ($first + HOURSECS)))->setTimezone($tz)
+            ->format('Y-m-d H:i'), 'control: the clock repeats midnight');
+        $user = $this->getDataGenerator()->create_user(['timezone' => $zone]);
+        $this->setUser($user);
+        $this->event('user', 0, 0, (int) $user->id, $first + 30 * MINSECS);
+        set_config('calendar_sources', 'user', 'block_compass');
+        $this->assertSame([$first, $first + 25 * HOURSECS - 1], day::bounds($date, $tz));
+
+        for ($days = -1; $days <= strip::PAST_DAYS; $days++) {
+            $now = (new \DateTimeImmutable($date . ' 12:00:00', $tz))->modify("{$days} days")->getTimestamp();
+            $window = strip::window($now, $tz);
+            $this->assertSame(
+                [
+                    day::bounds($window['firstday'], $tz)[0],
+                    day::bounds($window['today'], $tz)[0],
+                    day::bounds($window['lastday'], $tz)[1] + 1,
+                ],
+                [$window['from'], $window['todaystart'], $window['to']],
+                "from {$window['today']}"
+            );
+            $counted = strip::compute((int) $user->id, $now, $tz, false)['payload']['views']['learning']['days'];
+            $this->assertSame([$date], array_keys($counted), "counted from {$window['today']}");
+        }
+    }
+
+    /**
+     * A teaching day finds the events already on through the entry, not by looking through the table again.
+     *
+     * The day's statement reads the starts of its own range and the ids the entry recorded, so its cost is the
+     * day's. Without the recorded ids the event of several days is not in the day (what shows the table is not
+     * searched), and sets without the list, which no build makes, search it. An event shortened since the build so
+     * that it no longer reaches the day is left out, and one moved into the day is listed once: its row is read again.
+     *
+     * @return void
+     */
+    public function test_a_teaching_day_finds_the_events_already_on_through_the_entry(): void {
+        global $DB, $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'editingteacher');
+        $this->setUser($user);
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $midnight = $now - $now % DAYSECS;
+        $this->event('course', (int) $course->id, 0, 0, $midnight - 20 * DAYSECS, 25 * DAYSECS);
+        $this->event('course', (int) $course->id, 0, 0, $midnight + HOURSECS, HOURSECS);
+        $sets = strip::compute((int) $user->id, $now, $tz)['sets'];
+        $output = $PAGE->get_renderer('core');
+        $listed = fn(array $sets, int $days): int => count(day::build(
+            (int) $user->id,
+            strip::local_day($midnight + $days * DAYSECS, $tz),
+            'teaching',
+            $sets,
+            $now,
+            $tz,
+            $output
+        )['items']);
+
+        $this->assertCount(1, $sets['spans'], 'the event inside one day is not recorded');
+        $this->assertSame([2, 1, 0], [$listed($sets, 0), $listed($sets, 4), $listed($sets, 5)]);
+        $this->assertSame([1, 0], [$listed(['spans' => []] + $sets, 0), $listed(['spans' => []] + $sets, 4)]);
+        $this->assertSame(1, $listed(array_diff_key($sets, ['spans' => true]), 4), 'control: the search finds it');
+
+        $DB->set_field('event', 'timeduration', 21 * DAYSECS, ['id' => $sets['spans'][0][0]]);
+        $this->assertSame([2, 0], [$listed($sets, 0), $listed($sets, 4)], 'an event shortened since');
+        $DB->set_field('event', 'timestart', $midnight + 2 * HOURSECS, ['id' => $sets['spans'][0][0]]);
+        $this->assertSame(2, $listed($sets, 0), 'an event moved into the day since is listed once');
+        $this->assertDebuggingNotCalled('and read once: core complains of a row that comes twice');
+    }
+
+    /**
+     * An event longer than a day opens Up next's gate on the day it starts, and never again.
+     *
+     * A calm day in the middle of a term-long event costs no request (ADR-016 decision 3). Kept as the controls: an
+     * appointment that began yesterday evening and is still on, its whole length, and a long event from today,
+     * until midnight.
+     *
+     * @return void
+     */
+    public function test_a_long_event_opens_the_gate_only_on_its_first_day(): void {
+        $tz = new \DateTimeZone('UTC');
+        $midnight = 1760000000 - 1760000000 % DAYSECS;
+        $now = $midnight + 12 * HOURSECS;
+        $window = strip::window($now, $tz);
+        $item = fn(int $start, int $duration): array =>
+            $this->upcoming_item('event', 'both', strip::local_day($start, $tz), $start, $duration);
+        $gate = fn(array $items, int $at): bool => strip::gate_opens(
+            ['upcoming' => [], 'events' => strip::events($items, $at, $window, $tz)['teaching']],
+            $at,
+            6 * HOURSECS
+        );
+
+        $term = $item($midnight - 5 * DAYSECS, 40 * DAYSECS);
+        $this->assertSame(['learning' => [], 'teaching' => []], strip::events([$term], $now, $window, $tz));
+        $this->assertFalse($gate([$term], $now), 'a calm day asks');
+
+        $night = $item($midnight - 2 * HOURSECS, DAYSECS);
+        $pairs = strip::events([$night], $now, $window, $tz)['learning'];
+        $this->assertSame([[$midnight - 2 * HOURSECS, $midnight + 22 * HOURSECS]], $pairs);
+        $this->assertTrue($gate([$night], $now), 'control: an appointment past midnight is on');
+
+        $week = $item($midnight + 9 * HOURSECS, 5 * DAYSECS);
+        $pairs = strip::events([$week], $now, $window, $tz)['learning'];
+        $this->assertSame([[$midnight + 9 * HOURSECS, $midnight + DAYSECS]], $pairs);
+        $this->assertTrue($gate([$week], $now), 'control: the day it starts');
+        $this->assertFalse($gate([$week], $midnight + DAYSECS));
+    }
+
+    /**
      * Above inventory_max the course set keeps the starred courses, then the most recently opened.
      *
      * Four courses and a bound of two: the starred one that was never opened and the most recently
@@ -950,7 +1441,7 @@ final class strip_test extends advanced_testcase {
             $this->upcoming_item('todo', 'learning', $window['today'], $now + HOURSECS, 3 * HOURSECS),
         ];
 
-        $events = strip::events($items, $now, $window);
+        $events = strip::events($items, $now, $window, new \DateTimeZone('UTC'));
 
         $this->assertSame(
             [
@@ -986,7 +1477,7 @@ final class strip_test extends advanced_testcase {
         for ($i = 0; $i < strip::UPCOMING_LIMIT - 1; $i++) {
             $expected[] = [$now + HOURSECS + $i * MINSECS, $now + 2 * HOURSECS + $i * MINSECS];
         }
-        $this->assertSame($expected, strip::events($items, $now, $window)['learning']);
+        $this->assertSame($expected, strip::events($items, $now, $window, new \DateTimeZone('UTC'))['learning']);
     }
 
     /**
@@ -1237,14 +1728,24 @@ final class strip_test extends advanced_testcase {
     /**
      * A standard event created the way core's tests create one.
      *
-     * @param string $eventtype course, group, site or user.
-     * @param int $courseid The course, 0 for a personal event.
+     * @param string $eventtype course, group, site, user or category.
+     * @param int $courseid The course, 0 for a personal or a category event.
      * @param int $groupid The group, 0 for none.
      * @param int $userid The owner of a personal event, 0 for the current user.
      * @param int $timestart When.
+     * @param int $duration Seconds it lasts, 0 for an instant.
+     * @param int $categoryid The category of a category event, 0 for none.
      * @return void
      */
-    private function event(string $eventtype, int $courseid, int $groupid, int $userid, int $timestart): void {
+    private function event(
+        string $eventtype,
+        int $courseid,
+        int $groupid,
+        int $userid,
+        int $timestart,
+        int $duration = 0,
+        int $categoryid = 0
+    ): void {
         global $USER;
 
         \calendar_event::create((object) [
@@ -1254,14 +1755,78 @@ final class strip_test extends advanced_testcase {
             'eventtype' => $eventtype,
             'courseid' => $courseid,
             'groupid' => $groupid,
+            'categoryid' => $categoryid,
             'userid' => $userid ?: $USER->id,
             'modulename' => '',
             'instance' => 0,
             'type' => CALENDAR_EVENT_TYPE_STANDARD,
             'timestart' => $timestart,
-            'timeduration' => 0,
+            'timeduration' => $duration,
             'timesort' => $timestart,
         ], false);
+    }
+
+    /**
+     * A standard event saved the way Moodle's "New event" dialogue saves one: its form, through its service.
+     *
+     * The current user saves it, so the form reads the date in that user's timezone.
+     *
+     * @param string $eventtype course, group, site, user or category.
+     * @param array $fields The form's own fields for that type: courseid, groupcourseid and groupid, or categoryid.
+     * @param int $timestart When, on a whole minute.
+     * @param int $duration Seconds it lasts, 0 for an instant.
+     * @return int The event's id.
+     */
+    private function dialogue_event(string $eventtype, array $fields, int $timestart, int $duration = 0): int {
+        global $USER;
+
+        $date = function (int $time): array {
+            $parts = usergetdate($time);
+            return [
+                'day' => $parts['mday'],
+                'month' => $parts['mon'],
+                'year' => $parts['year'],
+                'hour' => $parts['hours'],
+                'minute' => $parts['minutes'],
+            ];
+        };
+        $formdata = \core_calendar\local\event\forms\create::mock_generate_submit_keys($fields + [
+            'id' => 0,
+            'userid' => $USER->id,
+            'modulename' => '',
+            'instance' => 0,
+            'visible' => 1,
+            'name' => 'Dialogue ' . $eventtype . ' event',
+            'timestart' => $date($timestart),
+            'eventtype' => $eventtype,
+            'description' => ['text' => '', 'format' => FORMAT_HTML, 'itemid' => 0],
+            'location' => '',
+            'duration' => $duration ? 1 : 0,
+            'timedurationuntil' => $date($timestart + $duration),
+        ]);
+        $data = $this->calendar_service('core_calendar_submit_create_update_form', ['formdata' => http_build_query($formdata)]);
+        $this->assertArrayHasKey('event', $data, 'The form refused the event: ' . json_encode($data));
+
+        return (int) $data['event']['id'];
+    }
+
+    /**
+     * One of core's calendar services, called as the browser calls it.
+     *
+     * @param string $name The function.
+     * @param array $args Its arguments.
+     * @return array Its data.
+     */
+    private function calendar_service(string $name, array $args): array {
+        $_POST['sesskey'] = sesskey();
+        try {
+            $response = external_api::call_external_function($name, $args, true);
+        } finally {
+            unset($_POST['sesskey']);
+        }
+        $this->assertFalse($response['error'], json_encode($response['exception'] ?? null));
+
+        return $response['data'];
     }
 
     /**

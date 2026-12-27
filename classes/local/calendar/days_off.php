@@ -24,6 +24,8 @@
 
 namespace block_compass\local\calendar;
 
+use block_compass\local\plaintext;
+
 /**
  * Which days of the window are weekends, and which the institution marked as days off.
  *
@@ -182,7 +184,7 @@ final class days_off {
 
     /**
      * The marked days as the service returns them: the type's label from block_feedback_tracker's own
-     * strings, so the two plugins name a day alike, and the note, admin text, through format_string().
+     * strings, so the two plugins name a day alike, and the note, admin text, through {@see plaintext}.
      *
      * Formatted in the system context, where the institution's calendar is kept; unescaped, because
      * the service returns PARAM_TEXT and a bare < in it would fail the whole response.
@@ -198,7 +200,7 @@ final class days_off {
                 'date' => (string) $day['date'],
                 'type' => (string) $day['type'],
                 'label' => self::label((string) $day['type']),
-                'note' => $day['note'] === '' ? '' : format_string($day['note'], true, ['context' => $context, 'escape' => false]),
+                'note' => $day['note'] === '' ? '' : plaintext::format($day['note'], $context),
             ];
         }
 

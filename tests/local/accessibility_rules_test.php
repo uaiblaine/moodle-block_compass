@@ -1020,12 +1020,12 @@ final class accessibility_rules_test extends basic_testcase {
      * The disabled attribute is applied in the render the control's own click causes, and a focused
      * element that becomes disabled drops the keyboard to the body: the "Reloading…" label is then
      * announced to nobody, and the next Tab starts at the top of the page. The components that render
-     * such a control are read: Try again, the star while its write is out, Clear filters once its press
-     * has released the last filter, and Archive all (the one button Explore.tsx renders itself) while
-     * its run is out. Two controls keep the attribute on purpose, because the keyboard is moved
-     * deliberately after them: "Show more" in Group.tsx, and the archive control, whose row leaves the
-     * page and whose focus Explore's keepFocus() puts back. The vacuity guard is the button tag itself,
-     * in each file.
+     * such a control are read: Try again, the star while its write is out, the archive control while one
+     * is, Clear filters once its press has released the last filter, and Archive all (the one button
+     * Explore.tsx renders itself) while its run is out. The archive control is on every row: with the
+     * attribute, a write that failed left the row on the page and the keyboard on the body. One control
+     * keeps the attribute on purpose, because the keyboard is moved deliberately after it: "Show more" in
+     * Group.tsx. The vacuity guard is the button tag itself, in each file.
      *
      * Changes that must make it fail: the disabled attribute back on any button of these files,
      * or no button of one of them saying aria-disabled.
@@ -1034,7 +1034,8 @@ final class accessibility_rules_test extends basic_testcase {
      */
     public function test_the_busy_controls_stay_focusable(): void {
         $files = [
-            'js/esm/src/RetryNotice.tsx', 'js/esm/src/Star.tsx', 'js/esm/src/FilterPanel.tsx', 'js/esm/src/Explore.tsx',
+            'js/esm/src/RetryNotice.tsx', 'js/esm/src/Star.tsx', 'js/esm/src/Archive.tsx', 'js/esm/src/FilterPanel.tsx',
+            'js/esm/src/Explore.tsx',
         ];
         foreach ($files as $file) {
             $tags = $this->tags($this->sources()[$file], 'button');
@@ -1085,6 +1086,241 @@ final class accessibility_rules_test extends basic_testcase {
                 . 'or has no section title to fall back on: after Archive all empties the dormant group, the '
                 . 'keyboard would stay on the body'
         );
+    }
+
+    /**
+     * A star released while only favourites are shown hands the keyboard on when its row leaves.
+     *
+     * With the star of the filter bar pressed, releasing a row's star removes the row in the render the
+     * write's answer causes. Before the write, toggleFavourite() records where the keyboard goes: the star
+     * of the next row, else the previous one's, else the group's summary, else the section's title. It is
+     * used in a layout effect of the commit that removes the row, not once tier 1 has been asked again,
+     * which can take seconds, and only when the star that had focus has left the page: Safari gives a
+     * clicked button no focus, and a pointer user's page must not jump to the title.
+     *
+     * Changes that must make it fail: no target recorded before the write, the target used after
+     * onChanged(), no check that the star has left, or the rows beside it no longer asked first.
+     *
+     * @return void
+     */
+    public function test_a_star_that_takes_its_row_away_hands_the_keyboard_on(): void {
+        $explore = $this->sources()['js/esm/src/Explore.tsx'];
+        $toggle = $this->usecallback($explore, 'toggleFavourite');
+        $this->assertMatchesRegularExpression(
+            '/const refocus = keepFocus\(true\);.*await setFavourite\(.*leaving\.current = refocus;\s*withRow\(/s',
+            $toggle,
+            'toggleFavourite() records no target before the write, or hands none to the commit that removes the row'
+        );
+        $this->assertStringNotContainsString('refocus()', $toggle, 'the keyboard waits for tier 1 to answer');
+        $this->assertMatchesRegularExpression(
+            '/useLayoutEffect\(\(\) => \{\s*const refocus = leaving\.current;\s*leaving\.current = null;\s*'
+                . 'refocus\?\.\(\);\s*\}, \[data, pages, hits, searchfailed\]\);/',
+            $explore,
+            'no layout effect uses the target in the commit that changed the rows'
+        );
+
+        $keep = $this->usecallback($explore, 'keepFocus');
+        $this->assertStringContainsString('const near = beside ? rowsBeside(origin) : [];', $keep, 'the rows beside are not asked');
+        $this->assertMatchesRegularExpression(
+            '/if \(beside && \(origin === null \|\| document\.contains\(origin\)\)\) \{\s*return;/',
+            $keep,
+            'a star still on the page, or one that never had focus, moves the keyboard'
+        );
+        $this->assertMatchesRegularExpression(
+            '/near\.map\(.*?\[data-course-id="\$\{id\}"\] \.compass-star.*?\(star \?\? target\)\?\.focus\(\)/s',
+            $keep,
+            'the star of a row beside does not come before the summary and the title'
+        );
+    }
+
+    /**
+     * The source of one useCallback of the client, from its name to the end of its dependencies.
+     *
+     * @param string $source The file's contents.
+     * @param string $name The constant it is assigned to.
+     * @return string
+     */
+    private function usecallback(string $source, string $name): string {
+        $start = strpos($source, "const {$name} = useCallback(");
+        // Vacuity guard: the callback must be there to read.
+        $this->assertNotFalse($start, "{$name}() is not a useCallback of the file any more");
+        $end = strpos($source, "\n    }, [", $start);
+        $this->assertNotFalse($end, "{$name}() does not end in its dependencies");
+
+        return substr($source, $start, $end - $start);
+    }
+
+    /**
+     * A failed search stands in the place of the hits, and says nothing it does not know.
+     *
+     * Paged mode's search is a request. While its last answer is a failure, the list is neither the groups
+     * (as if nothing had been typed), nor an older search's hits, nor "No course matches": the notice with
+     * its Try again is drawn alone (ADR-010, "A way back from every failure"). The failure's own check of the
+     * sequence number keeps a late one from replacing a newer answer, and a query too short to be sent
+     * takes the notice away and brings the groups back. Full mode never searches the server, so a list
+     * that comes back whole after a reload shows no notice of the old one.
+     *
+     * Changes that must make it fail: any of the terms below removed.
+     *
+     * @return void
+     */
+    public function test_a_failed_search_stands_in_the_place_of_the_hits(): void {
+        $explore = $this->sources()['js/esm/src/Explore.tsx'];
+        $start = strpos($explore, 'await searchInventory(');
+        // Vacuity guard: one place asks the server to search.
+        $this->assertSame(1, substr_count($explore, 'await searchInventory('), 'the server is searched from no single place');
+        $effect = substr($explore, strrpos(substr($explore, 0, $start), 'useEffect('));
+        $effect = substr($effect, 0, strpos($effect, '}, [applied, paged, searchgen,'));
+
+        $this->assertMatchesRegularExpression(
+            '/if \(normalised\.length < SEARCH_MIN_LENGTH\) \{\s*setHits\(null\);\s*setSearchfailed\(false\);\s*'
+                . 'setSearching\(false\);/',
+            $effect,
+            'a query too short to be sent leaves the failure standing, and the groups hidden'
+        );
+        $this->assertMatchesRegularExpression(
+            '/catch \(e\) \{\s*if \(searchseq\.current === mine\) \{[^}]*setHits\(null\);\s*'
+                . 'setSearchfailed\(true\);\s*setSearching\(false\);/',
+            $effect,
+            'a failure keeps the older hits, or a late one replaces a newer answer'
+        );
+        $this->assertStringContainsString(
+            'const searchlost = paged && searchfailed;',
+            $explore,
+            'full mode shows a search failure'
+        );
+        $this->assertStringContainsString(
+            'const grouped = paged ? hits === null && !searchlost : group === \'category\';',
+            $explore,
+            'a first search that fails shows the groups, as if nothing had been typed'
+        );
+        $this->assertStringContainsString('const noresults = !searchlost && nomatch', $explore, 'a failure says no course matches');
+        $this->assertMatchesRegularExpression(
+            '/\{searchlost \? \(\s*<RetryNotice[^>]*retrying=\{searching\}.*?\/>\s*\) : \(\s*<RowList/s',
+            $explore,
+            'the notice is drawn beside the rows, not in their place'
+        );
+    }
+
+    /**
+     * A live region stays in the page, and only what it says is replaced.
+     *
+     * A screen reader observes the element it found; one added together with its text is not reliably read.
+     * A repeated message is still a change, because the text sits in a child keyed on the counter, which is
+     * replaced inside the region that stays.
+     *
+     * Changes that must make it fail: the key back on either region, or the text no longer in a keyed child.
+     *
+     * @return void
+     */
+    public function test_a_live_region_is_never_replaced_with_its_text(): void {
+        foreach (['Block' => 'alert', 'Explore' => 'status'] as $file => $role) {
+            $source = str_replace('<span key="live" ', '<span ', $this->sources()["js/esm/src/{$file}.tsx"]);
+            $this->assertDoesNotMatchRegularExpression(
+                '/<span\s+key=\{announcement\.at\}\s+[^>]*(role|aria-live)=/',
+                $source,
+                "{$file}: the region itself is keyed, so each message mounts a new one"
+            );
+            $this->assertMatchesRegularExpression(
+                '/<span className="visually-hidden" role="' . $role . '" aria-live="\w+">\s*'
+                    . '<span key=\{announcement\.at\}>\{announcement\.text\}<\/span>\s*<\/span>/',
+                $source,
+                "{$file}: the region does not hold its text in a keyed child"
+            );
+        }
+    }
+
+    /**
+     * Tier 3's polite region is in the page from the first render, before there is anything to say.
+     *
+     * The list replaces the loading line in the commit that also sets the first message (paged mode's note), so a
+     * region drawn with the list would arrive together with its text. It is the first child, under one key, of
+     * every section the component returns - loading, failed and loaded - so React keeps the one node.
+     *
+     * Changes that must make it fail: a section without the region, or the region elsewhere in one.
+     *
+     * @return void
+     */
+    public function test_tier_3s_live_region_is_there_from_the_first_render(): void {
+        $explore = $this->sources()['js/esm/src/Explore.tsx'];
+        $sections = preg_match_all('/<section className="compass-explore"/', $explore);
+        // Vacuity guard: the three states of the component.
+        $this->assertSame(3, $sections, 'tier 3 is not drawn in three states any more');
+        $this->assertSame(
+            $sections,
+            preg_match_all('/<section className="compass-explore"[^>]*>\s*\{liveregion\}/', $explore),
+            'a state of tier 3 does not hold the live region as its first child'
+        );
+        $this->assertMatchesRegularExpression(
+            '/const liveregion = \(\s*<span key="live" className="visually-hidden" role="status"/',
+            $explore
+        );
+    }
+
+    /**
+     * A search that succeeds after Try again puts the keyboard on what it found.
+     *
+     * The notice hands the keyboard on as it leaves, to the group it is in or, for tier 1 and the strip, to the
+     * strip's toggle. The flat list has no group, so tier 3 says where: the first result, else the search box,
+     * else the button that opens it. The results are not in the page yet when the notice leaves, so the target
+     * is taken in the layout effect that follows.
+     *
+     * Changes that must make it fail: the search's notice without its own target, the notice ignoring it, or
+     * another order.
+     *
+     * @return void
+     */
+    public function test_a_search_tried_again_puts_the_keyboard_on_its_first_result(): void {
+        $sources = $this->sources();
+        $this->assertMatchesRegularExpression(
+            '/if \(!node \|\| document\.activeElement !== node\) \{\s*return;\s*\}\s*'
+                . 'if \(leave\.current\) \{\s*leave\.current\(\);\s*return;\s*\}/',
+            $sources['js/esm/src/RetryNotice.tsx'],
+            'the notice moves the keyboard itself although its parent knows where'
+        );
+        $explore = $sources['js/esm/src/Explore.tsx'];
+        $this->assertMatchesRegularExpression(
+            '/\{searchlost \? \(\s*<RetryNotice[^>]*onRetry=\{\(\) => setSearchgen\(\(current\) => current \+ 1\)\}\s*'
+                . 'onLeave=\{leaveSearch\}/s',
+            $explore,
+            'the search\'s notice names no target'
+        );
+        $leave = $this->usecallback($explore, 'leaveSearch');
+        $this->assertMatchesRegularExpression(
+            '/\[\'\.compass-flat \.compass-row-link\', \'\.compass-search-input\', \'\.compass-line-searchopen\'\];'
+                . '.*?leaving\.current = \(\) => \{\s*for \(const selector of selectors\)/s',
+            $leave,
+            'the first result, the search box and its button are not asked in that order'
+        );
+        $this->assertStringContainsString(
+            '}, [data, pages, hits, searchfailed]);',
+            $explore,
+            'no layout effect follows the notice'
+        );
+    }
+
+    /**
+     * A course's star is named by the course, and its name does not change when it is pressed.
+     *
+     * A page holds a star per course: the same name on each tells a screen reader's list of buttons
+     * nothing. The state is aria-pressed's to say (the course card contract, section 11); a name that
+     * changes with it says "Remove from favourites, pressed".
+     *
+     * Changes that must make it fail: a name without the course, or one chosen by the state.
+     *
+     * @return void
+     */
+    public function test_a_star_is_named_by_its_course_and_says_its_state_once(): void {
+        $tags = $this->tags($this->sources()['js/esm/src/Star.tsx'], 'button');
+        // Vacuity guard: the star is the file's one button.
+        $this->assertCount(1, $tags);
+        $this->assertStringContainsString('aria-pressed={favourite}', $tags[0]);
+        $this->assertStringContainsString('aria-label={fill(labels.favouritecourse, fullname)}', $tags[0]);
+        foreach (['en', 'pt_br'] as $lang) {
+            $string = [];
+            require(dirname(__DIR__, 2) . "/lang/{$lang}/block_compass.php");
+            $this->assertStringContainsString('{$a}', $string['favouritecourse'] ?? '', "{$lang}: the name holds no course");
+        }
     }
 
     /**

@@ -47,14 +47,15 @@ use PHPUnit\Framework\Attributes\CoversClass;
  *   MariaDB (moodle_page::initialise_theme_and_output(), reached because a cache miss needs core's
  *   renderer for the event exporter; the service fetches it only then); the counted statement over
  *   the day; the grading statement; the names statement; and one filter preload
- *   (filters::preload(), ADR-001's rule for every formatted name). Plus the two reads of a day
- *   miss, strip::revalidated(): the inventory stamp statement (a valid hit costs one) and the
+ *   (filters::preload(), ADR-001's rule for every formatted name). Plus the two reads of every
+ *   opening, strip::revalidated(): the inventory stamp statement (a valid hit costs one) and the
  *   groups statement. Total 11.
  * - Learning, 63 + 1 + 2: day_test's 63 plus validate_context()'s read plus the same two
  *   revalidation reads; to be pinned from the next run.
  * The service fetches the renderer itself, inside the meter, and only on a cache miss.
- * A reopened day costs the service's floor and nothing of the domain's: the per-request user
- * preferences reload and validate_context()'s context read, the two reads every Compass service pays.
+ * A reopened day costs four reads: the service's floor of two (the per-request user preferences reload and
+ * validate_context()'s context read, which every Compass service pays) and the same two of
+ * strip::revalidated(), and nothing of the day's own (ADR-014 amendment 19).
  * The fixture's due dates follow the real clock (the module callbacks read time()), pinned to
  * noon three days ahead.
  *
@@ -79,14 +80,14 @@ final class get_day_budget_test extends advanced_testcase {
     }
 
     /**
-     * Budget: the first opening of a day costs at most the ceiling, a reopening the two-read floor.
+     * Budget: the first opening of a day costs at most the ceiling, a reopening four reads.
      *
      * The first opening's reads are the control that the day was computed, and the items are the
      * control that the hit returns the same day.
      *
      * @return void
      */
-    public function test_a_day_stays_within_its_budget_and_reopens_for_two_reads(): void {
+    public function test_a_day_stays_within_its_budget_and_reopens_for_four_reads(): void {
         global $PAGE, $USER;
 
         $this->resetAfterTest();
@@ -132,16 +133,16 @@ final class get_day_budget_test extends advanced_testcase {
             $meter = budget::start();
             $first = get_day::execute($date, $view);
             $reads = $meter->reads();
-            $this->assertGreaterThan(1, $reads, "The first {$view} opening must read the day: the control for the second.");
+            $this->assertGreaterThan(4, $reads, "The first {$view} opening must read the day: the control for the second.");
             $this->assertLessThanOrEqual($ceiling, $reads, "get_day {$view} cost {$reads} reads; the budget is the domain's + 1.");
 
             $this->new_request();
             $meter = budget::start();
             $again = get_day::execute($date, $view);
             $this->assertLessThanOrEqual(
-                2,
+                4,
                 $meter->reads(),
-                "Reopening a {$view} day must cost the preferences and context reads alone."
+                "Reopening a {$view} day must cost the preferences, context, stamp and groups reads alone."
             );
             $this->assertSame($first, $again);
             $this->assertNotSame([], $first['items']);
@@ -149,15 +150,15 @@ final class get_day_budget_test extends advanced_testcase {
     }
 
     /**
-     * Budget: a reopened day holding a category event costs the two-read floor with the category layer warm.
+     * Budget: a reopened day holding a category event costs the same four reads with the category layer warm.
      *
      * The stored day asks the category again ({@see \block_compass\local\calendar\day::shown()}, re-audit
      * 2026-12-07, R-02). Control: with the category layer purged, the same reopening reads it (one more read),
-     * so the floor is that layer's hit, not a path that skipped the category; and the event is still listed.
+     * so the four are that layer's hit, not a path that skipped the category; and the event is still listed.
      *
      * @return void
      */
-    public function test_a_reopened_day_with_a_category_event_costs_two_reads_with_the_category_layer_warm(): void {
+    public function test_a_reopened_day_with_a_category_event_costs_four_reads_with_the_category_layer_warm(): void {
         global $CFG, $PAGE;
 
         require_once($CFG->dirroot . '/calendar/lib.php');
@@ -200,12 +201,12 @@ final class get_day_budget_test extends advanced_testcase {
             $meter = budget::start();
             $cold = get_day::execute($date, $view);
             $coldreads = $meter->reads();
-            $this->assertGreaterThan(2, $coldreads, "Control: a {$view} reopening with the category layer cold reads it.");
+            $this->assertGreaterThan(4, $coldreads, "Control: a {$view} reopening with the category layer cold reads it.");
 
             $this->new_request();
             $meter = budget::start();
             $warm = get_day::execute($date, $view);
-            $this->assertLessThanOrEqual(2, $meter->reads(), "Reopening a {$view} day with a category event.");
+            $this->assertLessThanOrEqual(4, $meter->reads(), "Reopening a {$view} day with a category event.");
             $this->assertSame($cold, $warm);
             $this->assertContains($eventid, array_column($warm['items'], 'id'), $view);
         }

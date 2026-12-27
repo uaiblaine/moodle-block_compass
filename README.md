@@ -74,8 +74,8 @@ the cards always paint first.
   ![The closed strip: one line of counts for Late, Today, Tomorrow, This week and Later](docs/screenshots/calendar-line.png)
 - **Up next.** Under the strip, open or closed, at most two rows show what is still open in the
   next hours: an assignment about to be due, a quiz about to close, an event about to start. Each
-  row has its time, a countdown (amber under an hour), *Now* for an event that is on, and the
-  action; the ring on *Today* in the strip marks the same moment. It appears only while something
+  row has its time, a countdown (amber under an hour), *Now* for an event that is on (one longer than
+  a day, on the day it starts only), and the action; the ring on *Today* in the strip marks the same moment. It appears only while something
   is inside the horizon (`calendar_soon`) and asks nothing on a calm day. A reader can hide it
   until the urgency rises.
 
@@ -255,7 +255,7 @@ Requirements
 | Branch | Moodle | PHP | Maturity | Latest release |
 |---|---|---|---|---|
 | `main` (= `MOODLE_503_STABLE`) | 5.3 | 8.3 or later | Beta | v5.3-r6 |
-| `MOODLE_502_STABLE` | 5.2 | 8.3 or later | Beta | v5.2-r6 |
+| `MOODLE_502_STABLE` | 5.2 | 8.3 or later | Beta | v5.2.0.7 |
 
 Each branch supports exactly one Moodle version (`$plugin->supported`); its version number is in
 `version.php` and each change is listed in `CHANGELOG.md`. Moodle 4.5 and 5.1 are not supported: the
@@ -302,9 +302,9 @@ Installation
 
 **From a release.** Download the zip attached to the
 [GitHub release](https://github.com/uaiblaine/moodle-block_compass/releases) for your Moodle
-version (`v5.2-rN` for 5.2, `v5.3-rN` for 5.3) and install it through *Site administration >
-Plugins > Install plugins*, or unpack it so that the plugin sits in `blocks/compass` (the zip
-holds a `compass/` folder).
+version (`v5.2.0.N` for 5.2, `v5.3.0.N` for 5.3; up to the sixth release of each, `v5.2-rN` and
+`v5.3-rN`) and install it through *Site administration > Plugins > Install plugins*, or unpack it so
+that the plugin sits in `blocks/compass` (the zip holds a `compass/` folder).
 
 **From Git.** Clone the branch for your Moodle version into `blocks/compass` under Moodle's
 public directory (`public/` in a 5.2 or 5.3 checkout):
@@ -339,7 +339,7 @@ Settings
 | `attention_max` | 3 | Cards per strip in the first tier. |
 | `new_days` | 30 | Days an unopened enrolment stays *New*. |
 | `enable_favourites` | on | The *My favourites* strip and the star. Off hides them; core's favourites are untouched. |
-| `group_depth` | 1 | Category depth that forms the groups of *All courses*. |
+| `group_depth` | 1 | Category depth that forms the groups of *All courses*. A category hidden or unlisted for the viewer, or whose course list they may not see (`moodle/category:viewcourselist`), heads no group: the course is listed under its own category. |
 | `inventory_max` | 250 | Above this many courses, *All courses* switches to paged mode. |
 | `enable_search` | on | The search of the filter line in *All courses*, with its suggestions. |
 | `show_index` | on | The side index of categories, on wide blocks; it ends with the Archived group when the viewer has archived courses. |
@@ -543,10 +543,19 @@ Capabilities
   to the default Dashboard). Default: authenticated user. The block lives on the Dashboard only,
   so there is no `addinstance` capability.
 
-The block also reads one core capability, `moodle/course:viewhiddencourses`: in *All courses* and
-for the cards' details, per hidden course at that course's context, as core's own course lists do.
-The first strips and their counts list visible courses only, for every viewer: a hidden course is
-in *Hidden* alone, and the ghost's line counts it there.
+The block also asks core's own capabilities, each at the context core asks it at:
+
+- `moodle/course:viewhiddencourses`: a hidden course in *All courses* and in the cards' details, as in
+  core's own course lists. The first strips and their counts list visible courses only, for every
+  viewer: a hidden course is in *Hidden* alone, and the ghost's line counts it there.
+- `moodle/category:viewcourselist` and `moodle/category:viewhiddencategories`: whether a category may
+  head a group of *All courses* or of the open-for-enrolment line, and whether its events are in the
+  calendar strip.
+- `mod/assign:grade`, each activity's own view capability, `moodle/course:viewhiddenactivities`,
+  `moodle/course:ignoreavailabilityrestrictions`, `moodle/site:accessallgroups` and
+  `moodle/course:viewhiddengroups`: what the calendar strip counts and lists, for a learner and for a
+  teacher.
+- `moodle/course:isincompletionreports`, with the exemptions above: a card's progress, by core's rule.
 
 
 Web services
@@ -573,11 +582,10 @@ Writes go to core's own services: the star through `core_course_set_favourite_co
 view, the filter line, the strip's choices, the first strips' shape and archiving through core's
 user preferences.
 
-**Hooks.** Compass listens to three of core's hooks (`db/hooks.php`): the top of the body, where it
-adds preload hints for its modules on the pages that show it; the default home page, where it offers
-its own page; and a course about to be deleted, where it drops that course from its shared cache. It
-also dispatches four hooks of its own, under `classes/hook/`, for other plugins and themes to answer.
-A site where nothing listens pays nothing, and a listener that throws costs the response only that
+**Hooks.** Compass listens to two of core's hooks (`db/hooks.php`): the top of the body, where it
+adds preload hints for its modules on the pages that show it, and the default home page, where it
+offers its own page. It also dispatches four hooks of its own, under `classes/hook/`, for other plugins
+and themes to answer. A site where nothing listens pays nothing, and a listener that throws costs the response only that
 answer (the exception is reported to developers): no crests, core's own links, every course counted
 as a course.
 
@@ -633,8 +641,8 @@ Data stored
 | `block_compass_tier1` | User preference | The shape the first strips last settled to on the Dashboard and on the block's own page, so the next page holds their place before they load: which strips showed, how many cards each (at most 24) and whether any showed progress, whether the more-courses card and the applications notice showed. No course, name or date. Written by the browser only when the shape changes. | Until changed | Uninstalling the plugin; deleting the account |
 | `inventory` | MUC cache, per user | The user's enrolment rows as integers (course, dates, status, last access, star, whether the course is completed and, for an application awaiting approval, its enrolment method's id) and the stamp that tells whether they are still current; no course data. | 24 hours | Its TTL; deleting the account; purging caches |
 | `details` | MUC cache, per user and course | The user's progress percentage in a course, or that completion is not tracked for them. | 1 hour | Its TTL; the user's completion of an activity or the course (batched, see *Cache stores*); deleting the account; purging caches |
-| `calendarstrip` | MUC cache, per user | The strip's counts per day of the user's calendar events, completion and grading work, the course ids behind each day, the sets of courses and groups a day reuses, the days opened, the first day, the timezone and the sign-in it was built for, the next instant one of the user's enrolments starts or ends, and the capability generation it was built under. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); the start or end of one of the user's enrolments; a change of any role's capabilities; deleting the account; purging caches |
-| `news` | MUC cache, per user | The open-for-enrolment line's answer for the user: up to 20 groups (category, count, link, with the category and course names already formatted in the user's language) and the sign-in, language, catalogue digest and capability generation it was built from. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); a change of any role's capabilities; deleting the account; purging caches |
+| `calendarstrip` | MUC cache, per user | The strip's counts per day of the user's calendar events, completion and grading work, the course ids behind each day, the sets of courses and groups a day reuses, the days opened, the first day, the timezone and the sign-in it was built for, the next instant one of the user's enrolments starts or ends, and the capability generation it was built under. Beside it, the random mark of the build that made it, dropped with it. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); the start or end of one of the user's enrolments; a change of any role's capabilities; deleting the account; purging caches |
+| `news` | MUC cache, per user | The open-for-enrolment line's answer for the user: up to 20 groups (category, count, link, with the category and course names already formatted in the user's language) and the sign-in, language, catalogue digest and capability generation it was built from. Beside it, the random mark of the build that made it, dropped with it. | 30 minutes | Its TTL; a change of the user's role, enrolment, group or cohort (batched, see *Cache stores*); a change of any role's capabilities; deleting the account; purging caches |
 | `catalogue` | MUC cache, shared | The courses that are visible and listed, start inside the band and offer an enrolment route open now: course, category and start date, up to 500. No personal data. | Rebuilt after a course, enrolment method or discoverability change, and at most every 10 minutes | Core's events; purging caches |
 | `coursemeta`, `categorymeta`, `coursefields` | MUC caches, shared | Course and category names, dates, visibility and custom field values: no personal data. | At most 10 minutes, and until the course, category or field changes | Core's events (after the commit); its TTL; purging caches |
 | `filterfields` | MUC cache, shared | The course custom fields the filters use: no personal data. | Until a custom field changes | Core's events; purging caches |
@@ -652,11 +660,13 @@ Compass sends nothing to any external service, sets no cookie, uses neither `loc
 places listed above.
 
 **Events the block observes** (`db/events.php`). To keep the caches above in step, Compass observes
-core's events for courses (created, updated, deleted), course categories (updated, deleted), enrolment
-instances and user enrolments, course custom fields, role assignments, group and cohort membership,
-module and course completion, and account deletion, plus two events of `local_unlistedcourses`
-(a course's or a category's state changed). Each observer only deletes the block's own cache entries,
-by key (`classes/observer.php`): it writes to no core table and logs nothing. When an account is
+core's events for courses (created, updated, shown at the start date or hidden at the end date, deleted),
+course categories (updated, deleted), enrolment instances and user enrolments, course custom fields, role
+assignments, role capabilities (a definition or an override changed, a role deleted), group and cohort
+membership, module and course completion, and account deletion, plus two events of `local_unlistedcourses`
+(a course's or a category's state changed). Each observer deletes the block's own cache entries, by key
+(`classes/observer.php`), with two exceptions: the custom field ones empty the two field caches, and the
+role capability ones write the block's own `capgeneration` setting. None writes to another core table or logs anything. When an account is
 deleted it drops that user's entries, as *A data deletion* below says.
 
 **A data export** (*Site administration > Users > Privacy and policies*) carries the four
@@ -687,7 +697,10 @@ Performance
 
 Every web service has a database-read budget asserted by a PHPUnit test: the first tier costs at
 most 7 reads with the shared caches warm and a page of *All courses* or a search at most 3, each
-plus one read of the web-service layer, and a calendar strip already cached costs 2. On
+plus one read of the web-service layer, and a calendar strip already cached costs 2 and a day of it opened before 4 (above
+`inventory_max` courses, any course visit since then builds it again). Where courses are
+grouped under an ancestor of their category, *All courses* asks `local_unlistedcourses` whether that ancestor may
+be named: one read more, or four while the site has an unlisted category. On
 PostgreSQL with over a million enrolments, an ordinary user's first paint took under 6 ms of
 database time. The budgets are the block's own reads: they are asserted with the theme badges switched
 off, so the listeners of the block's hooks (see *Hooks*) add theirs. On a two-node cluster whose theme
@@ -710,7 +723,7 @@ On the development stack (Moodle 5.3) the cheapest web service (`core_session_ti
 24.5 ms, and the block's reads 26 to 65 ms warm; that is a development-stack number, so measure on
 your own hardware. The cache stores that keep the reads cheap are under *Cache stores* above.
 
-The client is one ES module, `js/esm/build/bundle.js` (about 199 KB, 62 KB compressed), announced in
+The client is one ES module, `js/esm/build/bundle.js` (about 205 KB, 64 KB compressed), announced in
 the page with seven `modulepreload` hints beside core's own and served through core's import map with
 the site's JavaScript revision, so a browser keeps it until the next upgrade or cache purge. The
 release package carries no source maps: only the browser's developer tools ask for them.

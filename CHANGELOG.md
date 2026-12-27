@@ -7,95 +7,125 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Each Moodle version has a branch of its own, and each branch numbers its versions in the
 namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Moodle 5.3,
 `20261005XX`; `MOODLE_502_STABLE` is Moodle 5.2, `20260420XX`. Releases are named
-`v<Moodle version>-r<N>`, counted per branch, and every branch carries this same file. The
-design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
+`v<Moodle version>.0.<N>`, counted per branch (up to v5.2-r6 and v5.3-r6, `v<Moodle version>-r<N>`).
+The design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026042051)
+## v5.2.0.7 (2026042052) - 2026-12-26
 
-Ported from the 5.3 branch (audit round 3, 2026-12-07).
+Seventh release for Moodle 5.2, on the `MOODLE_502_STABLE` branch, `MATURITY_BETA`. It carries every correction made on
+the 5.3 branch since v5.3-r6 (2026100551 to 2026100562 there): three audits of what the calendar strip, the
+open-for-enrolment line and *All courses* may show, and a review of the block with a keyboard, a screen reader and
+Moodle's own calendar. No database change and no new setting. The upgrade registers new event observers and purges the
+caches, so each viewer's first page after it rebuilds its entries.
 
-### Security
+Not carried, because they need Moodle 5.3: the courses held back by a program (`tool_muprog`), the `enrol_conditional`
+route of the open-for-enrolment line, and the handling of core's asynchronous course deletion.
 
-- **The strip's past counts no override of a course outside the learning set** (audit round 3, 2026-12-07, N-01;
-  ADR-014 amendment 18). Core stores a learner's own override (a quiz's or a lesson's dates, an assignment's
-  extension) with no course and finds it by the user, whatever courses were asked. So `strip::past()` counted
-  the override as late or done work and named its course in the day, for a hidden course the learner may view
-  or any course the strip leaves out. The past now keeps an event only of the site or of a course it was asked
-  for, the rule a day's events already follow. No read is added.
-
-## Unreleased (2026042050)
-
-Ported from the 5.3 branch (re-audit 2026-12-07).
+From this release the number has four parts, `v<Moodle version>.0.<N>`: v5.2.0.7 follows v5.2-r6.
 
 ### Security
 
-- **A long process moves the capability generation for every later role change** (re-audit 2026-12-07, R-01;
-  ADR-014 amendment 17). The generation was written once per process. A cron run with keepalive, or a sync
-  script, wrote it at its first role change and never again until it ended, so entries built under that token
-  outlived a later revocation. A change now writes unless the process wrote less than a second ago (core's
-  clock), and a role save still writes once. The write at the process's end is kept, registered once.
-- **Opening a counted strip adds nothing of a course hidden since the count** (R-02). Completing a counted-only
-  entry counted the deferred grading work and the past work of a course hidden between `get_strip_counts` and
-  `get_strip`. Both now ask the stored days' rule (`strip::visible_courses()`). The completion budget is
-  unchanged.
-- **A stored day drops the events of a category no longer listable to the viewer** (R-02). A category event has
-  no course, so a day opened before its category was hidden, or before the viewer lost
-  `moodle/category:viewcourselist` there, kept listing it for up to 30 minutes. The day now records each
-  category event's category in a member that never leaves the server. A reopened day asks
-  `category_meta::lists_courses()` again, the rule of the strip's build and of the open-courses line, and
-  still costs two reads.
-- **The shell's props carry no raw `<`, `>`, `&`, `'` or `"` inside a value** (R-03). The block's JSON is
-  encoded with `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`. Core's react helper already
-  re-encodes it, so this is defence in depth. An encoding failure still never takes the Dashboard down.
-- **`session.php` refuses a site administrator** (R-03), as its comment promised. Before, a `demo.*` account
-  holding the role was signed in. The tool ships in no release package.
+- **All courses never names a category withheld from the viewer** (ADR-004, amendment of 2026-12-23). A learner with
+  a course below a hidden or unlisted top category read that category's name as the group's heading. The group is
+  now the course's own category, the name core prints on the course's card, in full mode, paged mode and search.
+- **A calendar or open-courses entry dropped when a user's access changes stays dropped** (ADR-001, amendment of
+  2026-12-23). A request of that user already running could store the entry it had read before the change, and it was
+  served for up to 30 minutes. Each entry now names the build that made it by a mark a drop takes away, and an entry
+  whose mark is gone is a miss on every node. A hit still costs the cache one read.
+- **A calendar day opened before an enrolment method was disabled no longer lists the course's events**
+  (ADR-014 amendment 19). Disabling a method names no user, so the stored day was served until its 30 minutes
+  ran out. A reopened day now checks the enrolment stamp and the groups first, as a new one does: 4 reads, from 2.
+  Above `inventory_max` courses, any course visit since then builds it again.
+- **The calendar strip refuses its entry once an enrolment ends or starts** (ADR-014 amendment 16). An enrolment's
+  end date passing writes no row, so a day stored before it kept naming the course's events for up to 30 minutes. The
+  entry now stores `until`, the next start or end of one of the viewer's enrolments, and is refused from that instant.
+- **A course hidden since the strip was built leaves every day and Up next** (ADR-014 amendments 16 and 17). A learning
+  day, a stored day and Up next keep only the events of a course visible now (`strip::visible_courses()`), and opening
+  a counted strip adds nothing of a course hidden since the count.
+- **The strip's past counts no override of a course outside the learning set** (ADR-014 amendment 18). Core stores a
+  learner's own override (a quiz's or a lesson's dates, an assignment's extension) with no course and finds it by the
+  user, whatever courses were asked, so a hidden course the learner may view was counted as late or done work and
+  named in the day.
+- **A role override or definition change refuses the strip and open-courses entries** (ADR-014 amendments 16 and 17,
+  ADR-017 amendment 3). `capability_assigned`, `capability_unassigned` and `role_deleted` move a site-wide generation
+  (`capgeneration` in the plugin's configuration), which both entries carry and check. It moves at most once a second,
+  a long cron process included, and once more at the process's end; never during install or upgrade.
+- **A category event needs the category listable to the viewer** (ADR-014 amendments 16 and 17). Core's calendar lists
+  a category's events to a member of any course below it. The strip, its stored days and the open-courses line ask one
+  rule, `category_meta::lists_courses()` (visible or `viewhiddencategories`, and `viewcourselist`, core's
+  `can_view_category()`).
+- **A malformed crest no longer takes the first paint with it.** A course or category crest a listener answers as an
+  object, or with an `alt` that is not a string, threw outside the dispatch's catch and failed `get_attention`,
+  `get_card_details` and `get_news` for everyone. Such a crest is skipped and the others are kept.
+- **Up next is never hidden under a sign-in of 0**, as the open-courses line already refused.
+- **The shell's props carry no raw `<`, `>`, `&`, `'` or `"` inside a value.** Core's react helper already re-encodes
+  them, so this is defence in depth. An encoding failure still never takes the Dashboard down.
+- **The screenshot tools run only on a development site.** `seed_demo.php` and `session.php` refuse unless debugging is
+  Developer, the seeder keeps the demo credentials out of the web root, and `session.php` signs in `demo.*` accounts
+  only, never a site administrator. They are in no release package.
 
-## Unreleased (2026042049)
+### Fixed
 
-Ported from the 5.3 branch (#233).
-
-### Security
-
-- **The calendar strip refuses its entry once an enrolment ends or starts** (external audit 2026-12-06,
-  F-01; ADR-014 amendment 16). An enrolment's end date passing writes no row, so a day stored before it kept
-  naming the course's events for up to 30 minutes. The entry now stores `until`, the next start or end of one
-  of the viewer's enrolments, and is refused from that instant.
-- **A course hidden since the strip was built leaves every day and Up next** (F-01). A learning day, a
-  stored day and Up next keep only the events of a course visible now
-  (`strip::visible_courses()`). Counts and course ids of such a course remain until the entry's TTL; they
-  carry no name.
-- **A role override or definition change refuses the strip and open-courses entries** (F-02; ADR-014
-  amendment 16, ADR-017 amendment 3). `capability_assigned`, `capability_unassigned` and `role_deleted`
-  move a site-wide generation (`capgeneration` in the plugin's configuration), which both entries carry and
-  check. It is written at most once per request and again at shutdown, never during install or upgrade.
-- **A category event needs the category listable to the viewer** (F-03). Core's calendar lists a
-  category's events to a member of any course below it. The strip now asks the same rule as the
-  open-courses line, `category_meta::lists_courses()` (visible or `viewhiddencategories`, and
-  `viewcourselist`, core's `can_view_category()`), one function for both.
-- **A malformed crest no longer takes the first paint with it** (F-07). A course or category crest a listener
-  answers as an object, or with an `alt` that is not a string, reached the crest loops outside the dispatch's
-  catch and threw, failing `get_attention`, `get_card_details` and `get_news` for everyone. Such a crest is
-  skipped (`theme_badges::clean_crest()`, shared by both loops) and the others are kept.
-- **Up next is never hidden under a sign-in of 0** (F-07), as the open-courses line already refused.
-- **The screenshot tools run only on a development site** (F-05). `seed_demo.php` and `session.php` refuse
-  unless debugging is Developer; the seeder writes the demo credentials to the dataroot with mode 0600, never
-  beside itself under the web root; `session.php` signs in `demo.*` accounts only. They are not in the release
-  package (`/docs` is export-ignored).
-- **ADR-001 records how long a cron process can hold queued cache deletes** (F-06): past `cron_keepalive` while
-  one task runs, and lost on a SIGKILL or an OOM kill, so the entries' TTL is the bound; run cron with
-  `--keep-alive=0`. No code changed. `.mdlshield/context.md` names the capability observers and the crest check (F-08).
+- **An event added in Moodle's own calendar appears in the calendar strip** (ADR-014 amendment 21): personal, group,
+  course, category and site events saved with "New event", or moved to another day there. Core stores them with a
+  module name of `0`, which the strip read as an activity that no longer exists, so they were missing from the
+  counts, the closed strip's line, Up next and the teaching day cards, though the learning day card listed them.
+- **An event of several days is counted on every day it covers** (ADR-014 amendment 20), one that started before the
+  strip's first day included, as its day card already listed it. The closed strip counts it once in each period. The
+  teaching day card and the teaching Up next list an event still on that started on an earlier day, as the learning
+  ones did.
+- **An event longer than a day is in Up next on the day it starts only** (ADR-016), in both views. A term-long event
+  held its first row, and made every page view ask the server, until it ended. Its row says the date it ends on
+  ("Now · until 28 December"); any later day used to be called "tomorrow".
+- **A deadline that passed earlier today is late on its card**, with its cut-off date, as the strip already counted
+  it. The card said "Due soon" until midnight. A deadline that passes while the strip or a day is cached is late at
+  once on both, or gone where the activity closed, with nothing rebuilt.
+- **Days are whole where the clock changes at midnight.** Where it skips it (Cairo, Santiago) an event just after the
+  next midnight was listed a day early, and the strip and the open-for-enrolment band reached an hour too far; where it
+  repeats it (the Azores, Havana) today, or a strip or band beginning that day, lost its first hour.
+- **A course shown or hidden by core's dated tasks is seen at once** (`course_started`, `course_ended`), not up to
+  ten minutes later.
+- **Names are plain text on a site that has switched off "Remove HTML tags from all activity names"**
+  (`formatstringstriptags`). There `format_string()` returns HTML even with escaping off, so "R&D" was drawn as
+  "R&amp;D", and an event named after an activity with a tag made `get_day` or `get_soon` fail. Course, category
+  and event names, filter labels and calendar notes are formatted by the new `local\plaintext` helper. Nothing changes
+  with the setting on.
+- **The first click after a search in All courses is no longer lost.** Pressing a course, or the Archived heading,
+  with the search field open folded the field at once and brought its chip in above the list, so the list moved
+  before the button was released and the click reached nothing. The field now folds as the click arrives, for a
+  mouse and for a finger; the same holds for a press on the bar's own buttons with the field empty. Leaving the
+  field with Tab still folds it at once.
+- **Enter in the course search with no suggestion highlighted no longer throws.** Core's own combobox handler drove
+  the field beside the block's; it now leaves it alone. The way it is told to passes the accessibility checker Moodle
+  ships.
+- **A failed search says so.** With more than `inventory_max` courses, a first search that failed left the groups
+  on screen as if nothing had been typed, and a later one kept the older results under the notice. The notice with
+  Try again now stands alone in their place, and a retry that succeeds puts the keyboard on the first result.
+- **Releasing a star while only favourites are shown keeps the keyboard in the list**: it goes to the star of the
+  next course, not to the top of the page. The archive control no longer drops it when a write fails.
+- **Announcements are more reliably read**: the two live regions are in the page from the first render and only their
+  text is replaced.
+- **Each star is named by its course** ("Favourite: Algebra") and its name no longer changes when it is pressed.
+  The strings `addtofavourites` and `removefromfavourites` are gone; `favouritecourse` is new.
+- **The cache notice on the settings page names all nine caches**; `catalogue` and `news` were missing.
 
 ### Changed
 
 - The block's link-style buttons ("Show more", the strip's "See all", Up next's and the retry notice's links, the star
   and the archive icon) and the filter line's "Clear all" carry no underline, at rest or under the pointer, in light and
-  dark mode (fleet design system D175, D176): the pointer changes their ink instead. No schema change and no new string.
+  dark mode (fleet design system D175, D176): the pointer changes their ink instead.
+- The filter bar's Filters button draws the funnel, core's `i/filter` (Font Awesome `fa-filter`), in place of the
+  sliders (fleet design system D107). The plugin's own `block_compass:sliders` icon is gone from
+  `block_compass_get_fontawesome_icon_map()`.
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
-
-The filter bar's Filters button draws the funnel, core's `i/filter` (Font Awesome `fa-filter`), in place of the sliders (fleet design system D107). The plugin's own `block_compass:sliders` icon is gone from `block_compass_get_fontawesome_icon_map()`. No schema change and no new string.
+- ADR-001 records how long a cron process can hold queued cache deletes: past `cron_keepalive` while one task runs, and
+  lost on a SIGKILL or an OOM kill, so the entries' TTL is the bound; run cron with `--keep-alive=0`.
+- The tests that need `block_feedback_tracker`, `enrol_apply` or Boost Union run in the local gate (`.mdl-ci.yml`); they skipped
+  everywhere but on a stack. A test lists every page and service from the tree and fails for one without its login gate.
+- The CI workflow asks for a read-only token.
 
 ## v5.3-r6 (2026100550) - 2026-11-18
 

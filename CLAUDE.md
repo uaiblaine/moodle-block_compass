@@ -109,14 +109,19 @@ Breaking one is a design change: stop and raise it with the maintainer.
   validation, 24 h TTL, deleted with the account), `details` (per user+course, 1 h TTL),
   `coursefields` and `filterfields` (ADR-009), `calendarstrip` (per user, the strip and its sets
   for the sign-in, first day and timezone, 30 min TTL; ADR-014), `catalogue` (shared, one key, the
-  courses open for enrolment in the band, no TTL: per-key deletes from the nine course, enrol
+  courses open for enrolment in the band, no TTL: per-key deletes from the eleven course, enrol
   instance and discoverability events, and its own `until`; ADR-017) and `news` (per user, the
   open-courses groups, 30 min TTL, keyed to the sign-in, the band, the language, `news_depth` and
   the catalogue's digest, deleted with the account). **Never invalidate `inventory`, `details`,
   `calendarstrip` or `news` from course or calendar events.** One user's role, enrolment
   (updated, deleted), group and cohort membership events drop that user's `calendarstrip` and `news` by key
-  (`observer::access_changed()`): a reopened day and the line's candidates were decided under them. What names no
-user refuses the entries in `is_fresh()` instead (audit 2026-12-06): a role definition or override moves
+  (`observer::access_changed()`) and the mark of the build that made it (`user_generation`: written by `begin()` before a build
+  reads anything, checked by both wrappers' `get()`, an absent mark matching nothing; an entry a running request stores
+  after the drop is a miss, ADR-001): a reopened day and the line's candidates were decided under them. Every day,
+reopened or new, asks the enrolment stamp and the groups first (`strip::revalidated()`, ADR-014 amendment 19): a
+disabled enrolment method names no user. What names no
+user refuses the entries in `is_fresh()` instead (audit 2026-12-06; a deadline that passes while an entry is
+served rebuilds nothing: `strip::payload()` and `day::shown()` make it late, or drop it where it closed): a role definition or override moves
 `capability_generation` (capability_assigned, capability_unassigned, role_deleted), and a strip entry carries
 `until`, the next start or end of one of the user's enrolments; a learning day and a stored day drop the items
 of a course not strictly visible now (`strip::visible_courses()`), and every category event asks
@@ -140,14 +145,16 @@ of a course not strictly visible now (`strip::visible_courses()`), and every cat
   it cannot be accent-insensitive on PostgreSQL).
 - **Budgets** (§6.6; the block's own reads, hook listeners excluded: the tests switch `show_theme_badges` off):
   `get_attention` ≤ 7 warm / 8 cold; `get_inventory` ≤ 3 / 6;
-  rows, search and paged headers ≤ 3; `get_card_details` 1 + computed courses (plus the theme's initialisation, 3 on
+  rows, search and paged headers ≤ 3; each + the provider's own reads when a group rolls up to an ancestor
+  (`explore::without_withheld()`: 1, or 4 while a category is unlisted); `get_card_details` 1 + computed courses (plus the theme's initialisation, 3 on
   PostgreSQL, +1 with Boost Union's fallback image, only for a batch that asks for and needs a generated image; ADR-020);
   `prewarm::run()` 1 per user plus a fixed 7 per sweep; all "+ 1" at the web-service layer.
   `get_strip` 2 on a hit, ≤ 61 cold or warm (62 with `block_feedback_tracker` installed: its
   calendar's one statement, ADR-014 amendment 10), 6 to complete a counted-only entry (7 with
   it); `get_strip_counts` 2 on a fresh entry (whole or counted only), 11 cold and 11 warm (the
-  counts pass: no vault, no days off, grading only with the ledger; ADR-014 amendment 11); `get_day` 2 reopened, 11 teaching (PostgreSQL),
-  ≤ 66 learning (a new day re-validates the entry's stamp and groups, +2) (ADR-014 amendment 5);
+  counts pass: no vault, no days off, grading only with the ledger; ADR-014 amendment 11); `get_day` 4 reopened (above `inventory_max` any course visit since the build
+  moves the bounded entry's stamp and rebuilds it), 11 teaching (PostgreSQL),
+  ≤ 66 learning (every day re-validates the entry's stamp and groups, +2) (ADR-014 amendments 5 and 19);
   `get_soon` (ADR-016) never cached, its fixture stated in its budget test: learning 46 cold / 41 warm
   for three open items, teaching 16 / 11 (19 / 12 with the ledger), about 12 reads per open event
   in the range, and a prune write adds none. `get_news` (ADR-017; 14a's fixture, 20 band courses
@@ -226,7 +233,7 @@ js/esm/src/                the WHOLE client (React, TypeScript): Block, Strip, C
                            calendar, calendarpref (every member of block_compass_calendar, for every writer), tier1shape
                            (the settled shape, written on change), rowdetails, repository, amd (the only file that knows
                            RequireJS), notify,
-                           filter, heading, str, types; .eslintrc is load-bearing
+                           filter, heading, press (what waits for a press to end), str, types; .eslintrc is load-bearing
 js/esm/bundle.json, js/esm/build/ (tracked: per-file outputs, bundle.js, its map and manifest)
 templates/ (block, page, preload, tier1_skeleton and calendar_skeleton: the shell's skeleton)
 db/ (access, services, caches, events, tasks, hooks, uninstall; NO install.xml)
@@ -287,9 +294,11 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   excluded explicitly; `get_records_sql()` keys on the first selected column; search in PHP.
 - **`SITEID` is a string** (`$SITE->id` as the database returned it, `lib/setup.php`): compare it
   with an int as `(int) SITEID`, or the strict comparison is false (it dropped every site event).
+- **An event with no activity has `modulename` `''` or `'0'`** (core's own event form stores `'0'`): ask through
+  `strip::NO_ACTIVITY`, or events added in Moodle's calendar vanish (ADR-014 amendment 21).
 - **Never create core's renderer before a cache hit is ruled out**: `get_renderer()` initialises
   the theme and core's global filters, a recordset of 3 reads on PostgreSQL; pass a closure
-  (`day::get()`), as a reopened day must cost the floor only.
+  (`day::get()`), as a reopened day must cost the floor and its two checks only.
 - **The strip's visibility is core's `uservisible`, per activity**: `mod/<name>:view` at the
   module context, the activity's or its section's availability asked of modinfo, the teacher's
   `viewhiddenactivities` and `ignoreavailabilityrestrictions`; reading `cm.availability` alone was
@@ -309,7 +318,7 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   (core's `$SESSION->calendarshoweventtype` memo is the one key tolerated, for `get_strip`, `get_day`
   and `get_soon`; `get_strip_counts` and `get_news` never reach core's vault; `get_soon`'s one write is the
   `calendarstrip` entry's gate lists, a MUC set, when it prunes them); course names through
-  `format_string(..., ['escape' => false])` before a `PARAM_TEXT` return (`get_news` returns the
+  `local\plaintext::format()` before a `PARAM_TEXT` return (`get_news` returns the
   names its entry already formatted that way); vocabularies checked
   before any work; a request answerable without work returns before any check that could throw.
   One `cachedef_<name>` per definition (a missing one is fatal on 5.x); `{$a}` parity between
@@ -325,9 +334,9 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   switch, an outline button) use `--block_compass-accent`, which that override lightens; there is no React eslint plugin, so
   write code that needs no hook rule; server-rendered markup reaches React only as core's own
   output. Tier 3: two modes in one component, sequence numbers not cancellation, debounce 150
-  full / 300 paged, one name order on both sides (`localeCompare` numeric), live region keyed
-  on a counter, index hidden below 640 px of the section, focus moved deliberately after
-  "Show more" and after an archive, rows filled once if seen (`rowdetails.ts`), dormant,
+  full / 300 paged, one name order on both sides (`localeCompare` numeric), live region mounted
+  for good with its text in a child keyed on a counter, index hidden below 640 px of the section, focus moved deliberately after
+  "Show more", after an archive and after a star whose row leaves (the next row's star), rows filled once if seen (`rowdetails.ts`), dormant,
   archived and invisible (Hidden) groups `-1`/`-2`/`-3`, the last two fetched on open in both modes
   (`ondemand()`), the filter line remembered through `explore_preference` (`{group, sort,
   scope, star, cf, panel}`, an old `chip` and a sort stored before ADR-025 migrated on read; shape validated server-side,
@@ -347,7 +356,10 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   It folds on its own width in two steps (a ResizeObserver, every scope cell drawn and the search measured
   open at its narrowest, no `@container`): full, or narrow with the scope on a line of its own after the
   controls. The search is an icon at every width that opens the field in place (Escape or leaving it empty
-  closes it back to its button, the eraser keeps it open, a text left in force is a chip); the combobox and
+  closes it back to its button, the eraser keeps it open, a text left in force is a chip; a press
+  that leaves it folds it as the click arrives, never before, `press.ts`: the layout never moves between a press and its
+  click); the combobox
+  (`role="combobox "`, with the space, so that `theme_boost/aria` does not drive it as well) and
   its one listbox are FilterLine's. View (`ViewToggle.tsx`) and Organise (`OrganiseMenu.tsx`) are one button each
   opening the same `LineMenu.tsx`: a `role="menu"` of sections of `menuitemradio` items, an icon before each word and
   a tick after the chosen one's (ADR-024); Organise is two sections, Group by and Sort by, independent (ADR-025), and
@@ -431,9 +443,13 @@ forbids two-modifier members in `db/upgrade.php`, the lang file and `block_compa
 - Generator helpers set explicit timestamps (no `time()`-relative fixtures); assert on ids,
   never on generated names; `set_config()` is seen at once because `local\config` memoises
   nothing. Matcher parity fixture pins `matcher.php` to `filter.ts` ("Strøm" must not match
-  "strom"). A test listing eligible custom fields asserts about the fields it created.
+  "strom"). A test listing eligible custom fields asserts about the fields it created. The tests that need
+  block_feedback_tracker, enrol_apply (its frozen line for 5.1 and 5.2) or Boost Union skip on GitHub and run under
+  `mdl ci` through `.mdl-ci.yml`.
 - Behat: seven smoke scenarios at most (five until the maintainer kept the seventh, Up next's, on
-  2026-10-21), every one with core's axe step scoped to the block;
+  2026-10-21), every one with core's axe step scoped to the block; an announcement held by a live region alone is
+  asserted with `"…" "text" should exist in the ".compass-explore > [role='status']" "css_element"`, never `I should
+  see` (its keyed child is not "displayed" for WebDriver);
   `accessibility_rules_test` (24 static rules with vacuity guards) is the other half; a hidden
   element with a display utility shows anyway (`bootstrap_compat_test` holds it). Re-run
   `phpunit-init` when any mounted `version.php` moved; Behat and `mdl ci` never on the same

@@ -37,12 +37,12 @@ use core_cache\cache;
  *   recorded fact that holds across web nodes, and no session id is kept;
  * - firstday and timezone: the window's first day (Y-m-d) and the timezone name it was built in;
  * - built: the instant it was built;
- * - stamp: the inventory stamp ({@see inventory::get()}) the sets were read under. A newly opened
- *   day compares it with the current one, and the group set with a fresh one, before it is built
+ * - stamp: the inventory stamp ({@see inventory::get()}) the sets were read under. Every request for a
+ *   day, stored or new, compares it with the current one, and the group set with a fresh one
  *   ({@see calendar\strip::revalidated()}); the strip's own hit (is_fresh()) does not, so it stays
  *   at no database read;
  * - days: the days opened during this sign-in, keyed "<view>_<Y-m-d>", so that reopening one on a
- *   later page view costs nothing;
+ *   later page view exports nothing again;
  * - past: whether the payload is whole. False for the counts pass of a closed strip (ADR-014
  *   amendment 11), which leaves out the past, the days off and, without block_feedback_tracker's
  *   ledger, the grading count; {@see calendar\strip::complete()} adds them when the strip opens. An
@@ -57,6 +57,12 @@ use core_cache\cache;
  *   is refused from that instant on: the course set and every day it shaped were decided by it;
  * - capgen: the site's capability generation read before the build ({@see capability_generation}); a
  *   role definition or override changed since then refuses the entry;
+ * - gen: the mark of the build that made it ({@see user_generation}), written before the build read anything; a
+ *   role, enrolment, group or cohort of the user changed since then took the mark away, and the entry with it,
+ *   stored again after the change or not;
+ * - passing: the learner's open work whose time comes within TTL of the build, as facts. Served after
+ *   that time it is late, or gone if the activity closed ({@see calendar\strip::payload()}); the stored
+ *   payload stays as built;
  * - upcoming and events: per view, the gate of Up next (ADR-016 decision 3): the counted deadline
  *   times of today and tomorrow from the build instant on ({@see calendar\strip::upcoming()}), and the
  *   standard events of today and tomorrow not over at it, as [start, end] pairs
@@ -88,16 +94,26 @@ final class calendar_cache {
      * The user's entry as cached, whether fresh or not.
      *
      * A delete this process's own events asked for is sent first ({@see pending_deletes::before_access()}),
-     * so an entry dropped earlier in the request is never read back.
+     * so an entry dropped earlier in the request is never read back. One that another process dropped while a
+     * request held it, and that request stored again, is a miss too ({@see user_generation::entry()}).
      *
      * @param int $userid The user.
      * @return array|false The entry, or false on a miss.
      */
     public static function get(int $userid) {
         pending_deletes::instance()->before_access($userid);
-        $entry = self::cache()->get($userid);
 
-        return is_array($entry) ? $entry : false;
+        return user_generation::entry(self::cache(), $userid);
+    }
+
+    /**
+     * Mark the start of a build of the user's entry, which records the mark ({@see user_generation}).
+     *
+     * @param int $userid The user.
+     * @return string The mark.
+     */
+    public static function begin(int $userid): string {
+        return user_generation::begin(self::cache(), $userid);
     }
 
     /**
@@ -172,6 +188,8 @@ final class calendar_cache {
      * @param int $until The first enrolment instant after the build ({@see calendar\strip::until()}), 0 for none.
      * @param string|null $capgen The capability generation read before the build; null reads the current one,
      *     which only a caller that built nothing (a test) may rely on.
+     * @param array $passing The open work whose time comes within TTL ({@see calendar\strip::payload()}).
+     * @param string $mark The mark of the build ({@see self::begin()}); an entry without one is never served.
      * @return array The entry.
      */
     public static function entry(
@@ -188,7 +206,9 @@ final class calendar_cache {
         ?array $upcoming = null,
         ?array $events = null,
         int $until = 0,
-        ?string $capgen = null
+        ?string $capgen = null,
+        array $passing = [],
+        string $mark = ''
     ): array {
         return [
             'payload' => $payload,
@@ -207,6 +227,8 @@ final class calendar_cache {
             'events' => $events ?? ['learning' => [], 'teaching' => []],
             'until' => $until,
             'capgen' => $capgen ?? capability_generation::current(),
+            'passing' => $passing,
+            user_generation::MEMBER => $mark,
         ];
     }
 
@@ -274,16 +296,16 @@ final class calendar_cache {
      * @return void
      */
     public static function delete(int $userid): void {
-        self::cache()->delete($userid);
+        self::delete_many([$userid]);
     }
 
     /**
-     * Drop several users' entries in one delete_many, for {@see pending_deletes}.
+     * Drop several users' entries in one batch ({@see user_generation::drop()}), for {@see pending_deletes}.
      *
      * @param int[] $userids The users.
      * @return void
      */
     public static function delete_many(array $userids): void {
-        self::cache()->delete_many(array_values(array_map('intval', $userids)));
+        user_generation::drop(self::cache(), $userids);
     }
 }

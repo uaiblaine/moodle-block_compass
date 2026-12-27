@@ -75,6 +75,56 @@ final class upnext_idle_rules_test extends advanced_testcase {
     }
 
     /**
+     * The browser lets an event longer than a day go at its first midnight, as strip::on_until() does.
+     *
+     * The rule itself is run by the 5.3 branch's Jest tests; core has no Jest before 5.3, so this holds the source.
+     * Changes that must make it fail: the day dropped from soonLevel()'s "now", or asked in another zone than the user's.
+     *
+     * @return void
+     */
+    public function test_a_long_event_leaves_the_ladder_at_its_first_midnight(): void {
+        $ladder = $this->slice($this->source('js/esm/src/calendar.ts'), 'export const soonLevel', 'return LEVEL_NOW');
+
+        $this->assertStringContainsString('item.timeduration * 1000 <= DAY_MS', $ladder);
+        $this->assertStringContainsString('!laterDay(now, item.timestart, timezone)', $ladder);
+    }
+
+    /**
+     * A row calls "tomorrow" the next day only; a later one is its date, in the block's own form.
+     *
+     * The 5.3 branch's Jest tests read the sentences in both languages; core has no Jest before 5.3, so this holds
+     * the source. Changes that must make it fail: any later day named tomorrow, the date branch gone, or an end at
+     * midnight called by the day that begins then, which the event does not cover.
+     *
+     * @return void
+     */
+    public function test_a_row_calls_tomorrow_the_next_day_only(): void {
+        $clock = $this->slice($this->source('js/esm/src/UpNext.tsx'), 'const clockOf', 'const countdownOf');
+
+        $this->assertStringContainsString('later === 1 ? fill(strings.cal_soon_tomorrow_at, text)', $clock);
+        $this->assertMatchesRegularExpression('/if \(later > 1\) \{\s+return dayMonth\(strings, timeParts\(time - 1, /', $clock);
+    }
+
+    /**
+     * The browser counts an event of several days once in each period, as strip::periods() does.
+     *
+     * The strip closed from open sums its days' counters, and each day after an event's first says it in ongoing. The
+     * 5.3 branch's Jest tests run the sum; core has no Jest before 5.3, so this holds the source. Changes that must
+     * make it fail: ongoing not taken off, or taken off the first day of a period too.
+     *
+     * @return void
+     */
+    public function test_a_period_of_the_browser_counts_an_event_of_several_days_once(): void {
+        $periods = $this->slice($this->source('js/esm/src/calendar.ts'), 'export const periodsOf', 'return {periods');
+
+        $this->assertMatchesRegularExpression('/!firsts\.includes\(day\.date\)\) \{\s+count -= day\.ongoing;/', $periods);
+        $this->assertStringContainsString(
+            'const firsts = [today, tomorrow, addDays(today, 2), addDays(today, 2 + WEEK_DAYS)];',
+            $periods
+        );
+    }
+
+    /**
      * The minute is the region's: the strip holds no interval, the region ticks and tells the strip only what moved.
      *
      * Vacuity guards: the region's interval and the hook's advance() are found, and the hook still sets the
@@ -86,7 +136,7 @@ final class upnext_idle_rules_test extends advanced_testcase {
         $this->assertStringNotContainsString('60000', $strip, 'the strip holds no minute');
 
         $upnext = $this->source('js/esm/src/UpNext.tsx');
-        $hook = $this->slice($upnext, 'export const useUpNext', 'const afterToday');
+        $hook = $this->slice($upnext, 'export const useUpNext', 'const clockOf');
         $this->assertStringNotContainsString('setInterval', $hook, 'the hook, hosted by the strip, holds no interval');
         $this->assertStringContainsString('const advance = ', $hook, 'vacuity: the hook hands the region its advance()');
         $this->assertStringContainsString('window.setTimeout', $hook, 'vacuity: the gate timer is still the hook\'s');

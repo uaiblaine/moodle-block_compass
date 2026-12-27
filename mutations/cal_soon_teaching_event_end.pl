@@ -1,1 +1,1 @@
-s/\$sort \+ \(int\) \$item\['row'\]->timeduration > \$now \?/\$sort + (int) \$item['row']->timeduration >= \$now ?/;
+s/(strip::on_until\(\$sort, \(int\) \$item\['row'\]->timeduration, \$tz\)) > \$now/$1 >= \$now/;

@@ -1017,8 +1017,8 @@ Tier 3, whose behaviour is the most intricate thing here:
 - **The live region says what is true of the mode it is in.** Full mode announces
   a count. Paged mode has no total to announce until every group is open, so a chip
   or sort change announces `filterupdated`, which says the counts are unfiltered
-  totals, and the first render announces `pagednote`. Both are keyed on a counter
-  so a repeated message is still spoken.
+  totals, and the first render announces `pagednote`. The region stays mounted and
+  its text sits in a child keyed on a counter, so a repeated message is still spoken.
 - **The category index hides below 640 px of the SECTION**, measured with a
   `ResizeObserver` — the block may sit in a drawer, and a viewport query would fire
   at the wrong moments. Tier 1 counts its card tracks the same way (ADR-013 decision 7):
@@ -1026,6 +1026,9 @@ Tier 3, whose behaviour is the most intricate thing here:
   824 and 544 px (the theme card's 264 px track and 16 px gap); `.compass-cards-N` draws them.
 - **Focus after "Show more" is deliberate**: back to the button while pages remain,
   and into the rows when the last page removes it.
+- **Focus after a star that takes its row away**: the star of the next row, else the previous
+  one's, else the group's summary, else the section title (`keepFocus(true)`), in the commit
+  that removes the row.
 - **A row is filled once, and only if it was seen** (ADR-005, R4). `rowdetails.ts`
   owns one `IntersectionObserver` for the region with a 200 px buffer, a pending set
   drained on a fixed 100 ms interval into batches of at most 24, and one request in

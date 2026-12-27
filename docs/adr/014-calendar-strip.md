@@ -311,7 +311,7 @@ presents it as exact, and the hover settles it (decision 7).
 The statement is a `UNION ALL` of two branches, one statement and one read:
 
 - action events by `timesort`;
-- standard events by `timestart`.
+- standard events by `timestart` (and, since amendment 20, by the end of one already on).
 
 Both branches join the course module, because modules write standard events too: quiz open
 (`mod/quiz/lib.php:1234`), lesson available (`mod/lesson/lib.php:164`), workshop phases
@@ -1379,6 +1379,120 @@ with. The decision text above is kept as the maintainer reviewed it.
     Test: `get_strip_test::test_an_override_of_a_course_outside_the_learning_set_adds_no_past_work`, with the
     kept course's override as its control and core's vault returning the hidden course's override asserted
     first. Gate: `aud3_past_course_set` in `mutations/gates.conf`.
+19. **A stored day asks what a new one asks, and late begins at the instant (family audit, 2026-12-23).** The
+    corrections, each where one path kept a rule another did not.
+    - **A reopened day re-validates its sets (S3).** Amendment 4's re-validation ran only before a day was
+      built. Disabling an enrolment method names no user, so no event drops the entry, and a day opened before
+      kept naming the course's events until the TTL. `day::get()` now calls `strip::revalidated()` before it
+      looks for the stored day: `{enrol}.timemodified` moves the stamp, the entry is rebuilt with no day, and
+      the day is built again. **This supersedes the 2-read floor of a reopened day** (decision 8, amendments 4
+      and 5, and amendment 17's "stays at 2 reads"): it costs **4** through the service, the floor plus the
+      stamp and the groups statements. A new day is unchanged (11 teaching, 66 learning at most), and so is a
+      hit on the strip. Amendment 4's residual loses "a day already opened in the entry".
+      **The 4 reads hold up to `inventory_max` courses.** Above it the entry's course set is the most recently
+      opened courses, so the stamp's last access is compared too (`strip::stamp_compared()`): any course visit
+      since the build rebuilds the entry, and the reopened day costs a build of the counts and of the day.
+    - **Late means before now (Q11).** Decision 5 puts the boundary at the current instant and
+      `strip::collect()` follows it, but `day::kind()` compared days, so a deadline of this morning was late on
+      the strip and "Due soon" on the card, with no cut-off date. `kind()` compares the action's time with now.
+      The table of decision 4 reads "past day" for Late and for Past and closed: read it as "due before now".
+    - **Late is decided when served, not when built.** The entry lives up to 30 minutes and a deadline can pass
+      inside them. The entry keeps the open work whose time comes within the TTL (`passing`), a stored day the
+      deadline of each open item (`day::DEADLINES`, never returned), and `strip::payload()` and `day::shown()`
+      apply them on every read, with no read and nothing rebuilt. `strip::still_open()` decides what a passed
+      deadline becomes, from what core's callbacks read: an event named `close`, or an assignment past its
+      cut-off date, is over and leaves; anything else is late. The counted statement carries the cut-off date
+      for it (`assign` by primary key). Residuals, until the TTL: a course id stays among a day's when its only
+      item closed, a plugin outside core whose `close` event does not close it is left out, and an open page
+      changes only when it asks again.
+    - **For the owner:** an activity's opening time (a quiz's open, a meeting's start) is an action event too, so
+      it counts as late from the minute after it opens, as core's exporter and the strip already did. Left as is.
+
+    Tests: `get_day_test::test_a_stored_day_lists_no_course_whose_enrolment_method_was_disabled`,
+    `day_test::test_a_deadline_passed_earlier_today_is_late_on_the_card_and_the_strip`, and the two budgets of
+    `get_day_budget_test`, renamed to four reads;
+    `day_test::test_a_deadline_that_passes_while_cached_is_late_where_it_is_still_open`. Gates:
+    `cal_day_revalidate_call`, `fam_stored_day_first`, `fam_kind_instant` and the `fam_passed_*` ones.
+
+20. **An event of several days counts on every day it covers (family audit Q81, 2026-12-23).** Decision 5's
+    statement found standard events by `timestart` alone, so a three-day event had a mark on its first day only,
+    and one that started before the window none, while the learning day card lists it on each day (core's vault
+    matches `timestart + timeduration > from`). Leaving it was considered, because it moves the measured statement,
+    the weights and the periods; each has a bounded answer:
+    - **The window's statement.** Branch two reads `type + 0 = 0 AND timestart + 0 < to AND (timestart >= from OR
+      timestart + timeduration > from)`, core's own rule for a range. No index finds an event still on at an instant
+      (its start has no lower bound), so the viewer's own events are asked, by the course index. The `+ 0` keep two
+      other indexes out: PostgreSQL combined in every event of the site before the window's end, or every standard
+      event, costs that grow with the site's history.
+    - **A day's statement.** Teaching days and Up next's teaching list run the same statement over one day, where that
+      form costs what the window's does. The entry records the teaching view's events of more than one day
+      (`sets.spans`: id, start, end), and a range inside the window reads its own starts by the `timestart` index, as
+      before, and the recorded ids already on, by the primary key, as a third branch that asks each row again. No
+      recorded id, no third branch. An event added, or made longer, since the entry was built is seen when the entry
+      is rebuilt, as the counts are.
+    - **Measured** on E1's bench (3M events; one standard event in ten made to last 2 to 41 days, one in ten an hour),
+      six runs of each form in turn on a loaded machine; medians in ms, the fastest run in brackets. "In one form" is
+      the first draft of this amendment, the window's form for a day too:
+
+      | PostgreSQL 18.7 | Before | In one form | As written | Buffers: before, one form, as written |
+      |---|---|---|---|---|
+      | Window, 48 courses | 28.6 (23.3) | 22.2 (20.6) | **15.3 (12.7)** | 7,225 / 7,456 / 7,574 |
+      | Window, 286 courses | 252 (162) | 189 (120) | **189 (146)** | 37,412 / 38,113 / 44,111 |
+      | One day, 48 courses | 1.9 (1.5) | 12.0 (11.1) | **2.0 (1.7)** | 633 / 1,766 / 677 |
+      | One day, 286 courses | 5.6 (4.2) | 87.8 (71.6) | **7.2 (4.8)** | 3,664 / 6,168 / 3,829 |
+
+      | MariaDB 12.3 | Before | In one form | As written |
+      |---|---|---|---|
+      | Window, 48 courses | 7.3 (7.0) | 6.7 (6.5) | **6.6 (5.6)** |
+      | Window, 286 courses | 30.3 (28.5) | 29.4 (28.6) | **31.8 (28.3)** |
+      | One day, 48 courses | 4.8 (4.5) | 4.7 (4.6) | **7.2 (6.2)** |
+      | One day, 286 courses | 12.8 (12.1) | 15.9 (12.7) | **17.5 (14.4)** |
+
+      The "as written" row of the PostgreSQL window comes from a second run beside the same "before". MariaDB drives
+      the standard branch from the course index (`groupid-courseid-...`) in every form and reads the recorded ids by the
+      primary key. The rows are the same in both forms on both databases. It is one statement throughout: the read
+      budgets do not change. Queries: P6 in `docs/perf/bench-calendar.sql`.
+    - **The days.** `strip::covered()` names the window's days from the event's first to the day of its last second
+      (one that ends at midnight does not touch the day that begins), at most the window's 72. No read.
+    - **The weights.** 0.5 on each covered day, as decision 4 gives an event; the card lists it there. A long event
+      alone keeps a day at the light step.
+    - **The periods.** A period counts the event once. Each day carries `ongoing`, its events that the day before
+      counts too, and `strip::periods()` and `calendar.ts` `periodsOf()` leave them out except on a period's first
+      day. `get_strip` returns `ongoing` for the browser's sum.
+    - **The teaching view.** `day::teaching_kept()` keeps an event still on at the range's start, so the teaching day
+      card and Up next's teaching list agree with the strip and with the learning side. This closes ADR-016's
+      "started yesterday" limit.
+
+    - **A zone whose clock changes at midnight.** Where it skips it (Cairo on 2026-04-24, Santiago on 2026-09-06). A date moved from such a day
+      kept its first hour, 01:00: the day ended an hour late, listing 00:30 of the next day which the strip counts there,
+      and the window reached an hour past its last day. Where the clock repeats midnight (the Azores on 2026-10-25), an
+      instant after it was given the second one, and today, or a window beginning that day, lost its first hour.
+      `classes/local/days.php` moves a date as a date and only then asks when it begins; `day::bounds()`,
+      `strip::window()` and the open catalogue's `catalogue::band()` take every edge from it.
+    - **Up next** announces the start of an event longer than a day and does not keep it (ADR-016, same date).
+
+    Tests: `strip_test::test_an_event_of_several_days_counts_on_each_day_it_covers` (the strip and the card, day by
+    day, in both views), `strip_test::test_a_period_counts_an_event_of_several_days_once`, `…::test_a_teaching_day_finds_the_events_already_on_through_the_entry`,
+    `…::test_a_day_without_a_midnight_keeps_its_bounds`,
+    `…::test_a_day_with_two_midnights_begins_at_the_first`; for the browser's twins, `upnext_idle_rules_test` (Jest on the
+    5.3 branch). Gates: `cal_event_*`, `cal_midnight_*`, `react_period_event_once`, `react_soon_midnight_end`.
+
+21. **An event saved in Moodle's own calendar counts (browser pass, 2026-12-24).** Core's "New event" form cleans the
+    empty `modulename` as an integer and stores `'0'`, and moving an event to another day in the calendar writes
+    `'0'` over an empty one; other writers (`calendar_event::create()`, an import, a component) store `''`. The strip took
+    only `''` for an event with no activity, so it left those out while the learning day card, which reads core's
+    vault, listed them. Both are none now, as core's own `empty()` reads them, and the values are named in one place
+    (`strip::NO_ACTIVITY`): the source filter, the override guard and the rows' own `modulename`, which comes out
+    empty for both, so the day card's teaching side and `collect()` ask nothing new. A name that is neither is an
+    activity's, and one whose course module is gone is still dropped.
+    - **The statement's plan.** The override guard skips the probe for both values, as it did for `''`: a site's
+      manual events share a name, an instance and a type, the walk E2 measured. The probe itself did not change. On
+      PostgreSQL 18.7, over 600,000 synthetic rows, half of them stored `'0'`, two courses' 240 events cost 120 probes by the
+      `modulename, instance, eventtype` index and 2.2 ms; with the guard on `''` alone, 240 probes and 373 ms.
+
+    Tests, through core's form and services: `strip_test::test_an_event_from_cores_dialogue_*` (every event type, an
+    instant and several days, both views, the strip and the card), `…::test_an_event_moved_in_cores_calendar_*`,
+    `…::test_events_from_cores_dialogue_never_replace_each_other`. Gates: `cal_dialogue_event_*`.
 
 ## Consequences
 

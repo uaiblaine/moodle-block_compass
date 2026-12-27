@@ -110,7 +110,7 @@ final class catalogue_cache {
     }
 
     /**
-     * Drop the entry, from the nine events that change the answer ({@see \block_compass\observer::catalogue_changed()}
+     * Drop the entry, from the eleven events that change the answer ({@see \block_compass\observer::catalogue_changed()}
      * and the course and category callbacks beside it). A per-key delete: no per-user layer goes with it.
      *
      * @return void

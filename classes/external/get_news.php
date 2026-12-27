@@ -46,10 +46,10 @@ use core_external\external_value;
  * work, so either costs the floor every Compass service pays. Otherwise the entry is news::get()'s:
  * a fresh one costs no domain read, a stale one is rebuilt within the ceilings its budget test pins.
  *
- * The names travel as the entry holds them, already through format_string(..., ['escape' => false])
- * in their own contexts (news::groups()). This is the stated exception to the block's rule of
- * formatting at response time (ADR-017, accepted 2026-10-29): the entry is keyed to the language and
- * lives 30 minutes, so a hit stays at the floor.
+ * The names travel as the entry holds them, already in the plain spelling
+ * ({@see \block_compass\local\plaintext}) in their own contexts (news::groups()). This is the stated
+ * exception to the block's rule of formatting at response time (ADR-017, accepted 2026-10-29): the
+ * entry is keyed to the language and lives 30 minutes, so a hit stays at the floor.
  *
  * The destinations are built here, per response and never cached (decision 8): a group of one course
  * leads to its enrolment page; every other group and the root ("see every course") lead where
@@ -190,7 +190,7 @@ class get_news extends external_api {
     /**
      * Where one group leads: its course's enrolment page for a group of one, else the hook's answer.
      *
-     * A group of one whose course the entry could not name (a course being deleted) has no course id,
+     * A group of one whose course the entry could not name (a course deleted since) has no course id,
      * so it leads to its category like any other group.
      *
      * @param int $courseid The group's single course, 0 when the group is not one named course.

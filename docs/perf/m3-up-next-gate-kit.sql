@@ -60,7 +60,7 @@ WITH sample AS (
                                          AND ev.timestart + ev.timeduration > v.t))
       LEFT JOIN mdl_modules mo ON mo.name = ev.modulename
       LEFT JOIN mdl_course_modules cm ON cm.module = mo.id AND cm.instance = ev.instance
-     WHERE COALESCE(ev.modulename, '') = '' OR (cm.visible = 1 AND cm.deletioninprogress = 0)
+     WHERE COALESCE(ev.modulename, '') IN ('', '0') OR (cm.visible = 1 AND cm.deletioninprogress = 0)
 ), judged AS (
     SELECT c.hours, c.userid, c.t,
            CASE
