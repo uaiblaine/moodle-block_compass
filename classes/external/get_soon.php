@@ -42,8 +42,8 @@ use core_external\external_value;
  * is soon::get()'s: core's action callbacks decide the learning rows, so a submitted, attempted or
  * closed item is never one, and the call prunes the view's gate lists in the strip's entry with that
  * verdict (decision 3). Items are get_day's, through the same structure, so the two cannot drift;
- * their names reach it through format_string(..., ['escape' => false]) in day::export_learning()
- * and day::export_teaching_items().
+ * their names reach it in the plain spelling ({@see \block_compass\local\plaintext}), from
+ * day::export_learning() and day::export_teaching_items().
  *
  * With the calendar off, or the horizon (calendar_soon) off, the answer is the empty one with
  * horizon 0, the value strip::gate_opens() and the client read as "ask nothing", before the view is

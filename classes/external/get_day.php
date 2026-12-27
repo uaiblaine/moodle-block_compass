@@ -41,8 +41,8 @@ use core_external\external_value;
  * Read-only, current user only. The day is day::get(): core's pipeline for the learning view,
  * the strip's own rows for the teaching view, kept in the strip's cache entry once opened. A date
  * outside the strip's window or a view that is not one of strip::VIEWS is an invalid parameter.
- * Names reach the structure through format_string(..., ['escape' => false]) in day::export(), so
- * a bare "<" in a name cannot fail the PARAM_TEXT return.
+ * Names reach the structure in the plain spelling ({@see \block_compass\local\plaintext}), so
+ * markup or a bare "<" in a name cannot fail the PARAM_TEXT return.
  *
  * @package    block_compass
  * @copyright  2026 Anderson Blaine
