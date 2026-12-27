@@ -208,6 +208,38 @@ final class get_strip_test extends advanced_testcase {
     }
 
     /**
+     * A deadline that passes after the strip was built is late in the service's next answer, from the same entry.
+     *
+     * The control is the first answer, which counts it as due, and the entry's build instant, unchanged.
+     *
+     * @return void
+     */
+    public function test_a_deadline_passed_since_the_build_is_late_through_the_service(): void {
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user();
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $due = time() + 3;
+        $gen->create_module('assign', ['course' => $course->id, 'duedate' => $due, 'assignsubmission_onlinetext_enabled' => 1]);
+        $date = strip::local_day($due, \core_date::get_user_timezone_object());
+        $counts = function () use ($date): array {
+            $day = array_column($this->call()['views']['learning']['days'], null, 'date')[$date];
+
+            return [$day['gradedsoon'], $day['late']];
+        };
+
+        $this->assertSame([1, 0], $counts(), 'Control: due when the strip was built.');
+        $built = calendar_cache::get((int) $user->id)['built'];
+        while (time() <= $due) {
+            $this->waitForSecond();
+        }
+
+        $this->assertSame([0, 1], $counts());
+        $this->assertSame($built, calendar_cache::get((int) $user->id)['built'], 'Nothing was rebuilt.');
+    }
+
+    /**
      * A learner alone has no teaching view, and the switch's flags say so.
      *
      * @return void

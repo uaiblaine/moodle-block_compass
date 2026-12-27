@@ -805,7 +805,8 @@ jitter", and nothing else of it.
   a first search that failed, and the older hits under the notice after a later one. While the last answer of a
   paged search is a failure, only the notice is drawn, "No course matches" is not said, and the older hits are
   dropped, from the suggestions too. A query too short to be sent takes the notice away. Try again says
-  "Reloading…" while its request is out.
+  "Reloading…" while its request is out, and once it succeeds the keyboard goes to the first result, else the search
+  box; the notice's own fallback, the calendar's toggle, was far from the list.
 - **A star can take its row away (Q12).** Decision 6 said "the row does not leave the page on a star", which
   ADR-015's star filter made untrue: with only favourites shown, releasing a star unmounts its row. The keyboard
   goes to the star of the next row, else the previous one's, else the group's summary, else the section's title,
@@ -814,9 +815,11 @@ jitter", and nothing else of it.
   attribute, a write that failed left the keyboard on the body.
 - **The live regions stay mounted (Q14).** Decision 6's region was itself keyed on the counter, so every message
   mounted a new region with its text inside, which is not reliably read. The key is on a child inside the region
-  now, in Block and in Explore.
+  now, in Block and in Explore, whose region is there from the first render: paged mode's note comes in the commit that
+  draws the list.
 - **A star is named by its course (Q82).** "Favourite: <course>", the same pressed or not; `aria-pressed` says
   the state. The course card contract, section 11, asks for it.
 
-Held by `accessibility_rules_test` (the five tests its gates `fam_*` name in `mutations/gates.conf`). None has been
+Held by `accessibility_rules_test` (the tests its gates `fam_*` name in `mutations/gates.conf`), which reads the source.
+**No browser test holds the focus and live region rules**: no Behat scenario presses these controls, and none has been
 heard through a screen reader.

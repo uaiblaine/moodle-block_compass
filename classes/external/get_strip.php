@@ -89,14 +89,15 @@ class get_strip extends external_api {
         }
 
         $now = time();
+        $tz = \core_date::get_user_timezone_object();
         // The entry rather than strip::get(), its payload: the gate lists sit beside the payload.
         $entry = strip::entry(
             $userid,
             $now,
             (int) $USER->currentlogin,
-            \core_date::get_user_timezone_object()
+            $tz
         );
-        $payload = $entry['payload'];
+        $payload = strip::payload($entry, $now, $tz);
 
         return [
             'enabled' => true,

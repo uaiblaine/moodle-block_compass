@@ -1114,7 +1114,7 @@ final class accessibility_rules_test extends basic_testcase {
         $this->assertStringNotContainsString('refocus()', $toggle, 'the keyboard waits for tier 1 to answer');
         $this->assertMatchesRegularExpression(
             '/useLayoutEffect\(\(\) => \{\s*const refocus = leaving\.current;\s*leaving\.current = null;\s*'
-                . 'refocus\?\.\(\);\s*\}, \[data, pages, hits\]\);/',
+                . 'refocus\?\.\(\);\s*\}, \[data, pages, hits, searchfailed\]\);/',
             $explore,
             'no layout effect uses the target in the commit that changed the rows'
         );
@@ -1215,7 +1215,7 @@ final class accessibility_rules_test extends basic_testcase {
      */
     public function test_a_live_region_is_never_replaced_with_its_text(): void {
         foreach (['Block' => 'alert', 'Explore' => 'status'] as $file => $role) {
-            $source = $this->sources()["js/esm/src/{$file}.tsx"];
+            $source = str_replace('<span key="live" ', '<span ', $this->sources()["js/esm/src/{$file}.tsx"]);
             $this->assertDoesNotMatchRegularExpression(
                 '/<span\s+key=\{announcement\.at\}\s+[^>]*(role|aria-live)=/',
                 $source,
@@ -1228,6 +1228,75 @@ final class accessibility_rules_test extends basic_testcase {
                 "{$file}: the region does not hold its text in a keyed child"
             );
         }
+    }
+
+    /**
+     * Tier 3's polite region is in the page from the first render, before there is anything to say.
+     *
+     * The list replaces the loading line in the commit that also sets the first message (paged mode's note), so a
+     * region drawn with the list would arrive together with its text. It is the first child, under one key, of
+     * every section the component returns - loading, failed and loaded - so React keeps the one node.
+     *
+     * Changes that must make it fail: a section without the region, or the region elsewhere in one.
+     *
+     * @return void
+     */
+    public function test_tier_3s_live_region_is_there_from_the_first_render(): void {
+        $explore = $this->sources()['js/esm/src/Explore.tsx'];
+        $sections = preg_match_all('/<section className="compass-explore"/', $explore);
+        // Vacuity guard: the three states of the component.
+        $this->assertSame(3, $sections, 'tier 3 is not drawn in three states any more');
+        $this->assertSame(
+            $sections,
+            preg_match_all('/<section className="compass-explore"[^>]*>\s*\{liveregion\}/', $explore),
+            'a state of tier 3 does not hold the live region as its first child'
+        );
+        $this->assertMatchesRegularExpression(
+            '/const liveregion = \(\s*<span key="live" className="visually-hidden" role="status"/',
+            $explore
+        );
+    }
+
+    /**
+     * A search that succeeds after Try again puts the keyboard on what it found.
+     *
+     * The notice hands the keyboard on as it leaves, to the group it is in or, for tier 1 and the strip, to the
+     * strip's toggle. The flat list has no group, so tier 3 says where: the first result, else the search box,
+     * else the button that opens it. The results are not in the page yet when the notice leaves, so the target
+     * is taken in the layout effect that follows.
+     *
+     * Changes that must make it fail: the search's notice without its own target, the notice ignoring it, or
+     * another order.
+     *
+     * @return void
+     */
+    public function test_a_search_tried_again_puts_the_keyboard_on_its_first_result(): void {
+        $sources = $this->sources();
+        $this->assertMatchesRegularExpression(
+            '/if \(!node \|\| document\.activeElement !== node\) \{\s*return;\s*\}\s*'
+                . 'if \(leave\.current\) \{\s*leave\.current\(\);\s*return;\s*\}/',
+            $sources['js/esm/src/RetryNotice.tsx'],
+            'the notice moves the keyboard itself although its parent knows where'
+        );
+        $explore = $sources['js/esm/src/Explore.tsx'];
+        $this->assertMatchesRegularExpression(
+            '/\{searchlost \? \(\s*<RetryNotice[^>]*onRetry=\{\(\) => setSearchgen\(\(current\) => current \+ 1\)\}\s*'
+                . 'onLeave=\{leaveSearch\}/s',
+            $explore,
+            'the search\'s notice names no target'
+        );
+        $leave = $this->usecallback($explore, 'leaveSearch');
+        $this->assertMatchesRegularExpression(
+            '/\[\'\.compass-flat \.compass-row-link\', \'\.compass-search-input\', \'\.compass-line-searchopen\'\];'
+                . '.*?leaving\.current = \(\) => \{\s*for \(const selector of selectors\)/s',
+            $leave,
+            'the first result, the search box and its button are not asked in that order'
+        );
+        $this->assertStringContainsString(
+            '}, [data, pages, hits, searchfailed]);',
+            $explore,
+            'no layout effect follows the notice'
+        );
     }
 
     /**

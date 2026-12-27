@@ -387,6 +387,92 @@ final class day_test extends advanced_testcase {
     }
 
     /**
+     * A deadline that passes while the day and the strip are cached is late on both, or gone where it closed.
+     *
+     * Two instants, a quarter of an hour apart, the deadlines between them and nothing rebuilt: the entry's build
+     * instant is asserted unchanged, and serving costs what a hit costs. An assignment still open past its due
+     * date becomes late, with its cut-off date. One whose cut-off is its due date, and a quiz that closed, leave
+     * the day, as core decides it at a build ({@see strip::still_open()}). The controls: all four are due soon at
+     * the first instant, and the one due later stays so. The instants lie three days ahead, so that core's
+     * callbacks, which read the real clock, find every activity open at the build.
+     *
+     * @return void
+     */
+    public function test_a_deadline_that_passes_while_cached_is_late_where_it_is_still_open(): void {
+        global $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $learner = $gen->create_user();
+        $course = $gen->create_course();
+        $gen->enrol_user($learner->id, $course->id, 'student');
+        $before = $this->noon_in_three_days();
+        $after = $before + 15 * MINSECS;
+        $passed = $before + 10 * MINSECS;
+        $cutoff = $before + 5 * DAYSECS;
+        $assign = fn(int $due, int $cut): int => $this->event_id((int) $gen->create_module('assign', [
+            'course' => $course->id,
+            'duedate' => $due,
+            'cutoffdate' => $cut,
+            'assignsubmission_onlinetext_enabled' => 1,
+        ])->cmid, 'due');
+        $open = $assign($passed, $cutoff);
+        $shut = $assign($passed, $passed);
+        $quiz = $gen->create_module('quiz', ['course' => $course->id, 'timeclose' => $passed]);
+        $quiz = $this->event_id((int) $quiz->cmid, 'close');
+        $later = $assign($before + 2 * HOURSECS, 0);
+        $this->setUser($learner);
+        $PAGE->set_context(\core\context\system::instance());
+        $output = $PAGE->get_renderer('core');
+        $tz = \core_date::get_user_timezone_object();
+        $userid = (int) $learner->id;
+        $signin = 1700000000;
+        $date = strip::local_day($before, $tz);
+        $counts = fn(array $day): array => [$day['gradedsoon'], $day['late'], $day['countstep'], $day['weight']];
+        $periods = fn(int $now): array => array_column(
+            strip::counts($userid, $now, $signin, $tz)['views']['learning']['periods'],
+            'count',
+            'key'
+        );
+
+        // The closed strip's counts first, then the open strip, which completes the same entry, then the day.
+        $this->assertSame(4, $periods($before)['today']);
+        $this->assertSame(2, $periods($after)['today'], 'A counted-only entry: the late one and the later one.');
+        $this->assertSame([4, 0, 4, 18.0], $counts(strip::get($userid, $before, $signin, $tz)['views']['learning']['days'][$date]));
+        $first = day::get($userid, $date, 'learning', $before, $signin, $tz, $output);
+        $this->assertEqualsCanonicalizing([$open, $shut, $quiz, $later], array_column($first['items'], 'id'));
+        $this->assertSame(['gradedsoon'], array_values(array_unique(array_column($first['items'], 'kind'))));
+
+        $meter = budget::start();
+        $served = strip::get($userid, $after, $signin, $tz);
+        $this->assertSame(0, $meter->reads(), 'The strip is served, not counted again.');
+        $this->assertSame([1, 1, 2, 5.5], $counts($served['views']['learning']['days'][$date]));
+        $this->assertSame(2, $periods($after)['today']);
+
+        $meter = budget::start();
+        $day = day::get($userid, $date, 'learning', $after, $signin, $tz, $output);
+        $this->assertSame(2, $meter->reads(), 'The stored day is served, not built again.');
+        $this->assertSame($before, cache::make('block_compass', 'calendarstrip')->get($userid)['built']);
+        $items = array_column($day['items'], null, 'id');
+        $this->assertEqualsCanonicalizing([$open, $later], array_keys($items));
+        $this->assertSame(
+            ['late', false, $cutoff],
+            [$items[$open]['kind'], $items[$open]['gradedsoon'], $items[$open]['lateuntil']]
+        );
+        $this->assertSame(
+            ['gradedsoon', true, 0],
+            [$items[$later]['kind'], $items[$later]['gradedsoon'], $items[$later]['lateuntil']]
+        );
+        foreach ($day['items'] as $item) {
+            $this->assertSame(day::ALLOWLIST, array_keys($item));
+        }
+        $this->assertSame(['date', 'view', 'items', 'truncated'], array_keys($day), 'No internal member leaves.');
+        $this->assertSame(['date', 'view', 'items', 'truncated'], array_keys($first), 'Nor from a fresh day.');
+
+        // The entry keeps what was built: the first instant is answered as before.
+        $this->assertSame([4, 0, 4, 18.0], $counts(strip::get($userid, $before, $signin, $tz)['views']['learning']['days'][$date]));
+    }
+
+    /**
      * Budget: reopening a day in the same sign-in costs the two reads that check its sets; the first
      * opening stays within its ceiling.
      *
