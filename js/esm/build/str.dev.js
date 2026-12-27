@@ -13,11 +13,13 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
  */
 const fill = /* @__PURE__ */ __name((template, value) => (template || "").split("{$a}").join(value), "fill");
 const fillCount = /* @__PURE__ */ __name((labels, key, count, shown = String(count)) => fill(count === 1 && labels[`${key}_one`] ? labels[`${key}_one`] : labels[key], shown), "fillCount");
+const failureText = /* @__PURE__ */ __name((labels, failure) => (failure === "transport" ? labels.connectionlost : labels.loaderror) || "", "failureText");
 const fillObject = /* @__PURE__ */ __name((template, values) => Object.entries(values).reduce(
   (text, [name, value]) => text.split(`{$a->${name}}`).join(value),
   template || ""
 ), "fillObject");
 export {
+  failureText,
   fill,
   fillCount,
   fillObject

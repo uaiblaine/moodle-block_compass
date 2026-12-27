@@ -35,6 +35,7 @@ const isTransportFailure = /* @__PURE__ */ __name((error) => {
   }
   return !(error !== null && typeof error === "object" && "errorcode" in error);
 }, "isTransportFailure");
+const failureOf = /* @__PURE__ */ __name((error) => isTransportFailure(error) ? "transport" : "server", "failureOf");
 const sleep = /* @__PURE__ */ __name((ms) => new Promise((resolve) => {
   window.setTimeout(resolve, ms);
 }), "sleep");
@@ -128,6 +129,7 @@ const setArchived = /* @__PURE__ */ __name(async (courseids, archived) => {
 }, "setArchived");
 export {
   ARCHIVE_BATCH,
+  failureOf,
   getAttention,
   getCardDetails,
   getDay,
