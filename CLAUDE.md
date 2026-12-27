@@ -296,6 +296,8 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   with an int as `(int) SITEID`, or the strict comparison is false (it dropped every site event).
 - **An event with no activity has `modulename` `''` or `'0'`** (core's own event form stores `'0'`): ask through
   `strip::NO_ACTIVITY`, or events added in Moodle's calendar vanish (ADR-014 amendment 21).
+- **An assignment's cut-off date is asked through `strip::cutoff()`** (override, extension, and no table to join on a site
+  without `mod_assign`), never of `{assign}` directly: the assignment's own date is not the viewer's (ADR-014 amendment 22).
 - **Never create core's renderer before a cache hit is ruled out**: `get_renderer()` initialises
   the theme and core's global filters, a recordset of 3 reads on PostgreSQL; pass a closure
   (`day::get()`), as a reopened day must cost the floor and its two checks only.

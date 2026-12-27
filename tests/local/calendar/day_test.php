@@ -473,6 +473,179 @@ final class day_test extends advanced_testcase {
     }
 
     /**
+     * Whether an assignment that falls due while cached still takes work is decided by the cut-off date that holds
+     * for the viewer, which is the date a late item shows.
+     *
+     * Core takes the user's own override, else that of the user's groups with the lowest sort order, as a whole: a
+     * date unset there is the assignment's own (assign::override_exists()). An extension moves a cut-off date it is
+     * later than, and never makes one (assign::submissions_open()). Every assignment here is due between the two
+     * instants, and nothing is built in between; the first two, with no override, are the controls. Core's own answer
+     * is asked for each at the second instant, and a day and a strip built then must say what the served ones do.
+     *
+     * @return void
+     */
+    public function test_a_deadline_that_passes_while_cached_is_judged_by_the_viewers_own_cut_off_date(): void {
+        global $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $assigngen = $gen->get_plugin_generator('mod_assign');
+        [$learner, $mate] = [$gen->create_user(), $gen->create_user()];
+        $course = $gen->create_course();
+        $gen->enrol_user($learner->id, $course->id, 'student');
+        $gen->enrol_user($mate->id, $course->id, 'student');
+        // The mate's group is made first, so the learner's have the higher ids.
+        [$others, $first, $second] = array_map(fn() => (int) $gen->create_group(['courseid' => $course->id])->id, [1, 2, 3]);
+        $gen->create_group_member(['groupid' => $others, 'userid' => $mate->id]);
+        $gen->create_group_member(['groupid' => $first, 'userid' => $learner->id]);
+        $gen->create_group_member(['groupid' => $second, 'userid' => $learner->id]);
+
+        $before = $this->noon_in_three_days();
+        $after = $before + 15 * MINSECS;
+        $passed = $before + 10 * MINSECS;
+        $later = $before + 2 * DAYSECS;
+        $latest = $before + 4 * DAYSECS;
+        $user = fn(?int $cutoff): array => ['userid' => $learner->id, 'cutoffdate' => $cutoff];
+        $group = fn(int $id, int $order, ?int $cutoff): array => ['groupid' => $id, 'sortorder' => $order, 'cutoffdate' => $cutoff];
+        // The assignment's own date, its overrides in the order they are stored, the extensions by user, and the date a
+        // late item shows (0 for none), or null when no more work is taken.
+        $cases = [
+            'closed' => [$passed, [], [], null],
+            'open' => [$later, [], [], $later],
+            'closed for the user' => [$later, [$user($passed)], [], null],
+            'open for the user' => [$passed, [$user($later)], [], $later],
+            'never closed for the user' => [$passed, [$user(0)], [], 0],
+            'open for a group' => [$passed, [$group($first, 1, $later)], [], $later],
+            'open for the first group' => [$passed, [$group($first, 2, $passed), $group($second, 1, $later)], [], $later],
+            'closed for the first group' => [$later, [$group($first, 2, $later), $group($second, 1, $passed)], [], null],
+            'the user before the group' => [$passed, [$group($first, 1, $later), $user($passed)], [], null],
+            'unset for the user' => [$passed, [$group($first, 1, $later), $user(null)], [], null],
+            'extended' => [$passed, [], [$learner->id => $later], $later],
+            'extended past the override' => [$passed, [$user($later)], [$learner->id => $latest], $latest],
+            'extended before the cut-off date' => [$latest, [], [$learner->id => $later], $latest],
+            'extended with no cut-off date' => [0, [], [$learner->id => $later], 0],
+            'open for others' => [
+                $passed,
+                [$group($others, 1, $later), ['userid' => $mate->id, 'cutoffdate' => $later]],
+                [$mate->id => $later],
+                null,
+            ],
+        ];
+
+        $this->setAdminUser();
+        $clock = $this->mock_clock_with_frozen($before);
+        $assigns = [];
+        $names = [];
+        foreach ($cases as $name => [$own, $overrides, $extensions]) {
+            $module = $gen->create_module('assign', [
+                'course' => $course->id,
+                'duedate' => $passed,
+                'cutoffdate' => $own,
+                'assignsubmission_onlinetext_enabled' => 1,
+            ]);
+            foreach ($overrides as $override) {
+                $assigngen->create_override(['assignid' => $module->id] + $override);
+            }
+            $assigns[$name] = new \assign(\core\context\module::instance($module->cmid), null, null);
+            foreach ($extensions as $userid => $date) {
+                $this->assertTrue($assigns[$name]->save_user_extension($userid, $date), $name);
+            }
+            $names[$this->event_id((int) $module->cmid, 'due')] = $name;
+        }
+
+        $this->setUser($learner);
+        $PAGE->set_context(\core\context\system::instance());
+        $output = $PAGE->get_renderer('core');
+        $tz = \core_date::get_user_timezone_object();
+        $userid = (int) $learner->id;
+        $date = strip::local_day($before, $tz);
+        // Case name => what the day says of it: due, or the date up to which it is late.
+        $day = function (int $now) use ($userid, $date, $tz, $output, $names): array {
+            $said = [];
+            foreach (day::get($userid, $date, 'learning', $now, 1700000000, $tz, $output)['items'] as $item) {
+                $said[$names[$item['id']]] = $item['kind'] === 'late' ? $item['lateuntil'] : $item['kind'];
+            }
+            ksort($said);
+
+            return $said;
+        };
+        $strip = function (int $now) use ($userid, $date, $tz): array {
+            $counted = strip::get($userid, $now, 1700000000, $tz)['views']['learning']['days'][$date];
+
+            return [$counted['gradedsoon'], $counted['late']];
+        };
+        $open = array_filter(array_map(fn(array $case): ?int => $case[3], $cases), fn(?int $until): bool => $until !== null);
+        ksort($open);
+
+        $this->assertSame([count($cases), 0], $strip($before));
+        $this->assertSame(['gradedsoon'], array_values(array_unique($day($before))));
+        $this->assertCount(count($cases), $day($before));
+
+        $clock->set_to($after);
+        $core = array_filter($assigns, fn(\assign $assign): bool => $assign->submissions_open($userid));
+        ksort($core);
+        $this->assertSame(array_keys($core), array_keys($open), 'The table says what core does.');
+        $this->assertSame($open, $day($after), 'The stored day.');
+        $this->assertSame([0, count($open)], $strip($after), 'The stored strip.');
+        $this->assertSame($before, cache::make('block_compass', 'calendarstrip')->get($userid)['built'], 'Nothing was built.');
+
+        cache::make('block_compass', 'calendarstrip')->purge();
+        $this->assertSame($open, $day($after), 'A day built now.');
+        $this->assertSame([0, count($open)], $strip($after), 'A strip built now.');
+    }
+
+    /**
+     * A site that uninstalled the assignment module keeps its strip and its days.
+     *
+     * Core's uninstall drops the module's tables, its version and its events (uninstall_plugin()), so the test takes
+     * the tables away under other names, every one of them, and puts them back. What is served is what was served
+     * with the module there: a quiz due that day.
+     *
+     * @return void
+     */
+    public function test_a_site_without_the_assignment_module_has_its_strip_and_its_days(): void {
+        global $DB, $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $learner = $gen->create_user();
+        $course = $gen->create_course();
+        $gen->enrol_user($learner->id, $course->id, 'student');
+        $at = $this->noon_in_three_days();
+        $quiz = $gen->create_module('quiz', ['course' => $course->id, 'timeclose' => $at]);
+        $this->setUser($learner);
+        $PAGE->set_context(\core\context\system::instance());
+        $output = $PAGE->get_renderer('core');
+        $tz = \core_date::get_user_timezone_object();
+        $date = strip::local_day($at, $tz);
+        $served = function () use ($learner, $date, $tz, $output): array {
+            cache::make('block_compass', 'calendarstrip')->purge();
+            $strip = strip::get((int) $learner->id, time(), 1700000000, $tz);
+            $day = day::get((int) $learner->id, $date, 'learning', time(), 1700000000, $tz, $output);
+
+            return [$strip['views']['learning']['days'][$date]['graded'], array_column($day['items'], 'id')];
+        };
+        $with = $served();
+        $this->assertSame([1, [$this->event_id((int) $quiz->cmid, 'close')]], $with);
+
+        $manager = $DB->get_manager();
+        $tables = preg_grep('/^assign(_|$)/', $DB->get_tables(false));
+        $this->assertContains('assign', $tables);
+        unset_all_config_for_plugin('mod_assign');
+        $DB->delete_records('modules', ['name' => 'assign']);
+        foreach ($tables as $table) {
+            $manager->rename_table(new \xmldb_table($table), "gone_{$table}");
+        }
+        try {
+            $this->assertFalse($manager->table_exists('assign'));
+            $without = $served();
+        } finally {
+            foreach ($tables as $table) {
+                $manager->rename_table(new \xmldb_table("gone_{$table}"), $table);
+            }
+        }
+        $this->assertSame($with, $without);
+    }
+
+    /**
      * Budget: reopening a day in the same sign-in costs the two reads that check its sets; the first
      * opening stays within its ceiling.
      *
