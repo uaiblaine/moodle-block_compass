@@ -22,6 +22,7 @@
 /mutations             export-ignore
 /phpcs.xml             export-ignore
 /.mdlshield            export-ignore
+/.mdl-ci.yml           export-ignore
 # The development build: the source map of every per-file output and of the bundle. Only developer
 # tools ask for one (the ESM route serves a .js.map on request; the import map, the preload hints
 # and the bundle name .js files), so the package runs the same without them; they stay tracked

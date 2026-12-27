@@ -77,8 +77,8 @@ final class upnext_idle_rules_test extends advanced_testcase {
     /**
      * The browser lets an event longer than a day go at its first midnight, as strip::on_until() does.
      *
-     * The rule itself is run by js/esm/tests/calendar.test.ts; this holds it where Jest does not run. Changes that
-     * must make it fail: the day dropped from soonLevel()'s "now", or asked in another zone than the user's.
+     * The rule itself is run by the 5.3 branch's Jest tests; core has no Jest before 5.3, so this holds the source.
+     * Changes that must make it fail: the day dropped from soonLevel()'s "now", or asked in another zone than the user's.
      *
      * @return void
      */
@@ -92,8 +92,8 @@ final class upnext_idle_rules_test extends advanced_testcase {
     /**
      * A row calls "tomorrow" the next day only; a later one is its date, in the block's own form.
      *
-     * js/esm/tests/UpNext.test.tsx reads the sentences in both languages; this holds the rule where Jest does not
-     * run. Changes that must make it fail: any later day named tomorrow, or the date branch gone.
+     * The 5.3 branch's Jest tests read the sentences in both languages; core has no Jest before 5.3, so this holds
+     * the source. Changes that must make it fail: any later day named tomorrow, or the date branch gone.
      *
      * @return void
      */

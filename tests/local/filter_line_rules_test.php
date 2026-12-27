@@ -542,8 +542,8 @@ final class filter_line_rules_test extends basic_testcase {
      * The fold brings the text's chip in under the bar and moves the bar's own controls, so between the press and
      * the release it put another element under the pointer, and the browser gave the click to neither. Both ways a
      * press leaves the search (the document's listener and the blur) go through foldSearch(), which waits; Escape, a
-     * chosen course and the bar's own buttons call closeSearch() on their key or their click. The behaviour is in
-     * js/esm/tests/FilterLine.test.tsx; this holds the source, on every leg.
+     * chosen course and the bar's own buttons call closeSearch() on their key or their click. The behaviour is
+     * run by the 5.3 branch's Jest tests; core has no Jest before 5.3, so this holds the source.
      *
      * Changes that must make it fail: a way of leaving that folds at once, a press that ends with the release (a tap
      * is aimed after it), a press that never ends (a drag, a scroll, a context menu), the Tab key waiting for a
