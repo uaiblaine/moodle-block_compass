@@ -72,6 +72,7 @@ import Tip, {tipHost, useTipsOff} from './Tip';
 import ViewToggle from './ViewToggle';
 import {markParts, matchOf, normalise} from './filter';
 import {hold} from './pending';
+import {usePress} from './press';
 import {fill, fillCount} from './str';
 import type {BlockConfig} from './types';
 import {markup} from './markup';
@@ -339,6 +340,7 @@ const FilterLine = (props: FilterLineProps) => {
     const [viewopen, setViewopen] = useState(false);
     const [trapped, setTrapped] = useState(false);
     const [tipsoff, tipsOn] = useTipsOff();
+    const {afterPress, forget} = usePress('block_compass/FilterLine:fold');
     const [place, setPlace] = useState<{list: Place, panel: number | null, menu: number | null}>(
         {list: NOWHERE, panel: null, menu: null}
     );
@@ -638,6 +640,8 @@ const FilterLine = (props: FilterLineProps) => {
         if (!hassearch) {
             return;
         }
+        // A fold that still waits for an earlier press would close it again.
+        forget();
         setSearching(true);
         setMenuopen(false);
         setViewopen(false);
@@ -650,6 +654,16 @@ const FilterLine = (props: FilterLineProps) => {
             focusLater(() => field.current);
         }
     };
+
+    /**
+     * Fold the search because the reader left it: its chip comes in and the controls beside it move, so under a
+     * press it waits for the click, which would otherwise land on whatever moved under the pointer.
+     *
+     * @returns {void}
+     */
+    const foldSearch = useCallback((): void => {
+        afterPress(() => setSearching(false));
+    }, [afterPress]);
 
     /**
      * Close the search field and its suggestions; with back, the keyboard returns to the search button.
@@ -778,7 +792,7 @@ const FilterLine = (props: FilterLineProps) => {
     // The press outside, the Tab that makes a focus the reader's, and the slash key.
     useEffect(() => {
         /**
-         * A press outside a layer closes it; a press outside the line closes the search.
+         * A press outside a layer closes it; a press outside the line closes the search, once it has ended.
          *
          * @param {object} event The pointer event.
          * @returns {void}
@@ -793,7 +807,7 @@ const FilterLine = (props: FilterLineProps) => {
             if ((state.listopen || state.open) && !box.contains(target)) {
                 setListopen(false);
                 setActive(-1);
-                setSearching(false);
+                foldSearch();
             }
             if (state.panelopen && !panelel.current?.contains(target) && !toggle.current?.contains(target)) {
                 onPanel(false);
@@ -845,7 +859,7 @@ const FilterLine = (props: FilterLineProps) => {
             document.removeEventListener('pointerdown', pointerdown);
             document.removeEventListener('keydown', keydown);
         };
-    }, [hassearch, onPanel]);
+    }, [hassearch, onPanel, foldSearch]);
 
     /**
      * A menu closes once the focus is outside it and its button.
@@ -867,7 +881,8 @@ const FilterLine = (props: FilterLineProps) => {
      * field closes when the focus leaves it empty or goes to something outside the bar (a text left in
      * it then shows as a chip); a menu closes once the focus is outside it and its button. A focus that
      * goes to nothing (another window, a press on what takes no focus) leaves a field with text open:
-     * the reader has not gone anywhere on the page.
+     * the reader has not gone anywhere on the page. A press folds the field once it has ended (foldSearch());
+     * a Tab folds it at once.
      *
      * @param {object} event The focus event.
      * @returns {void}
@@ -881,7 +896,7 @@ const FilterLine = (props: FilterLineProps) => {
         if (next && wrapper.current?.contains(next)) {
             closeList();
             if (searching && event.target === field.current && query === '') {
-                setSearching(false);
+                foldSearch();
             }
 
             return;
@@ -889,7 +904,7 @@ const FilterLine = (props: FilterLineProps) => {
         if (listopen || searching) {
             closeList();
             if (next || query === '') {
-                setSearching(false);
+                foldSearch();
             }
         }
     };
