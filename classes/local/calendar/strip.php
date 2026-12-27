@@ -541,12 +541,13 @@ final class strip {
     }
 
     /**
-     * The entry a NEW day may be built from: the fresh entry, or a rebuilt one when its sets are stale.
+     * The entry a day may be served or built from: the fresh entry, or a rebuilt one when its sets are stale.
      *
      * A fresh entry is trusted for TTL, but the enrolments and group memberships behind its course and
-     * group sets can change inside that time, and a day built from stale sets would list the course-level
-     * and group events of a course or group the user has left (core's api::get_events() does not check
-     * enrolment). So, only when a day is about to be built, the sets are compared with recorded facts:
+     * group sets can change inside that time, and a day built from stale sets, or stored under them, would
+     * list the course-level and group events of a course or group the user has left (core's
+     * api::get_events() does not check enrolment). So, whenever a day or Up next is asked for, the sets are
+     * compared with recorded facts:
      * the inventory stamp the entry was built under against the current one (enrolments and completions,
      * one read: the stamp statement itself, {@see inventory::stamp()}), and the entry's group set against
      * groups() over the entry's own courses (one read). Either difference rebuilds the entry whole, the
@@ -570,7 +571,7 @@ final class strip {
      * @param int $now Unix time to treat as now.
      * @param int $signin The sign-in marker, $USER->currentlogin.
      * @param \DateTimeZone $tz The user's timezone.
-     * @return array The entry to build the day from.
+     * @return array The entry to serve or build the day from; a rebuilt one holds no day.
      */
     public static function revalidated(int $userid, array $entry, int $now, int $signin, \DateTimeZone $tz): array {
         $stamp = inventory::stamp($userid);

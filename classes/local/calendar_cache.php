@@ -37,12 +37,12 @@ use core_cache\cache;
  *   recorded fact that holds across web nodes, and no session id is kept;
  * - firstday and timezone: the window's first day (Y-m-d) and the timezone name it was built in;
  * - built: the instant it was built;
- * - stamp: the inventory stamp ({@see inventory::get()}) the sets were read under. A newly opened
- *   day compares it with the current one, and the group set with a fresh one, before it is built
+ * - stamp: the inventory stamp ({@see inventory::get()}) the sets were read under. Every request for a
+ *   day, stored or new, compares it with the current one, and the group set with a fresh one
  *   ({@see calendar\strip::revalidated()}); the strip's own hit (is_fresh()) does not, so it stays
  *   at no database read;
  * - days: the days opened during this sign-in, keyed "<view>_<Y-m-d>", so that reopening one on a
- *   later page view costs nothing;
+ *   later page view exports nothing again;
  * - past: whether the payload is whole. False for the counts pass of a closed strip (ADR-014
  *   amendment 11), which leaves out the past, the days off and, without block_feedback_tracker's
  *   ledger, the grading count; {@see calendar\strip::complete()} adds them when the strip opens. An

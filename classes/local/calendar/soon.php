@@ -287,7 +287,7 @@ final class soon {
      * check of its own: the learning range starts at now, and core's vault selected it by
      * timestart + timeduration > now and timestart <= to (event_vault::timefield_pagination_from()
      * and timefield_pagination_to()), so it is on now or starts inside the range. A late item, an
-     * action due before today (day::kind()), would fall to the sort-time rule as well; the kind check
+     * action due before now (day::kind()), would fall to the sort-time rule as well; the kind check
      * says it is never a row.
      *
      * @param event_interface $event The event.

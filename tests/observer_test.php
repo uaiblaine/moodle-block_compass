@@ -48,6 +48,7 @@ use core_course_category;
 use local_unlistedcourses\category_discoverability;
 use local_unlistedcourses\discoverability;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Course, category, completion and account events delete only the affected keys, never a whole
@@ -304,6 +305,56 @@ final class observer_test extends advanced_testcase {
         $this->assertFalse($this->coursemeta()->get($renamedid));
         $this->assertNotFalse($this->coursemeta()->get($untouchedid));
         $this->assertSame(42, details::get_many($userid, [$renamedid])[$renamedid]);
+    }
+
+    /**
+     * The two tasks of core that show and hide courses by their dates, which write no course_updated.
+     *
+     * @return array Name => [task class, the date field read, the visibility the task starts from].
+     */
+    public static function dated_visibility(): array {
+        return [
+            'hidden at its end' => [\core\task\hide_ended_courses_task::class, 'enddate', 1],
+            'shown at its start' => [\core\task\show_started_courses_task::class, 'startdate', 0],
+        ];
+    }
+
+    /**
+     * A course core's task hides at its end, or shows at its start, leaves the course layer and the catalogue.
+     *
+     * The task writes the column with set_field() and raises course_ended or course_started alone, so the entry
+     * would keep the old visibility until its TTL. The controls: the row says the task ran, and a course whose
+     * date is not due keeps its entry.
+     *
+     * @param string $task The task's class.
+     * @param string $field The date the task reads.
+     * @param int $visible The courses' visibility before the task.
+     * @return void
+     */
+    #[DataProvider('dated_visibility')]
+    public function test_a_course_shown_or_hidden_by_its_date_drops_its_entry(string $task, string $field, int $visible): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $due = (int) $gen->create_course(['visible' => $visible])->id;
+        $later = (int) $gen->create_course(['visible' => $visible])->id;
+        $DB->set_field('course', $field, time() - HOURSECS, ['id' => $due]);
+        $DB->set_field('course', $field, time() + WEEKSECS, ['id' => $later]);
+        $this->coursemeta()->purge();
+        course_meta::get_many([$due, $later]);
+        $this->assertNotFalse($this->coursemeta()->get($due));
+        $viewer = $this->seed_open_layers();
+
+        $timezone = date_default_timezone_get();
+        ob_start();
+        (new $task())->execute();
+        ob_end_clean();
+        date_default_timezone_set($timezone);
+
+        $this->assertSame(1 - $visible, (int) $DB->get_field('course', 'visible', ['id' => $due]), 'Control: the task ran.');
+        $this->assertFalse($this->coursemeta()->get($due), 'The entry kept the old visibility.');
+        $this->assertNotFalse($this->coursemeta()->get($later), 'Control: a course not due keeps its entry.');
+        $this->assert_catalogue_dropped($viewer);
     }
 
     /**

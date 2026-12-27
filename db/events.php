@@ -32,7 +32,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $observers = [
     // The open catalogue (ADR-017 decision 4): course_updated, course_deleted and
-    // course_category_updated drop it beside their other deletes; these six drop only it.
+    // course_category_updated, course_started and course_ended drop it beside their other deletes; these six drop only it.
     [
         'eventname' => '\core\event\course_created',
         'callback' => '\block_compass\observer::catalogue_changed',
@@ -66,6 +66,17 @@ $observers = [
     [
         'eventname' => '\core\event\course_updated',
         'callback' => '\block_compass\observer::course_updated',
+        'internal' => false,
+    ],
+    // Core's two dated tasks show and hide courses with set_field() and raise these alone, never course_updated.
+    [
+        'eventname' => '\core\event\course_started',
+        'callback' => '\block_compass\observer::course_dated',
+        'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\course_ended',
+        'callback' => '\block_compass\observer::course_dated',
         'internal' => false,
     ],
     [

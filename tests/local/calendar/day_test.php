@@ -342,8 +342,53 @@ final class day_test extends advanced_testcase {
     }
 
     /**
-     * Budget: reopening a day in the same sign-in costs nothing; the first opening stays within
-     * its ceiling.
+     * A deadline that passed earlier today is late on the day's card, as the strip counts it.
+     *
+     * The boundary is the current instant on both sides (ADR-014 decision 5), not midnight. Now is three in
+     * the afternoon of today, so the deadline of one o'clock and the control of five are of one local day.
+     * The control stays due soon in both; the late item carries its cut-off date.
+     *
+     * @return void
+     */
+    public function test_a_deadline_passed_earlier_today_is_late_on_the_card_and_the_strip(): void {
+        global $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $learner = $gen->create_user();
+        $course = $gen->create_course();
+        $gen->enrol_user($learner->id, $course->id, 'student');
+        $this->setUser($learner);
+        $tz = \core_date::get_user_timezone_object();
+        $now = (new \DateTimeImmutable('@' . time()))->setTimezone($tz)->setTime(15, 0)->getTimestamp();
+        $cutoff = $now + 5 * DAYSECS;
+        $assign = fn(int $due): \stdClass => $gen->create_module('assign', [
+            'course' => $course->id,
+            'duedate' => $due,
+            'cutoffdate' => $cutoff,
+            'assignsubmission_onlinetext_enabled' => 1,
+        ]);
+        $late = $assign($now - 2 * HOURSECS);
+        $soon = $assign($now + 2 * HOURSECS);
+        $PAGE->set_context(\core\context\system::instance());
+        $output = $PAGE->get_renderer('core');
+        $date = strip::local_day($now, $tz);
+        $userid = (int) $learner->id;
+
+        $strip = strip::get($userid, $now, 1700000000, $tz);
+        $counted = $strip['views']['learning']['days'][$date];
+        $this->assertSame([1, 1], [$counted['late'], $counted['gradedsoon']], 'The strip counts one late and one due soon.');
+
+        $day = day::get($userid, $date, 'learning', $now, 1700000000, $tz, $output);
+        $items = array_column($day['items'], null, 'id');
+        $lateitem = $items[$this->event_id((int) $late->cmid, 'due')];
+        $soonitem = $items[$this->event_id((int) $soon->cmid, 'due')];
+        $this->assertSame(['late', false, $cutoff], [$lateitem['kind'], $lateitem['gradedsoon'], $lateitem['lateuntil']]);
+        $this->assertSame(['gradedsoon', true, 0], [$soonitem['kind'], $soonitem['gradedsoon'], $soonitem['lateuntil']]);
+    }
+
+    /**
+     * Budget: reopening a day in the same sign-in costs the two reads that check its sets; the first
+     * opening stays within its ceiling.
      *
      * Protocol of the strip's budget test (strip_test): the strip and the day computed once so
      * core is warm, the strip's entry purged, a new request simulated, the strip rebuilt outside
@@ -356,14 +401,15 @@ final class day_test extends advanced_testcase {
      * fresh request starts without it (a hit on the strip's entry never reaches hidden_courses,
      * which pays that load on a rebuild). The course entries come from the coursemeta layer the
      * strip warmed, the module contexts from the counted statement's rows. Learning day: E2's 63 reads for
-     * a six-item day is the ceiling, pending the re-measure after the limit-0 change. A day miss also
+     * a six-item day is the ceiling, pending the re-measure after the limit-0 change. Every opening also
      * revalidates the entry's sets (strip::revalidated()): the inventory stamp statement (1 read on a
      * valid hit) and the groups statement (1 read), so the ceilings are the domain's 5 and 63
-     * plus those 2. The second opening of each must cost 0, and the first's reads are the control that it was computed.
+     * plus those 2. The second opening of each must cost those 2 alone, and the first's reads, above 2,
+     * are the control that it was computed.
      *
      * @return void
      */
-    public function test_a_day_stays_within_its_budget_and_reopens_for_nothing(): void {
+    public function test_a_day_stays_within_its_budget_and_reopens_for_two_reads(): void {
         global $PAGE, $USER;
 
         $gen = $this->getDataGenerator();
@@ -407,13 +453,13 @@ final class day_test extends advanced_testcase {
             $meter = budget::start();
             $first = day::get($userid, $date, $view, $now, $signin, $tz, $output);
             $reads = $meter->reads();
-            $this->assertGreaterThan(0, $reads, "The first {$view} opening must read: the control for the second.");
+            $this->assertGreaterThan(2, $reads, "The first {$view} opening must read the day: the control for the second.");
             $this->assertLessThanOrEqual($ceiling, $reads, "A {$view} day cost {$reads} reads; the ceiling is {$ceiling}.");
 
             $this->new_request();
             $meter = budget::start();
             $again = day::get($userid, $date, $view, $now, $signin, $tz, $output);
-            $this->assertSame(0, $meter->reads(), "Reopening a {$view} day must cost no read.");
+            $this->assertSame(2, $meter->reads(), "Reopening a {$view} day costs the stamp and the groups alone.");
             $this->assertSame($first, $again);
             $this->assertNotSame([], $first['items']);
         }
