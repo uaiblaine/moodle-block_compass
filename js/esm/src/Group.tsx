@@ -30,9 +30,9 @@ import {memo, useCallback, useEffect, useRef} from 'react';
 import type {ReactNode} from 'react';
 import RetryNotice from './RetryNotice';
 import RowList from './RowList';
-import {fillCount} from './str';
+import {failureText, fillCount} from './str';
 import type {RowDetails} from './rowdetails';
-import type {BlockConfig, InventoryRow, RowKind} from './types';
+import type {BlockConfig, Failure, InventoryRow, RowKind} from './types';
 import {markup} from './markup';
 
 type GroupProps = {
@@ -42,7 +42,7 @@ type GroupProps = {
     rows: InventoryRow[],
     open: boolean,
     loading: boolean,
-    failed: boolean,
+    failed: Failure | null,
     hasmore: boolean,
     config: BlockConfig,
     now: number,
@@ -152,7 +152,7 @@ const Group = ({
             {failed && (
                 <div className="compass-group-retry">
                     <RetryNotice
-                        message={labels.connectionlost}
+                        message={failureText(labels, failed)}
                         retrying={loading}
                         config={config}
                         onRetry={() => onRetry(id)}

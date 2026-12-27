@@ -1173,19 +1173,19 @@ final class accessibility_rules_test extends basic_testcase {
         $effect = substr($effect, 0, strpos($effect, '}, [applied, paged, searchgen,'));
 
         $this->assertMatchesRegularExpression(
-            '/if \(normalised\.length < SEARCH_MIN_LENGTH\) \{\s*setHits\(null\);\s*setSearchfailed\(false\);\s*'
+            '/if \(normalised\.length < SEARCH_MIN_LENGTH\) \{\s*setHits\(null\);\s*setSearchfailed\(null\);\s*'
                 . 'setSearching\(false\);/',
             $effect,
             'a query too short to be sent leaves the failure standing, and the groups hidden'
         );
         $this->assertMatchesRegularExpression(
             '/catch \(e\) \{\s*if \(searchseq\.current === mine\) \{[^}]*setHits\(null\);\s*'
-                . 'setSearchfailed\(true\);\s*setSearching\(false\);/',
+                . 'setSearchfailed\(failureOf\(e\)\);\s*setSearching\(false\);/',
             $effect,
             'a failure keeps the older hits, or a late one replaces a newer answer'
         );
         $this->assertStringContainsString(
-            'const searchlost = paged && searchfailed;',
+            'const searchlost = paged && searchfailed',
             $explore,
             'full mode shows a search failure'
         );
@@ -1199,6 +1199,43 @@ final class accessibility_rules_test extends basic_testcase {
             '/\{searchlost \? \(\s*<RetryNotice[^>]*retrying=\{searching\}.*?\/>\s*\) : \(\s*<RowList/s',
             $explore,
             'the notice is drawn beside the rows, not in their place'
+        );
+    }
+
+    /**
+     * A failed read of All courses says the connection was lost only when it was.
+     *
+     * The notices of the section, of a search and of a group's page word the reason their read failed for, and
+     * the reason is the rejection's own: the server's error is said as one. The progress of the rows says what is
+     * missing and names no reason.
+     *
+     * Changes that must make it fail: a notice that words the connection by itself, a failure recorded as the
+     * network's whatever it was, or every reason worded alike.
+     *
+     * @return void
+     */
+    public function test_a_failed_read_names_the_connection_only_when_it_was_lost(): void {
+        $sources = $this->sources();
+        $worded = 0;
+        foreach (['Explore', 'Group'] as $file) {
+            $source = $sources["js/esm/src/{$file}.tsx"];
+            preg_match_all('/<RetryNotice\s+message=\{([^}]+)\}/', $source, $notices);
+            // Vacuity guard: every notice of the file was read.
+            $this->assertCount(substr_count($source, '<RetryNotice'), $notices[1], $file);
+            foreach (array_diff($notices[1], ['labels.progresserror']) as $message) {
+                $this->assertStringStartsWith('failureText(labels, ', $message, "{$file}: a notice words no reason");
+                $worded++;
+            }
+            $this->assertDoesNotMatchRegularExpression('/\'(transport|server)\'/', $source, "{$file}: a reason nobody asked");
+        }
+        $this->assertSame(3, $worded, 'the section, a search and a page of a group do not each say why');
+        $this->assertMatchesRegularExpression(
+            '/failure === \'transport\' \? labels\.connectionlost : labels\.loaderror/',
+            $sources['js/esm/src/str.ts']
+        );
+        $this->assertMatchesRegularExpression(
+            '/failureOf = .*isTransportFailure\(error\) \? \'transport\' : \'server\'/',
+            $sources['js/esm/src/repository.ts']
         );
     }
 
