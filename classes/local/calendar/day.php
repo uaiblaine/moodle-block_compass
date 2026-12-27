@@ -28,6 +28,7 @@ use block_compass\local\calendar_cache;
 use block_compass\local\category_meta;
 use block_compass\local\config;
 use block_compass\local\course_meta;
+use block_compass\local\days;
 use block_compass\local\filters;
 use block_compass\local\plaintext;
 use core\output\renderer_base;
@@ -530,9 +531,7 @@ final class day {
      * @return int[] [start, end], both inclusive, as calendar_get_view() bounds a day.
      */
     public static function bounds(string $date, \DateTimeZone $tz): array {
-        $start = new \DateTimeImmutable($date . ' 00:00:00', $tz);
-
-        return [$start->getTimestamp(), $start->modify('+1 day')->setTime(0, 0)->getTimestamp() - 1];
+        return [days::start($date, $tz), days::start(days::move($date, '+1 day'), $tz) - 1];
     }
 
     /**

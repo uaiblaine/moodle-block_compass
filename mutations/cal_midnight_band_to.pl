@@ -1,1 +1,1 @@
-s/(\$last->modify\('\+1 day'\))->setTime\(0, 0\)/$1/;
+s/'to' => days::start\(days::move\(\$last, '\+1 day'\), \$tz\)/'to' => (new \\DateTimeImmutable('\@' . \$now))->setTimezone(\$tz)->setTime(0, 0)->modify(sprintf('+%d days', \$ahead + 1))->getTimestamp()/;

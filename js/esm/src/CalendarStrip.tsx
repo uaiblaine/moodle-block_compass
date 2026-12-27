@@ -641,7 +641,8 @@ const CalendarStrip = ({
     ].join('|');
     // Up next (ADR-016): gated on the lists the counts or the payload carry, never asked with the horizon off.
     const horizon = calendar.soon.hours * 3600;
-    const soon = useUpNext(horizon, drawn, horizon > 0 && linecounts && linecounts.enabled ? linecounts : null, turn);
+    const soonsource = horizon > 0 && linecounts && linecounts.enabled ? linecounts : null;
+    const soon = useUpNext(horizon, drawn, soonsource, turn, calendar.timezone);
     // The rung the viewer hid Up next at during this sign-in, or null; and the member every write of the
     // preference carries along, so a toggle, a view, a filter or the switch never drops a hide.
     const [hiddenrank, setHiddenrank] = useState<number | null>(calendar.soon.rank);

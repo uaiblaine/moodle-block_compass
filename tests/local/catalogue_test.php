@@ -174,6 +174,27 @@ final class catalogue_test extends \advanced_testcase {
     }
 
     /**
+     * On a day whose clock repeats midnight, the band begins at the first of the two.
+     *
+     * The Azores on 2026-10-25 and Havana on 2024-11-03, asked at noon with no day back. Control: midnight comes twice.
+     *
+     * @return void
+     */
+    public function test_the_band_of_a_day_with_two_midnights_begins_at_the_first(): void {
+        foreach (['Atlantic/Azores' => '2026-10-25', 'America/Havana' => '2024-11-03'] as $zone => $date) {
+            $tz = new \DateTimeZone($zone);
+            $first = (new \DateTimeImmutable($date . ' 00:00:00', $tz))->getTimestamp();
+            $second = (new \DateTimeImmutable('@' . ($first + HOURSECS)))->setTimezone($tz);
+            $this->assertSame($date . ' 00:00', $second->format('Y-m-d H:i'), $zone . ': control');
+
+            $band = catalogue::band($first + 13 * HOURSECS, 0, 0, $tz);
+
+            $this->assertSame([$first, $first + 25 * HOURSECS], [$band['from'], $band['to']], $zone);
+            $this->assertSame($first + 25 * HOURSECS, $band['midnight'], $zone);
+        }
+    }
+
+    /**
      * Unlisted own state, an unlisted category above, and an unknown stored state all fail closed;
      * listed and public courses stay.
      *

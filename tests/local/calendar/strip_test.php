@@ -895,6 +895,55 @@ final class strip_test extends advanced_testcase {
     }
 
     /**
+     * The zones whose clock repeats midnight, on the day it does: from 01:00 back to 00:00.
+     *
+     * @return array
+     */
+    public static function repeated_midnights(): array {
+        return ['Azores' => ['Atlantic/Azores', '2026-10-25'], 'Havana' => ['America/Havana', '2024-11-03']];
+    }
+
+    /**
+     * Where the clock repeats midnight, a day begins at the first of the two, for the window as for the card.
+     *
+     * Asked at noon of each day from the one before the repeat to the one on which it is the window's first: the
+     * window's first instant, today's and its last are those of the days' cards. An event at the first 00:30 of the
+     * repeated day is counted on it from every one of them, the last included. Control: midnight does come twice.
+     *
+     * @param string $zone The timezone.
+     * @param string $date The day with two midnights, Y-m-d.
+     * @return void
+     */
+    #[DataProvider('repeated_midnights')]
+    public function test_a_day_with_two_midnights_begins_at_the_first(string $zone, string $date): void {
+        $tz = new \DateTimeZone($zone);
+        $first = (new \DateTimeImmutable($date . ' 00:00:00', $tz))->getTimestamp();
+        $this->assertSame($date . ' 00:00', (new \DateTimeImmutable('@' . ($first + HOURSECS)))->setTimezone($tz)
+            ->format('Y-m-d H:i'), 'control: the clock repeats midnight');
+        $user = $this->getDataGenerator()->create_user(['timezone' => $zone]);
+        $this->setUser($user);
+        $this->event('user', 0, 0, (int) $user->id, $first + 30 * MINSECS);
+        set_config('calendar_sources', 'user', 'block_compass');
+        $this->assertSame([$first, $first + 25 * HOURSECS - 1], day::bounds($date, $tz));
+
+        for ($days = -1; $days <= strip::PAST_DAYS; $days++) {
+            $now = (new \DateTimeImmutable($date . ' 12:00:00', $tz))->modify("{$days} days")->getTimestamp();
+            $window = strip::window($now, $tz);
+            $this->assertSame(
+                [
+                    day::bounds($window['firstday'], $tz)[0],
+                    day::bounds($window['today'], $tz)[0],
+                    day::bounds($window['lastday'], $tz)[1] + 1,
+                ],
+                [$window['from'], $window['todaystart'], $window['to']],
+                "from {$window['today']}"
+            );
+            $counted = strip::compute((int) $user->id, $now, $tz, false)['payload']['views']['learning']['days'];
+            $this->assertSame([$date], array_keys($counted), "counted from {$window['today']}");
+        }
+    }
+
+    /**
      * A teaching day finds the events already on through the entry, not by looking through the table again.
      *
      * The day's statement reads the starts of its own range and the ids the entry recorded, so its cost is the

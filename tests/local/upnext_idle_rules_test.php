@@ -75,6 +75,36 @@ final class upnext_idle_rules_test extends advanced_testcase {
     }
 
     /**
+     * The browser lets an event longer than a day go at its first midnight, as strip::on_until() does.
+     *
+     * The rule itself is run by js/esm/tests/calendar.test.ts; this holds it where Jest does not run. Changes that
+     * must make it fail: the day dropped from soonLevel()'s "now", or asked in another zone than the user's.
+     *
+     * @return void
+     */
+    public function test_a_long_event_leaves_the_ladder_at_its_first_midnight(): void {
+        $ladder = $this->slice($this->source('js/esm/src/calendar.ts'), 'export const soonLevel', 'return LEVEL_NOW');
+
+        $this->assertStringContainsString('item.timeduration * 1000 <= DAY_MS', $ladder);
+        $this->assertStringContainsString('!laterDay(now, item.timestart, timezone)', $ladder);
+    }
+
+    /**
+     * A row calls "tomorrow" the next day only; a later one is its date, in the block's own form.
+     *
+     * js/esm/tests/UpNext.test.tsx reads the sentences in both languages; this holds the rule where Jest does not
+     * run. Changes that must make it fail: any later day named tomorrow, or the date branch gone.
+     *
+     * @return void
+     */
+    public function test_a_row_calls_tomorrow_the_next_day_only(): void {
+        $clock = $this->slice($this->source('js/esm/src/UpNext.tsx'), 'const clockOf', 'const countdownOf');
+
+        $this->assertStringContainsString('later === 1 ? fill(strings.cal_soon_tomorrow_at, text)', $clock);
+        $this->assertMatchesRegularExpression('/if \(later > 1\) \{\s+return dayMonth\(strings, /', $clock);
+    }
+
+    /**
      * The minute is the region's: the strip holds no interval, the region ticks and tells the strip only what moved.
      *
      * Vacuity guards: the region's interval and the hook's advance() are found, and the hook still sets the
@@ -86,7 +116,7 @@ final class upnext_idle_rules_test extends advanced_testcase {
         $this->assertStringNotContainsString('60000', $strip, 'the strip holds no minute');
 
         $upnext = $this->source('js/esm/src/UpNext.tsx');
-        $hook = $this->slice($upnext, 'export const useUpNext', 'const afterToday');
+        $hook = $this->slice($upnext, 'export const useUpNext', 'const clockOf');
         $this->assertStringNotContainsString('setInterval', $hook, 'the hook, hosted by the strip, holds no interval');
         $this->assertStringContainsString('const advance = ', $hook, 'vacuity: the hook hands the region its advance()');
         $this->assertStringContainsString('window.setTimeout', $hook, 'vacuity: the gate timer is still the hook\'s');
