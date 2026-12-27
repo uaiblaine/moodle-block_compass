@@ -43,8 +43,8 @@ use core_cache\cache;
  * - capgen: the site's capability generation read before the build ({@see capability_generation}): the
  *   build asked viewhiddencategories and viewcourselist of every candidate's categories, and a role
  *   definition or override changed since then refuses the entry;
- * - gen: the user's own generation read before the build ({@see user_generation}): a role, enrolment, group or
- *   cohort of theirs changed since then refuses the entry.
+ * - gen: the mark of the build that made it ({@see user_generation}): a role, enrolment, group or cohort of the
+ *   user changed since then took the mark away, and the entry with it.
  *
  * A miss is false, never an empty array.
  *
@@ -70,7 +70,7 @@ final class news_cache {
      *
      * A delete this process's own events asked for is sent first ({@see pending_deletes::before_access()}),
      * so an entry dropped earlier in the request is never read back. One that another process dropped while a
-     * request held it is refused by its generation ({@see user_generation::entry()}).
+     * request held it, and that request stored again, is a miss too ({@see user_generation::entry()}).
      *
      * @param int $userid The user.
      * @return array|false The entry, or false on a miss.
@@ -82,13 +82,13 @@ final class news_cache {
     }
 
     /**
-     * The user's generation, read before a build and recorded in the entry ({@see user_generation}).
+     * Mark the start of a build of the user's entry, which records the mark ({@see user_generation}).
      *
      * @param int $userid The user.
-     * @return string
+     * @return string The mark.
      */
-    public static function generation(int $userid): string {
-        return user_generation::current(self::cache(), $userid);
+    public static function begin(int $userid): string {
+        return user_generation::begin(self::cache(), $userid);
     }
 
     /**

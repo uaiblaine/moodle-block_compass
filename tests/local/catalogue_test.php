@@ -155,6 +155,25 @@ final class catalogue_test extends \advanced_testcase {
     }
 
     /**
+     * On a day whose clock skips midnight, the band and the next midnight are still whole days.
+     *
+     * Cairo, 2026-04-24, which begins at 01:00. Control: the zone does skip it.
+     *
+     * @return void
+     */
+    public function test_the_band_of_a_day_without_a_midnight_is_whole_days(): void {
+        $tz = new \DateTimeZone('Africa/Cairo');
+        $at = fn(string $date): \DateTimeImmutable => new \DateTimeImmutable($date . ' 00:00:00', $tz);
+        $this->assertSame('01:00', $at('2026-04-24')->format('H:i'), 'control: the clock skips midnight');
+
+        $band = catalogue::band($at('2026-04-24')->getTimestamp() + HOURSECS, 7, 30, $tz);
+
+        $this->assertSame($at('2026-04-17')->getTimestamp(), $band['from']);
+        $this->assertSame($at('2026-05-25')->getTimestamp(), $band['to']);
+        $this->assertSame($at('2026-04-25')->getTimestamp(), $band['midnight']);
+    }
+
+    /**
      * Unlisted own state, an unlisted category above, and an unknown stored state all fail closed;
      * listed and public courses stay.
      *

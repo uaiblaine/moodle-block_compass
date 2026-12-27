@@ -117,8 +117,8 @@ final class calendar_cache_test extends advanced_testcase {
         $this->assertSame($now + 120, $rebuilt['built'], 'another source, rebuilt');
         $this->assertSame('core', $rebuilt['grading']);
 
-        $first['grading'] = 'tracker';
-        calendar_cache::set($userid, $first);
+        $rebuilt['grading'] = 'tracker';
+        calendar_cache::set($userid, $rebuilt);
         $this->assertFalse(strip::counts($userid, $now + 180, 100, $tz)['grading'], 'counts follow the rebuilt entry');
     }
 
@@ -202,7 +202,8 @@ final class calendar_cache_test extends advanced_testcase {
 
         $this->assertFalse(calendar_cache::get(7));
         foreach ([7, 8] as $userid) {
-            calendar_cache::set($userid, calendar_cache::entry([], [], 1, '2026-10-03', 'UTC', 1760000000));
+            $entry = calendar_cache::entry([], [], 1, '2026-10-03', 'UTC', 1760000000, mark: calendar_cache::begin($userid));
+            calendar_cache::set($userid, $entry);
         }
         calendar_cache::delete(7);
 

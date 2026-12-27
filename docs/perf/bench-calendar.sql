@@ -278,8 +278,10 @@ SELECT e.id, e.courseid, e.type, e.eventtype, e.timestart, e.timesort, e.modulen
 -- UPDATE mdl_event SET timeduration = CASE WHEN id % 20 < 10 THEN 3600 ELSE (2 + id % 40) * 86400 END
 --  WHERE type = 0 AND (id / 7) % 5 = 0;
 -- VACUUM ANALYZE mdl_event;
--- P6 is P5 with the standard branch's time bounds
---   e.timestart >= :N AND e.timestart < :N + 62 * 86400
+-- P6, the window: P5 with the standard branch's "e.type = 0 AND e.timestart >= :N AND e.timestart < :N + 62 * 86400"
 -- replaced by
---   (e.timestart >= :N OR e.timestart + e.timeduration > :N) AND e.timestart + 0 < :N + 62 * 86400
--- Without the + 0 the planner ANDs in a site-wide timestart bitmap with no lower bound.
+--   e.type + 0 = 0 AND e.timestart + 0 < :N + 62 * 86400 AND (e.timestart >= :N OR e.timestart + e.timeduration > :N)
+-- Without the + 0 the planner ANDs in a site-wide timestart, or type, bitmap.
+-- P6, one day: P5 with 86400 for 62 * 86400, and a third branch, the standard one with
+--   e.type = 0 AND e.id IN (:oids) AND e.timestart < :N   (measured with "AND e.timestart + e.timeduration > :N" beside it)
+-- where oids are the learner's standard events on at :N (4 and 15 for the learners of 48 and 286 courses).

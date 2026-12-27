@@ -208,6 +208,38 @@ final class soon_test extends advanced_testcase {
     }
 
     /**
+     * An event longer than a day is a row on the day it starts only, in both views; an appointment until it ends.
+     *
+     * With a deadline or a session near, a term-long event would otherwise hold the first of the two rows for weeks.
+     * Listed: the appointment that began yesterday at 14:00 and ends at 13:00 today, the event of five days that
+     * began this morning, and the session in an hour. Not listed: the event of forty days begun five days ago,
+     * which the day card still lists (the control).
+     *
+     * @return void
+     */
+    public function test_a_long_event_is_a_row_only_on_its_first_day(): void {
+        $gen = $this->getDataGenerator();
+        $now = $this->noon();
+        $user = $gen->create_user(['timezone' => self::TIMEZONE]);
+        $this->setUser($user);
+        $tz = \core_date::get_user_timezone_object();
+        foreach (['learning' => 'student', 'teaching' => 'editingteacher'] as $view => $role) {
+            $course = $gen->create_course();
+            $gen->enrol_user($user->id, $course->id, $role);
+            $term = $this->course_event((int) $course->id, $now - 5 * DAYSECS, 40 * DAYSECS);
+            $night = $this->course_event((int) $course->id, $now - 22 * HOURSECS, 23 * HOURSECS);
+            $week = $this->course_event((int) $course->id, $now - 3 * HOURSECS, 5 * DAYSECS);
+            $session = $this->course_event((int) $course->id, $now + HOURSECS, HOURSECS);
+            cache::make('block_compass', 'calendarstrip')->purge();
+            $this->new_request();
+
+            $this->assertSame([$night, $week, $session], array_column($this->soon($user, $view, $now)['items'], 'id'), $view);
+            $day = day::get((int) $user->id, strip::local_day($now, $tz), $view, $now, 1, $tz, $this->renderer());
+            $this->assertContains($term, array_column($day['items'], 'id'), $view . ': control, the day lists it');
+        }
+    }
+
+    /**
      * A view outside strip::VIEWS is refused before any work; an empty answer never builds a renderer.
      *
      * @return void

@@ -83,9 +83,9 @@ final class news {
             return $entry;
         }
 
-        // Both read before the build: a role or a membership changed while it runs leaves the entry under the old value, refused.
+        // Both before the build reads anything: a role or a membership changed while it runs leaves an entry that is refused.
         $capgen = capability_generation::current();
-        $generation = news_cache::generation($userid);
+        $mark = news_cache::begin($userid);
         $entry = self::build($catalogue, $depth) + [
             'from' => (string) $catalogue['from'],
             'to' => (string) $catalogue['to'],
@@ -95,7 +95,7 @@ final class news {
             'digest' => (string) $catalogue['digest'],
             'built' => $now,
             'capgen' => $capgen,
-            user_generation::MEMBER => $generation,
+            user_generation::MEMBER => $mark,
         ];
         news_cache::set($userid, $entry);
 
