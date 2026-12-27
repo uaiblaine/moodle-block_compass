@@ -102,7 +102,7 @@ final class link_buttons_css_test extends \advanced_testcase {
     }
 
     /**
-     * Every .btn-link the client draws, and the Clear all button, is a kind the rules list.
+     * Every .btn-link the client draws is a kind the rules list.
      *
      * The scan reads the templates, the client's sources and the classes for the word btn-link on any line, in any
      * spelling of a class attribute, and takes the kind from the block's own class on the same line.
@@ -112,7 +112,6 @@ final class link_buttons_css_test extends \advanced_testcase {
     public function test_every_link_button_the_block_draws_is_in_the_lists(): void {
         $root = dirname(__DIR__, 2);
         $found = 0;
-        $clearall = 0;
         foreach (['templates', 'js/esm/src', 'amd/src', 'classes'] as $dir) {
             if (!is_dir($root . '/' . $dir)) {
                 continue;
@@ -124,9 +123,6 @@ final class link_buttons_css_test extends \advanced_testcase {
                 }
                 foreach (file($file->getPathname()) as $number => $line) {
                     $where = substr($file->getPathname(), strlen($root) + 1) . ':' . ($number + 1);
-                    if (preg_match('~[\'"{ ]compass-line-clearall[\'" }]~', $line)) {
-                        $clearall++;
-                    }
                     if (!preg_match('~(?<![\w-])btn-link(?![\w-])~', $line)) {
                         continue;
                     }
@@ -141,7 +137,6 @@ final class link_buttons_css_test extends \advanced_testcase {
             }
         }
         $this->assertGreaterThanOrEqual(8, $found, 'Precondition: the scan finds the btn-links the client draws today.');
-        $this->assertGreaterThanOrEqual(1, $clearall, 'Precondition: the scan finds the Clear all button.');
         $this->assert_listed('compass-star', 'every star');
         $this->assert_listed('compass-archive', 'every archive control');
     }
@@ -210,7 +205,7 @@ final class link_buttons_css_test extends \advanced_testcase {
         $bootstrap = self::specificity('.btn-link:hover');
         $this->assertSame([0, 2, 0], $bootstrap, 'Bootstrap\'s hover underline of a .btn-link.');
         $count = 0;
-        foreach (array_merge(self::LINKS, self::ICONS, ['compass-line-clearall']) as $class) {
+        foreach (array_merge(self::LINKS, self::ICONS) as $class) {
             $s = self::spellings($class);
             $count++;
             $this->assertGreaterThan(0, self::specificity($s['pagerest']) <=> $cores, "{$s['pagerest']} outweighs core.");
@@ -222,33 +217,7 @@ final class link_buttons_css_test extends \advanced_testcase {
                 "{$s['rest']} outweighs Bootstrap's underline of a .btn-link."
             );
         }
-        $this->assertSame(6, $count, 'Precondition: the five kinds and Clear all.');
-    }
-
-    /**
-     * Clear all has no underline at rest or hovered, the body ink at rest and the brand's ink under the pointer, and
-     * its twin under the two ids outweighs core's dark-mode underline.
-     *
-     * @return void
-     */
-    public function test_clear_all_is_a_link_button_without_underline(): void {
-        $s = self::spellings('compass-line-clearall');
-        [, $rest] = $this->rule_of($s['rest']);
-        $this->assertStringContainsString('color: var(--block_compass-ink);', $rest);
-        $this->assertStringContainsString('text-decoration: none;', $rest);
-        $this->assertStringNotContainsString('underline', $rest);
-
-        [$listed, $twin] = $this->rule_of($s['pagerest']);
-        $this->assertSame([$s['pagerest']], $listed);
-        $this->assertSame('text-decoration: none;', $twin);
-
-        [$hovered, $hover] = $this->rule_of($s['hover']);
-        $this->assertSame([$s['hover'], $s['pagehover']], $hovered);
-        $this->assertSame('color: var(--block_compass-brand-ink); text-decoration: none;', $hover);
-
-        $cores = $this->cores_dark_underline('#region-main');
-        $this->assertGreaterThan(0, self::specificity($s['pagerest']) <=> $cores);
-        $this->assertGreaterThan(0, self::specificity($s['pagehover']) <=> self::specificity($s['pagerest']));
+        $this->assertSame(5, $count, 'Precondition: the five kinds.');
     }
 
     /**

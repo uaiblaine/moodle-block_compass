@@ -40,6 +40,7 @@ const words = new Proxy({}, {get: (target, key) => String(key)}) as Record<strin
 const config = {
     labels: words,
     icons: new Proxy({}, {get: () => ''}),
+    assets: {strings: words, icons: new Proxy({}, {get: () => ''})},
     strips: [],
     showsearch: true,
     showindex: false,
@@ -84,7 +85,8 @@ describe('block_compass/Explore: a read of paged mode that fails', () => {
         await open();
         expect(notice()).toBeUndefined();
 
-        fireEvent.change(screen.getByRole('combobox', {hidden: true}), {target: {value: 'optics'}});
+        fireEvent.click(screen.getByRole('button', {name: 'searchcourses'}));
+        fireEvent.change(screen.getByRole('combobox', {name: 'searchcourses'}), {target: {value: 'optics'}});
 
         await waitFor(() => expect(notice()).toBe(said));
         expect(searchInventory).toHaveBeenCalledTimes(1);

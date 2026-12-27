@@ -11,6 +11,24 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 The design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100565)
+
+### Changed
+
+- **The filter bar of *All courses* is the one the Dimensions family shares** (ADR-031), a generated copy of its source.
+  What is filtered, how it is counted and what is remembered do not change. What a learner sees:
+  - each course field starts with **Any**, the way to release it, and a field of more than eight values is a list with a
+    search of its own;
+  - a chip names its field ("Delivery: Online"), the star in force has a chip too, and "Clear all" releases it with the
+    others;
+  - on a wide bar the count says what it counts ("38 courses");
+  - in the full list, a search of a single letter offers its suggestions.
+- In paged mode, a press on what is already chosen asks the server for nothing.
+
+### Fixed
+
+- In paged mode, the reason *No grouping* is not available is drawn as a quiet note, and the choice looks off.
+
 ## Unreleased (2026100564)
 
 ### Fixed

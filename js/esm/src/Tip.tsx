@@ -35,7 +35,7 @@ import {useEffect, useState} from 'react';
 type TipProps = {
     text: string,
     // Which edge of the host the tooltip lines up with, for a host near a clipping edge; centred without one.
-    align?: 'start' | 'end',
+    align?: 'end',
 };
 
 /**

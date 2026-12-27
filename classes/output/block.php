@@ -29,6 +29,7 @@ use block_compass\local\calendar\grading;
 use block_compass\local\calendar_preference;
 use block_compass\local\card_settings;
 use block_compass\local\config;
+use block_compass\local\dimensionskit\assets;
 use block_compass\local\explore_preference;
 use block_compass\local\tier1_preference;
 use core\output\pix_icon;
@@ -185,18 +186,13 @@ class block implements renderable, templatable {
             'badge_new', 'progressloading', 'progresserror', 'progresspercent', 'progressvalue', 'completed', 'retry',
             'action_review',
             'allcourses_title', 'categoryindex', 'chip_all', 'chip_new', 'chip_favourites', 'chip_pending', 'chip_scheduled',
-            'chip_programs', 'filterby',
-            'filter', 'filteractive', 'filteractive_one', 'filterpanel', 'clearfilters', 'status',
-            'line_chip', 'line_clearall', 'line_cleartext', 'line_namedcount', 'line_organise',
-            'line_removechip', 'line_searchchip', 'line_show', 'line_showcourses', 'line_suggestcourses', 'line_suggestfilters',
-            'line_suggeststart', 'line_view',
+            'chip_programs', 'filterby', 'clearfilters', 'status', 'line_suggestcourses', 'line_thing', 'line_things',
             'pendingmeta', 'pendingnotice', 'pendingnotice_one', 'pendingnoticelabel', 'pendingnoticeview',
             'state_pending', 'state_scheduled', 'state_waitlisted', 'state_locked', 'lockedmeta_step', 'lockedmeta_until',
             'crests',
             'neveropened', 'searchcourses', 'searchplaceholder', 'showmore',
-            'organise_groupby', 'organise_group_category', 'organise_group_none', 'organise_group_none_paged',
-            'organise_sortby', 'organise_sort_name', 'organise_sort_recent',
-            'viewas', 'view_cards', 'view_list', 'viewerror',
+            'organise_group_category', 'organise_group_none', 'organise_group_none_paged',
+            'organise_sort_name', 'organise_sort_recent', 'viewerror',
             'archive', 'archiveall', 'archiveallconfirm', 'archiveallconfirm_one', 'archived',
             'archiveerror', 'archivenone', 'archiving',
             'coursearchived', 'courseunarchived', 'dormant', 'invisible', 'unarchive', 'unarchiveerror',
@@ -246,31 +242,16 @@ class block implements renderable, templatable {
                 // "open this course". Bring back is the box opened.
                 'archive' => $output->render(new pix_icon('archive', '', 'block_compass')),
                 'unarchive' => $output->render(new pix_icon('unarchive', '', 'block_compass')),
-                // The filter bar's icon-only controls (ADR-015, ADR-023): core's own list and grid glyphs, the
-                // ones the file picker's view switch uses, for View and its menu; the funnel of Filters, core's
-                // filter glyph (D107); core's magnifier, its eraser (the search's, never a cross), its
-                // cross (a chip's), its sort glyph (Organise) and its tick (the chosen item of a menu). View's
-                // chevron is the accordion's expanded one, below. The Organise menu's items (ADR-025) are core's
-                // folder (Category) and its bulleted list (No grouping), its ascending sort (Name) and its history
-                // clock (Most recent).
-                'list' => $output->render(new pix_icon('a/view_list_active', '')),
-                'grid' => $output->render(new pix_icon('a/view_icon_active', '')),
-                'filter' => $output->render(new pix_icon('i/filter', '')),
+                // The magnifier of tier 3's empty result, and the cross that hides a line until the next sign-in.
                 'search' => $output->render(new pix_icon('i/search', '')),
-                'eraser' => $output->render(new pix_icon('e/clear_formatting', '')),
                 'close' => $output->render(new pix_icon('e/cancel', '')),
-                'organise' => $output->render(new pix_icon('t/sort_by', '')),
-                'groupcategory' => $output->render(new pix_icon('i/folder', '')),
-                'groupnone' => $output->render(new pix_icon('e/bullet_list', '')),
-                'sortname' => $output->render(new pix_icon('t/sort_asc', '')),
-                'sortrecent' => $output->render(new pix_icon('t/log', '')),
-                'check' => $output->render(new pix_icon('i/checked', '')),
                 // The accordion's chevrons are the two a course section header draws, shown and
                 // hidden by core's own icons-collapse-expand rule.
                 'expanded' => $output->render(new pix_icon('t/expandedchevron', '')),
                 'collapsed' => $output->render(new pix_icon('t/collapsedchevron', '')),
                 'collapsedrtl' => $output->render(new pix_icon('t/collapsedchevron_rtl', '')),
             ],
+            'assets' => self::bar_assets($output),
             'strips' => $strips,
             'favouritesenabled' => $favouritesenabled,
             // Both surfaces of an application awaiting approval hang off this one flag: the chip
@@ -326,6 +307,25 @@ class block implements renderable, templatable {
             'tier1' => $skeleton,
             'calendarhead' => $calendar === null ? null : self::calendar_head($calendar, $props['icons']),
         ];
+    }
+
+    /**
+     * The filter bar's words and icons, with the icons of this block's own choices in Organise (ADR-025): core's
+     * folder (Category), its bulleted list (No grouping), its ascending sort (Name) and its history clock (Most recent).
+     *
+     * @param renderer_base $output The renderer.
+     * @return array strings and icons, for the client's BarAssets.
+     */
+    private static function bar_assets(renderer_base $output): array {
+        $assets = assets::export();
+        $assets['icons'] += [
+            'groupcategory' => $output->render(new pix_icon('i/folder', '')),
+            'groupnone' => $output->render(new pix_icon('e/bullet_list', '')),
+            'sortname' => $output->render(new pix_icon('t/sort_asc', '')),
+            'sortrecent' => $output->render(new pix_icon('t/log', '')),
+        ];
+
+        return $assets;
     }
 
     /**

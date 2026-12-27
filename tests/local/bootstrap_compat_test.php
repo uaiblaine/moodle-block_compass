@@ -334,7 +334,7 @@ final class bootstrap_compat_test extends basic_testcase {
      * writes `[hidden] { display: none !important; }`. The two have the same specificity and
      * the utilities come later in the sheet, so an element carrying both is always visible,
      * whatever the JavaScript does with `hidden`. Put the layout in a plugin class guarded by
-     * :not([hidden]) instead, as styles.css does for .compass-error and .compass-fpanel.
+     * :not([hidden]) instead, as styles.css does for .compass-error.
      *
      * React writes the attribute with a value, hidden={expression}, and its tags hold arrow
      * functions whose closing angle bracket is not the tag's; both are read,
@@ -359,7 +359,7 @@ final class bootstrap_compat_test extends basic_testcase {
             $this->assertCount(1, self::hidden_with_display_utility($control), "the rule lets through {$control}");
         }
         $accepted = [
-            '<div className="compass-fpanel" hidden={x}>',
+            '<div className="compass-error" hidden={x}>',
             '<span aria-hidden="true" className="d-inline-flex">',
             '<span className="visually-hidden d-block">',
         ];
@@ -448,10 +448,15 @@ final class bootstrap_compat_test extends basic_testcase {
         $css = preg_replace('#/\*.*?\*/#s', '', $this->sources()['styles.css']);
 
         $this->assertDoesNotMatchRegularExpression('/--mds-/', $css, 'never declare --mds-* names');
-        preg_match_all('/--([a-z0-9_-]+)\s*:/', $css, $declared);
+        preg_match_all('/(?<![\w-])--([a-z0-9_-]+)\s*:/', $css, $declared);
         $this->assertNotEmpty($declared[1]);
         foreach ($declared[1] as $name) {
-            $this->assertStringStartsWith('block_compass-', $name, "custom property --{$name} is not namespaced");
+            // The generated copy of the family's bar writes the component with hyphens, as its classes do.
+            $this->assertMatchesRegularExpression(
+                '/^(?:block_compass-|block-compass-kit-)/',
+                $name,
+                "custom property --{$name} is not namespaced"
+            );
         }
         $this->assertDoesNotMatchRegularExpression('/!important/', $css, 'stylelint forbids !important');
     }

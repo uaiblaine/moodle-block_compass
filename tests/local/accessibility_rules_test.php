@@ -184,7 +184,12 @@ final class accessibility_rules_test extends basic_testcase {
      * @return string The stylesheet.
      */
     private function css(): string {
-        return preg_replace('#/\*.*?\*/#s', '', $this->sources()['styles.css']);
+        // The family's bar at the end of the sheet is a generated copy, judged where it is written (local_dimensionskit).
+        return preg_replace(
+            ['#/\* mdl kit: start\..*?/\* mdl kit: end\. \*/#s', '#/\*.*?\*/#s'],
+            '',
+            $this->sources()['styles.css']
+        );
     }
 
     /**
@@ -219,9 +224,8 @@ final class accessibility_rules_test extends basic_testcase {
         $files = $this->sources();
 
         $components = [
-            'Archive', 'Star', 'Card', 'RowCard', 'Strip', 'Explore', 'LineMenu', 'ViewToggle', 'FilterToggle', 'FilterPanel',
-            'FilterLine', 'ScopeGroup', 'StarToggle', 'OrganiseMenu', 'RetryNotice', 'RowList', 'Row', 'Group', 'CalendarStrip',
-            'CalendarLine', 'UpNext', 'OpenCourses', 'Block',
+            'Archive', 'Star', 'Card', 'RowCard', 'Strip', 'Explore', 'ExploreBar', 'RetryNotice', 'RowList',
+            'Row', 'Group', 'CalendarStrip', 'CalendarLine', 'UpNext', 'OpenCourses', 'Block',
         ];
         foreach ($components as $component) {
             $this->assertArrayHasKey("js/esm/src/{$component}.tsx", $files);
@@ -363,43 +367,21 @@ final class accessibility_rules_test extends basic_testcase {
      *
      * Archive and Star render a glyph and nothing else, and the glyph is aria-hidden, so
      * without an aria-label a screen reader announces "button" and the user is told to press
-     * something unnamed. View (ViewToggle) is such a button, and the Filters button (FilterToggle)
-     * hides its count from the accessibility tree to say it in its name as one sentence. The filter
-     * bar's (ADR-015, ADR-023) are the favourites star (StarToggle), Organise (OrganiseMenu) and, in
-     * FilterLine, the search button, the eraser, each chip's cross and Clear all, which name themselves
-     * the same way. Every button tag in these files must carry the attribute, but one: a menu item
-     * (role="menuitemradio" in LineMenu, View's Cards and List and Organise's sorts) is named by its visible
-     * word, which must then be a span of text that is not aria-hidden, written inside it.
+     * something unnamed. Every button tag in these files must carry the attribute. The filter bar's
+     * buttons are the kit's, and tested there.
      *
-     * Changes that must make it fail: an aria-label dropped from any icon-only button, or a menu item's
-     * word removed or hidden.
+     * Changes that must make it fail: an aria-label dropped from any icon-only button.
      *
      * @return void
      */
     public function test_the_icon_only_buttons_name_themselves(): void {
         $files = $this->sources();
-        $menuitems = 0;
-        $iconfiles = [
-            'js/esm/src/Archive.tsx', 'js/esm/src/Star.tsx', 'js/esm/src/ViewToggle.tsx', 'js/esm/src/FilterToggle.tsx',
-            'js/esm/src/StarToggle.tsx', 'js/esm/src/OrganiseMenu.tsx', 'js/esm/src/FilterLine.tsx', 'js/esm/src/LineMenu.tsx',
-        ];
-        foreach ($iconfiles as $file) {
+        foreach (['js/esm/src/Archive.tsx', 'js/esm/src/Star.tsx'] as $file) {
             $this->assertArrayHasKey($file, $files, "{$file} is not in the scan any more");
             $tags = $this->tags($files[$file], 'button');
             // Vacuity guard: each file exists to render such a button, so finding none is the bug.
             $this->assertNotEmpty($tags, "{$file}: no button tag found, so the rule checked nothing");
             foreach ($tags as $tag) {
-                if (preg_match('/\brole="menuitemradio"/', $tag)) {
-                    $menuitems++;
-                    $at = strpos($files[$file], $tag) + strlen($tag);
-                    $content = substr($files[$file], $at, strpos($files[$file], '</button>', $at) - $at);
-                    $this->assertMatchesRegularExpression(
-                        '/<span>\{[^}]+\}<\/span>/',
-                        $content,
-                        "{$file}: a menu item with no visible word announces itself as \"menu item\": " . trim($tag)
-                    );
-                    continue;
-                }
                 $this->assertMatchesRegularExpression(
                     '/\baria-label=/',
                     $tag,
@@ -407,16 +389,13 @@ final class accessibility_rules_test extends basic_testcase {
                 );
             }
         }
-        // Vacuity guard: the bar's menu items were read as such.
-        $this->assertSame(1, $menuitems, 'LineMenu\'s item (one tag, drawn per choice) was not read');
     }
 
     /**
      * Every toolbar grouping carries a name.
      *
      * role="group" tells a screen reader that the buttons inside belong together and then
-     * says nothing about what they do; unnamed, the Organise menu's sorts and the
-     * suggestions' sections are read as anonymous groups in a row.
+     * says nothing about what they do; unnamed, they are read as anonymous groups in a row.
      *
      * @return void
      */
@@ -436,7 +415,7 @@ final class accessibility_rules_test extends basic_testcase {
                 );
             }
         }
-        // Vacuity guard: LineMenu writes one, and the suggestions' two sections.
+        // Vacuity guard: the calendar's view switch writes one, wherever it is drawn.
         $this->assertGreaterThanOrEqual(1, $groups, 'no role="group" found: has the tier 3 toolbar changed?');
     }
 
@@ -919,18 +898,12 @@ final class accessibility_rules_test extends basic_testcase {
      *
      * Core's .icon carries a right margin for a glyph before a label (theme/boost/scss/moodle/
      * icons.scss), and icon-no-margin is core's own way to drop it inside a control that has no
-     * label. The icon-only controls are read, the filter line's included (ADR-015); Filters drops it
-     * too, because its word is gone from the second step and the gap spaces it before. Vacuity
-     * guard: each file must render a glyph span.
+     * label. The filter bar's icons are the kit's. Vacuity guard: each file must render a glyph span.
      *
      * @return void
      */
     public function test_the_icon_only_glyphs_carry_no_margin(): void {
-        $files = [
-            'js/esm/src/Star.tsx', 'js/esm/src/Archive.tsx', 'js/esm/src/ViewToggle.tsx', 'js/esm/src/FilterToggle.tsx',
-            'js/esm/src/StarToggle.tsx', 'js/esm/src/OrganiseMenu.tsx', 'js/esm/src/FilterLine.tsx', 'js/esm/src/LineMenu.tsx',
-        ];
-        foreach ($files as $file) {
+        foreach (['js/esm/src/Star.tsx', 'js/esm/src/Archive.tsx'] as $file) {
             $spans = array_filter(
                 $this->tags($this->sources()[$file], 'span'),
                 static fn(string $tag): bool => str_contains($tag, 'dangerouslySetInnerHTML')
@@ -1021,7 +994,7 @@ final class accessibility_rules_test extends basic_testcase {
      * element that becomes disabled drops the keyboard to the body: the "Reloading…" label is then
      * announced to nobody, and the next Tab starts at the top of the page. The components that render
      * such a control are read: Try again, the star while its write is out, the archive control while one
-     * is, Clear filters once its press has released the last filter, and Archive all (the one button
+     * is, and Archive all (the one button
      * Explore.tsx renders itself) while its run is out. The archive control is on every row: with the
      * attribute, a write that failed left the row on the page and the keyboard on the body. One control
      * keeps the attribute on purpose, because the keyboard is moved deliberately after it: "Show more" in
@@ -1034,8 +1007,7 @@ final class accessibility_rules_test extends basic_testcase {
      */
     public function test_the_busy_controls_stay_focusable(): void {
         $files = [
-            'js/esm/src/RetryNotice.tsx', 'js/esm/src/Star.tsx', 'js/esm/src/Archive.tsx', 'js/esm/src/FilterPanel.tsx',
-            'js/esm/src/Explore.tsx',
+            'js/esm/src/RetryNotice.tsx', 'js/esm/src/Star.tsx', 'js/esm/src/Archive.tsx', 'js/esm/src/Explore.tsx',
         ];
         foreach ($files as $file) {
             $tags = $this->tags($this->sources()[$file], 'button');
@@ -1287,7 +1259,8 @@ final class accessibility_rules_test extends basic_testcase {
         );
         $leave = $this->usecallback($explore, 'leaveSearch');
         $this->assertMatchesRegularExpression(
-            '/\[\'\.compass-flat \.compass-row-link\', \'\.compass-search-input\', \'\.compass-line-searchopen\'\];'
+            '/const search = \x60\.compass-explore-filters \[aria-label="\$\{CSS\.escape\(labels\.searchcourses\)\}"\]\x60;\s*'
+                . 'const selectors = \[\'\.compass-flat \.compass-row-link\', search\];'
                 . '.*?leaving\.current = \(\) => \{\s*for \(const selector of selectors\)/s',
             $leave,
             'the first result, the search box and its button are not asked in that order'

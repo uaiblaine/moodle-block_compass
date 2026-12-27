@@ -226,7 +226,7 @@ final class explore_render_rules_test extends advanced_testcase {
         $this->assertStringContainsString('const facets = useMemo(() => countFacets(term), [countFacets, term]);', $explore);
         $this->assertStringContainsString("const isopen = (!paged && term !== '' && !ondemand(group.id))", $explore);
 
-        $start = strpos($explore, 'const linecourses = useMemo(');
+        $start = strpos($explore, 'const barcourses = useMemo(');
         $this->assertNotFalse($start, 'the suggestions are not computed where they were');
         $end = strpos($explore, '}, [', $start);
         $body = substr($explore, $start, $end - $start);
