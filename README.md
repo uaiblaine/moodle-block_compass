@@ -74,8 +74,8 @@ the cards always paint first.
   ![The closed strip: one line of counts for Late, Today, Tomorrow, This week and Later](docs/screenshots/calendar-line.png)
 - **Up next.** Under the strip, open or closed, at most two rows show what is still open in the
   next hours: an assignment about to be due, a quiz about to close, an event about to start. Each
-  row has its time, a countdown (amber under an hour), *Now* for an event that is on, and the
-  action; the ring on *Today* in the strip marks the same moment. It appears only while something
+  row has its time, a countdown (amber under an hour), *Now* for an event that is on (one longer than
+  a day, on the day it starts only), and the action; the ring on *Today* in the strip marks the same moment. It appears only while something
   is inside the horizon (`calendar_soon`) and asks nothing on a calm day. A reader can hide it
   until the urgency rises.
 
@@ -543,10 +543,19 @@ Capabilities
   to the default Dashboard). Default: authenticated user. The block lives on the Dashboard only,
   so there is no `addinstance` capability.
 
-The block also reads one core capability, `moodle/course:viewhiddencourses`: in *All courses* and
-for the cards' details, per hidden course at that course's context, as core's own course lists do.
-The first strips and their counts list visible courses only, for every viewer: a hidden course is
-in *Hidden* alone, and the ghost's line counts it there.
+The block also asks core's own capabilities, each at the context core asks it at:
+
+- `moodle/course:viewhiddencourses`: a hidden course in *All courses* and in the cards' details, as in
+  core's own course lists. The first strips and their counts list visible courses only, for every
+  viewer: a hidden course is in *Hidden* alone, and the ghost's line counts it there.
+- `moodle/category:viewcourselist` and `moodle/category:viewhiddencategories`: whether a category may
+  head a group of *All courses* or of the open-for-enrolment line, and whether its events are in the
+  calendar strip.
+- `mod/assign:grade`, each activity's own view capability, `moodle/course:viewhiddenactivities`,
+  `moodle/course:ignoreavailabilityrestrictions`, `moodle/site:accessallgroups` and
+  `moodle/course:viewhiddengroups`: what the calendar strip counts and lists, for a learner and for a
+  teacher.
+- `moodle/course:isincompletionreports`, with the exemptions above: a card's progress, by core's rule.
 
 
 Web services
@@ -573,11 +582,10 @@ Writes go to core's own services: the star through `core_course_set_favourite_co
 view, the filter line, the strip's choices, the first strips' shape and archiving through core's
 user preferences.
 
-**Hooks.** Compass listens to three of core's hooks (`db/hooks.php`): the top of the body, where it
-adds preload hints for its modules on the pages that show it; the default home page, where it offers
-its own page; and a course about to be deleted, where it drops that course from its shared cache. It
-also dispatches four hooks of its own, under `classes/hook/`, for other plugins and themes to answer.
-A site where nothing listens pays nothing, and a listener that throws costs the response only that
+**Hooks.** Compass listens to two of core's hooks (`db/hooks.php`): the top of the body, where it
+adds preload hints for its modules on the pages that show it, and the default home page, where it
+offers its own page. It also dispatches four hooks of its own, under `classes/hook/`, for other plugins
+and themes to answer. A site where nothing listens pays nothing, and a listener that throws costs the response only that
 answer (the exception is reported to developers): no crests, core's own links, every course counted
 as a course.
 
@@ -656,9 +664,9 @@ core's events for courses (created, updated, shown at the start date or hidden a
 course categories (updated, deleted), enrolment instances and user enrolments, course custom fields, role
 assignments, role capabilities (a definition or an override changed, a role deleted), group and cohort
 membership, module and course completion, and account deletion, plus two events of `local_unlistedcourses`
-(a course's or a category's state changed). Each observer deletes the block's own cache entries, by key,
-except the role capability ones, which write the block's own `capgeneration` setting
-(`classes/observer.php`); none writes to another core table or logs anything. When an account is
+(a course's or a category's state changed). Each observer deletes the block's own cache entries, by key
+(`classes/observer.php`), with two exceptions: the custom field ones empty the two field caches, and the
+role capability ones write the block's own `capgeneration` setting. None writes to another core table or logs anything. When an account is
 deleted it drops that user's entries, as *A data deletion* below says.
 
 **A data export** (*Site administration > Users > Privacy and policies*) carries the four
