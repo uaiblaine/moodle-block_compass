@@ -116,7 +116,8 @@ Three facts constrain the port:
   returns to the control that opened it. At s1 and s2 nothing moves. The field has an eraser
   (core's eraser glyph, *Clear text*), never a cross; the browser's own cancel button is hidden.
 - **Suggestions are one listbox** under the line's real bottom, the field its `role="combobox"` (written
-  `combobox searchbox` since 2026-12-23: core's `theme_boost/aria` drives every `[role="combobox"]` itself)
+  with a trailing space since 2026-12-23: core's `theme_boost/aria` drives every `[role="combobox"]` itself, and axe
+  refuses a second token)
   (`aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant`):
   - **Filters** first: the scope values, the star and every field value not already in force,
     matching the typed text in their label or their group, accent- and case-insensitively
