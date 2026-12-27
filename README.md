@@ -302,9 +302,9 @@ Installation
 
 **From a release.** Download the zip attached to the
 [GitHub release](https://github.com/uaiblaine/moodle-block_compass/releases) for your Moodle
-version (`v5.2-rN` for 5.2, `v5.3-rN` for 5.3) and install it through *Site administration >
-Plugins > Install plugins*, or unpack it so that the plugin sits in `blocks/compass` (the zip
-holds a `compass/` folder).
+version (`v5.2.0.N` for 5.2, `v5.3.0.N` for 5.3; up to the sixth release of each, `v5.2-rN` and
+`v5.3-rN`) and install it through *Site administration > Plugins > Install plugins*, or unpack it so
+that the plugin sits in `blocks/compass` (the zip holds a `compass/` folder).
 
 **From Git.** Clone the branch for your Moodle version into `blocks/compass` under Moodle's
 public directory (`public/` in a 5.2 or 5.3 checkout):
@@ -652,11 +652,13 @@ Compass sends nothing to any external service, sets no cookie, uses neither `loc
 places listed above.
 
 **Events the block observes** (`db/events.php`). To keep the caches above in step, Compass observes
-core's events for courses (created, updated, deleted), course categories (updated, deleted), enrolment
-instances and user enrolments, course custom fields, role assignments, group and cohort membership,
-module and course completion, and account deletion, plus two events of `local_unlistedcourses`
-(a course's or a category's state changed). Each observer only deletes the block's own cache entries,
-by key (`classes/observer.php`): it writes to no core table and logs nothing. When an account is
+core's events for courses (created, updated, shown at the start date or hidden at the end date, deleted),
+course categories (updated, deleted), enrolment instances and user enrolments, course custom fields, role
+assignments, role capabilities (a definition or an override changed, a role deleted), group and cohort
+membership, module and course completion, and account deletion, plus two events of `local_unlistedcourses`
+(a course's or a category's state changed). Each observer deletes the block's own cache entries, by key,
+except the role capability ones, which write the block's own `capgeneration` setting
+(`classes/observer.php`); none writes to another core table or logs anything. When an account is
 deleted it drops that user's entries, as *A data deletion* below says.
 
 **A data export** (*Site administration > Users > Privacy and policies*) carries the four
@@ -713,7 +715,7 @@ On the development stack (Moodle 5.3) the cheapest web service (`core_session_ti
 24.5 ms, and the block's reads 26 to 65 ms warm; that is a development-stack number, so measure on
 your own hardware. The cache stores that keep the reads cheap are under *Cache stores* above.
 
-The client is one ES module, `js/esm/build/bundle.js` (about 199 KB, 62 KB compressed), announced in
+The client is one ES module, `js/esm/build/bundle.js` (about 205 KB, 64 KB compressed), announced in
 the page with seven `modulepreload` hints beside core's own and served through core's import map with
 the site's JavaScript revision, so a browser keeps it until the next upgrade or cache purge. The
 release package carries no source maps: only the browser's developer tools ask for them.

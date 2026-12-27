@@ -1474,7 +1474,8 @@ with. The decision text above is kept as the maintainer reviewed it.
     Tests: `strip_test::test_an_event_of_several_days_counts_on_each_day_it_covers` (the strip and the card, day by
     day, in both views), `strip_test::test_a_period_counts_an_event_of_several_days_once`, `…::test_a_teaching_day_finds_the_events_already_on_through_the_entry`,
     `…::test_a_day_without_a_midnight_keeps_its_bounds`,
-    `…::test_a_day_with_two_midnights_begins_at_the_first`, `calendar.test.ts`. Gates: `cal_event_*`, `cal_midnight_*`.
+    `…::test_a_day_with_two_midnights_begins_at_the_first`; for the browser's twins, `upnext_idle_rules_test` (Jest on the
+    5.3 branch). Gates: `cal_event_*`, `cal_midnight_*`, `react_period_event_once`, `react_soon_midnight_end`.
 
 21. **An event saved in Moodle's own calendar counts (browser pass, 2026-12-24).** Core's "New event" form cleans the
     empty `modulename` as an integer and stores `'0'`, and moving an event to another day in the calendar writes

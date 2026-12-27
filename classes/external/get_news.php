@@ -190,7 +190,7 @@ class get_news extends external_api {
     /**
      * Where one group leads: its course's enrolment page for a group of one, else the hook's answer.
      *
-     * A group of one whose course the entry could not name (a course being deleted) has no course id,
+     * A group of one whose course the entry could not name (a course deleted since) has no course id,
      * so it leads to its category like any other group.
      *
      * @param int $courseid The group's single course, 0 when the group is not one named course.

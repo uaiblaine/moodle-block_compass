@@ -232,6 +232,7 @@ final class strip {
      * What core's callbacks decide from the same facts, for a moment without asking them. Every core activity
      * that names an event 'close' (quiz, lesson, choice, feedback, data, SCORM) refuses work from it on, and an
      * assignment from its cut-off date; the others go on. An activity outside core is read by the same name.
+     * The date is the assignment's own: the one an override sets is read by core at the next build, within TTL.
      *
      * @param string $eventtype The event's type.
      * @param int $cutoff The assignment's cut-off date, 0 for none.

@@ -46,8 +46,8 @@ use core_calendar\local\event\entities\event_interface;
  * the day pipelines' over that range ({@see day::learning_kept()}, {@see day::teaching_kept()}):
  * in the learning view core's action callbacks have decided, so a submitted, attempted or closed
  * item is never a row. Then the time rule: an action event is kept when its sort time is now or
- * later; a standard event when it ends after now (both sources already bound its start to the
- * range: core's vault by timestart <= to, the teaching statement by its time); late and done
+ * later; a standard event while it is on, one longer than a day until its first midnight only
+ * ({@see strip::on_until()}), an event that started before the range included; late and done
  * items never.
  *
  * Never cached: the answer is not written to the strip's entry (its sets are read from it,

@@ -444,8 +444,8 @@ forbids two-modifier members in `db/upgrade.php`, the lang file and `block_compa
   never on generated names; `set_config()` is seen at once because `local\config` memoises
   nothing. Matcher parity fixture pins `matcher.php` to `filter.ts` ("Strøm" must not match
   "strom"). A test listing eligible custom fields asserts about the fields it created. The tests that need
-  block_feedback_tracker or Boost Union skip on GitHub and run under `mdl ci` through `.mdl-ci.yml`; the one that needs
-  enrol_apply, a 5.3-only plugin, skips on this branch.
+  block_feedback_tracker, enrol_apply (its frozen line for 5.1 and 5.2) or Boost Union skip on GitHub and run under
+  `mdl ci` through `.mdl-ci.yml`.
 - Behat: seven smoke scenarios at most (five until the maintainer kept the seventh, Up next's, on
   2026-10-21), every one with core's axe step scoped to the block; an announcement held by a live region alone is
   asserted with `"…" "text" should exist in the ".compass-explore > [role='status']" "css_element"`, never `I should

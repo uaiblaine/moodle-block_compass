@@ -123,7 +123,7 @@ From this release the number has four parts, `v<Moodle version>.0.<N>`: v5.2.0.7
   directory stays English-only and is built apart.
 - ADR-001 records how long a cron process can hold queued cache deletes: past `cron_keepalive` while one task runs, and
   lost on a SIGKILL or an OOM kill, so the entries' TTL is the bound; run cron with `--keep-alive=0`.
-- The tests that need `block_feedback_tracker` or Boost Union run in the local gate (`.mdl-ci.yml`); they skipped
+- The tests that need `block_feedback_tracker`, `enrol_apply` or Boost Union run in the local gate (`.mdl-ci.yml`); they skipped
   everywhere but on a stack. A test lists every page and service from the tree and fails for one without its login gate.
 - The CI workflow asks for a read-only token.
 
