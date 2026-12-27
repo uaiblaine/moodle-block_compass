@@ -57,15 +57,15 @@ import type {Criteria, RowFacts, Selection} from './filter';
 import {sectionTag} from './heading';
 import {markup} from './markup';
 import {confirmAction, notify} from './notify';
-import {fill, fillCount, fillObject} from './str';
+import {failureText, fill, fillCount, fillObject} from './str';
 import {
-    getInventory, getInventoryRows, isTransportFailure, searchInventory, setArchived, setExplorePreference, setFavourite,
+    failureOf, getInventory, getInventoryRows, searchInventory, setArchived, setExplorePreference, setFavourite,
     setViewPreference,
 } from './repository';
 import {useRowDetails} from './rowdetails';
 import {GROUP_ARCHIVED, GROUP_DORMANT, GROUP_INVISIBLE} from './types';
 import type {
-    BlockConfig, ExploreState, FilterField, FilterParam, Inventory, InventoryRow, KeptToolbar, Reconnecting, RowKind,
+    BlockConfig, ExploreState, Failure, FilterField, FilterParam, Inventory, InventoryRow, KeptToolbar, Reconnecting, RowKind,
     SearchRow, StarChange,
 } from './types';
 
@@ -105,9 +105,6 @@ type ExploreProps = {
     announce: (text: string) => void,
     onChanged: () => Promise<void>,
 };
-
-/** Why the inventory could not be loaded: the network dropped, or the server answered with an error. */
-type Failure = 'transport' | 'server';
 
 /**
  * The remembered field selection as a map, whatever shape it arrived in.
@@ -228,10 +225,11 @@ type PageState = {
     hasmore: boolean,
     loaded: boolean,
     loading: boolean,
-    failed: boolean,
+    // Why its last page failed, null when it did not.
+    failed: Failure | null,
 };
 
-const EMPTY_PAGE: PageState = {rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: false};
+const EMPTY_PAGE: PageState = {rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: null};
 
 /**
  * The one empty row list: a group or the flat list handed a new [] on every render would render again
@@ -473,8 +471,9 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     // answer the client holds and a reload's answer is the same list in the same language. Null until then.
     const [kinds, setKinds] = useState<RowKind[] | null>(null);
     const [failed, setFailed] = useState<Failure | null>(null);
-    // The last answer of paged mode's search was a failure, and a search is out: the notice's two states.
-    const [searchfailed, setSearchfailed] = useState(false);
+    // Why the last answer of paged mode's search was a failure, if it was, and whether a search is out: the
+    // notice's two states.
+    const [searchfailed, setSearchfailed] = useState<Failure | null>(null);
     const [searching, setSearching] = useState(false);
     const [query, setQuery] = useState('');
     const [applied, setApplied] = useState('');
@@ -607,7 +606,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             }
         } catch (e) {
             if (loadseq.current === mine) {
-                setFailed(isTransportFailure(e) ? 'transport' : 'server');
+                setFailed(failureOf(e));
             }
         }
     }, [announce, labels.pagednote]);
@@ -690,7 +689,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     hasmore: page.hasmore,
                     loaded: true,
                     loading: false,
-                    failed: false,
+                    failed: null,
                 },
             }));
             // Where the page starts, so the keyboard can be put on its first row when the
@@ -701,7 +700,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                 // The group shows the way back inside itself.
                 setPages((current) => ({
                     ...current,
-                    [id]: {...(current[id] || EMPTY_PAGE), loading: false, failed: true},
+                    [id]: {...(current[id] || EMPTY_PAGE), loading: false, failed: failureOf(e)},
                 }));
             }
         }
@@ -791,7 +790,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         searchseq.current = mine;
         if (normalised.length < SEARCH_MIN_LENGTH) {
             setHits(null);
-            setSearchfailed(false);
+            setSearchfailed(null);
             setSearching(false);
             announce(normalised === '' ? labels.filterupdated || '' : fill(labels.searchtooshort, String(SEARCH_MIN_LENGTH)));
 
@@ -805,7 +804,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     return;
                 }
                 setHits({rows: answer.rows, truncated: answer.truncated});
-                setSearchfailed(false);
+                setSearchfailed(null);
                 setSearching(false);
                 const kept = answer.rows.filter((row) => keptBy(narrowing.current.scope, narrowing.current.star, row));
                 const shown = fillCount(labels, 'resultsshown', kept.length);
@@ -817,7 +816,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     // The notice takes the hits' place, with the way back. An older search's hits answer
                     // another query: they are neither drawn under it nor offered as suggestions.
                     setHits(null);
-                    setSearchfailed(true);
+                    setSearchfailed(failureOf(e));
                     setSearching(false);
                 }
             }
@@ -1886,7 +1885,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             <section className="compass-explore" ref={section} tabIndex={-1}>
                 {liveregion}
                 <RetryNotice
-                    message={failed === 'transport' ? labels.connectionlost : labels.loaderror}
+                    message={failureText(labels, failed)}
                     retrying={false}
                     config={config}
                     onRetry={() => loadInventory(true)}
@@ -1914,7 +1913,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
     // A failed search stands in the hits' place: neither the groups, as if nothing had been typed, nor rows of
     // another query, nor "No course matches" (ADR-010). Full mode searches in the browser and cannot fail.
-    const searchlost = paged && searchfailed;
+    const searchlost = paged && searchfailed !== null;
     const grouped = paged ? hits === null && !searchlost : group === 'category';
     const showindex = config.showindex && grouped && !narrow;
     // The cards grid's column count: three without the index, two with it, one while the
@@ -2072,7 +2071,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     <div className="compass-flat flex-grow-1">
                         {searchlost ? (
                             <RetryNotice
-                                message={labels.connectionlost}
+                                message={failureText(labels, searchfailed)}
                                 retrying={searching}
                                 config={config}
                                 onRetry={() => setSearchgen((current) => current + 1)}

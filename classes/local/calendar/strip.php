@@ -231,11 +231,11 @@ final class strip {
      *
      * What core's callbacks decide from the same facts, for a moment without asking them. Every core activity
      * that names an event 'close' (quiz, lesson, choice, feedback, data, SCORM) refuses work from it on, and an
-     * assignment from its cut-off date; the others go on. An activity outside core is read by the same name.
-     * The date is the assignment's own: the one an override sets is read by core at the next build, within TTL.
+     * assignment from the cut-off date that holds for the user ({@see cutoff()}); the others go on. An activity
+     * outside core is read by the same name.
      *
      * @param string $eventtype The event's type.
-     * @param int $cutoff The assignment's cut-off date, 0 for none.
+     * @param int $cutoff The assignment's cut-off date for the user, 0 for none.
      * @param int $now Unix time to treat as now, after the event.
      * @return bool
      */
@@ -1449,8 +1449,9 @@ final class strip {
      * lie before $now (the past is the vault's for a learner, history for a class; grading work of
      * the window's past days is still work). It carries the facts the weight and the grading read:
      * the course module's visibility and availability, the user's completion, the grade item, the
-     * activity completion criterion, the effective group mode and the module context. Branch two,
-     * standard events that start in the same range or are still on at its first instant, core's own rule
+     * activity completion criterion, an assignment's cut-off date for the user, the effective group mode and
+     * the module context. Branch two, standard events that start in the same range or are still on at its
+     * first instant, core's own rule
      * for a range (event_vault::timefield_pagination_from(), withduration), so an event of several days is
      * found from every day it covers ({@see covered()}).
      *
@@ -1486,7 +1487,8 @@ final class strip {
      * course_modules (instance); course primary key; context (contextlevel, instanceid);
      * course_modules_completion unique (userid, coursemoduleid); grade_items
      * (itemtype, itemmodule, iteminstance, courseid); course_completion_criteria (course);
-     * course_categories primary key. Bound: LIMIT FUTURE_LIMIT.
+     * course_categories primary key; the assignment's cut-off date by those of {@see cutoff()}. Bound: LIMIT
+     * FUTURE_LIMIT.
      *
      * @param int $userid The user.
      * @param int[] $courseids The course set; SITEID is added here.
@@ -1603,6 +1605,61 @@ final class strip {
     }
 
     /**
+     * The cut-off date that holds for a user on the assignment of the event e, as a column and its joins.
+     *
+     * What assign::submissions_open() (mod/assign/locallib.php) decides from. The override that applies is the user's
+     * own, else that of the user's groups with the lowest sort order, one row and never a mix (override_exists()): a
+     * date it leaves unset is the assignment's own. A user's override has no sort order and a group's starts at 1:
+     * with none read as 0, the lowest is that row. An extension moves a cut-off date it is later than, and never
+     * makes one. Each joined list is grouped by assignment, so an event stays one row.
+     *
+     * A site may uninstall mod_assign, and its tables go with its version and its events (uninstall_plugin()): there
+     * is no date then. The version is asked of the config cache, as {@see grading::tracker_installed()} asks it.
+     *
+     * Index: assign primary key; assign_overrides (userid), (groupid) and (assignid); assign_user_flags (userid).
+     * Bound: the user's own rows and those of the groups given.
+     *
+     * @param int $userid The user.
+     * @param int[] $groupids The user's groups.
+     * @param string $p The statement's parameter prefix.
+     * @return array [the column's SQL, the joins, parameters].
+     */
+    public static function cutoff(int $userid, array $groupids, string $p): array {
+        global $DB;
+
+        if (get_config('mod_assign', 'version') === false) {
+            return ['NULL', '', []];
+        }
+        [$gin, $params] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, $p . 'cg', true, -1);
+        [$gin2, $lowerparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, $p . 'cl', true, -1);
+        $params += $lowerparams + [
+            $p . 'cassign' => 'assign',
+            $p . 'cuser' => $userid,
+            $p . 'cuser2' => $userid,
+            $p . 'cuser3' => $userid,
+        ];
+        $joins = "LEFT JOIN {assign} asg ON e.modulename = :{$p}cassign AND asg.id = e.instance
+             LEFT JOIN (SELECT ov.assignid, MIN(ov.cutoffdate) AS cutoffdate
+                          FROM {assign_overrides} ov
+                         WHERE (ov.userid = :{$p}cuser OR ov.groupid {$gin})
+                           AND NOT EXISTS (
+                               SELECT 1
+                                 FROM {assign_overrides} lo
+                                WHERE lo.assignid = ov.assignid AND (lo.userid = :{$p}cuser2 OR lo.groupid {$gin2})
+                                  AND COALESCE(lo.sortorder, 0) < COALESCE(ov.sortorder, 0))
+                      GROUP BY ov.assignid) aso ON aso.assignid = asg.id
+             LEFT JOIN (SELECT uf.assignment, MAX(uf.extensionduedate) AS extensionduedate
+                          FROM {assign_user_flags} uf
+                         WHERE uf.userid = :{$p}cuser3
+                      GROUP BY uf.assignment) asf ON asf.assignment = asg.id";
+        $date = 'COALESCE(aso.cutoffdate, asg.cutoffdate)';
+
+        $column = "CASE WHEN {$date} > 0 AND asf.extensionduedate > {$date} THEN asf.extensionduedate ELSE {$date} END";
+
+        return [$column, $joins, $params];
+    }
+
+    /**
      * Branch one of the counted statement: action events.
      *
      * @param int $userid The user.
@@ -1625,16 +1682,17 @@ final class strip {
     ): array {
         global $DB;
 
+        [$cutoff, $cutoffjoins, $cutoffparams] = self::cutoff($userid, $groupids, 'a');
         [$head, $params] = self::branch_head(
             'a',
             'timesort',
-            'cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, asg.cutoffdate'
+            "cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, {$cutoff} AS cutoffdate"
         );
         [$cin, $cparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'ac');
         [$gin, $gparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'ag', true, -1);
         [$tin, $tparams] = $DB->get_in_or_equal($teachingids, SQL_PARAMS_NAMED, 'at', true, -1);
         [$guard, $guardparams] = self::override_guard($userid, $groupids, 'a');
-        $params += $cparams + $gparams + $tparams + $guardparams + [
+        $params += $cparams + $gparams + $tparams + $guardparams + $cutoffparams + [
             'acmcuser' => $userid,
             'agradenone' => GRADE_TYPE_NONE,
             'acrittype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
@@ -1645,7 +1703,6 @@ final class strip {
             'agradingdue' => self::GRADINGDUE,
             'agradingdue2' => self::GRADINGDUE,
             'auser' => $userid,
-            'aassign' => 'assign',
         ];
         $sql = "{$head}
              LEFT JOIN {course_modules_completion} cmc ON cmc.userid = :acmcuser AND cmc.coursemoduleid = cm.id
@@ -1654,7 +1711,7 @@ final class strip {
                                        AND gi.itemnumber = 0 AND gi.gradetype <> :agradenone
              LEFT JOIN {course_completion_criteria} ccc ON ccc.course = cm.course AND ccc.criteriatype = :acrittype
                                                        AND ccc.moduleinstance = cm.id
-             LEFT JOIN {assign} asg ON e.modulename = :aassign AND asg.id = e.instance
+             {$cutoffjoins}
                  WHERE e.visible = 1 AND e.type = :atype AND e.timesort >= :afrom AND e.timesort < :ato
                    AND (e.timesort >= :anow OR e.eventtype = :agradingdue)
                    AND (mo.id IS NULL OR mo.visible = 1)

@@ -27,8 +27,8 @@
 
 import {amd} from './amd';
 import type {
-    Attention, CalendarState, CalendarView, CardDetail, DayAnswer, ExploreState, FilterParam, Inventory, NewsAnswer, RowPage,
-    SearchHits, SoonAnswer, StripCounts, StripPayload,
+    Attention, CalendarState, CalendarView, CardDetail, DayAnswer, ExploreState, Failure, FilterParam, Inventory, NewsAnswer,
+    RowPage, SearchHits, SoonAnswer, StripCounts, StripPayload,
 } from './types';
 
 type AjaxRequest = {methodname: string, args: Record<string, unknown>};
@@ -121,6 +121,14 @@ export const isTransportFailure = (error: unknown): boolean => {
 
     return !(error !== null && typeof error === 'object' && 'errorcode' in error);
 };
+
+/**
+ * Why a read failed, for the state that keeps it until its notice is drawn.
+ *
+ * @param {unknown} error The rejection.
+ * @returns {string} The failure; str.ts's failureText() words it.
+ */
+export const failureOf = (error: unknown): Failure => (isTransportFailure(error) ? 'transport' : 'server');
 
 /**
  * Wait, as a promise.

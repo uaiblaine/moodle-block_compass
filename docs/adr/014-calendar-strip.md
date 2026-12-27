@@ -1494,6 +1494,27 @@ with. The decision text above is kept as the maintainer reviewed it.
     instant and several days, both views, the strip and the card), `…::test_an_event_moved_in_cores_calendar_*`,
     `…::test_events_from_cores_dialogue_never_replace_each_other`. Gates: `cal_dialogue_event_*`.
 
+22. **The cut-off date is the viewer's own, and there may be no assignment module (backport review, 2026-12-27).** Two
+    limits of amendment 19's cut-off date, found while the branch for Moodle 5.2 took it:
+    - **Overrides and extensions.** The statement carried the assignment's own date, so for the TTL a passed deadline was
+      dropped or kept against what core said at the next build, and a late item's card named a date that was not the
+      viewer's. `strip::cutoff()` writes the column and its joins for both statements that read it, the counted one and
+      the day's facts, and mirrors `assign::override_exists()` and `submissions_open()`: the user's override, else the
+      one of their groups with the lowest sort order, taken whole (a date it leaves unset is the assignment's own);
+      then the extension, which moves a cut-off date it is later than and never makes one. `still_open()` is unchanged.
+    - **No `mod_assign`.** Both statements joined `{assign}` whatever was installed, and core lets a site uninstall the
+      module: every strip, day and Up next then failed. Without the module's version, which the config cache answers, the
+      column is NULL and nothing is joined.
+    - **Cost.** No statement is added, so no budget moves. Each joined list is the viewer's own rows, read once a statement
+      by their user or group index. Over 200,000 synthetic overrides and as many extensions, a learner of 48 courses and
+      20 groups with 3,840 assignment events: 4.2 ms before and 5.5 ms after on PostgreSQL 18.7, 15 ms and 32 ms on
+      MariaDB 12.3.
+    - **Left as is:** an override or an extension given while an entry is served is seen when the entry is rebuilt.
+
+    Tests: `day_test::test_a_deadline_that_passes_while_cached_is_judged_by_the_viewers_own_cut_off_date`, which asks core
+    the same question of every case, and `…::test_a_site_without_the_assignment_module_has_its_strip_and_its_days`.
+    Gates: `cut_*`.
+
 ## Consequences
 
 **Positive**
