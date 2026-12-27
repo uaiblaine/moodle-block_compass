@@ -46,11 +46,11 @@ import {
 import { sectionTag } from "./heading";
 import { markup } from "./markup";
 import { confirmAction, notify } from "./notify";
-import { fill, fillCount, fillObject } from "./str";
+import { failureText, fill, fillCount, fillObject } from "./str";
 import {
+  failureOf,
   getInventory,
   getInventoryRows,
-  isTransportFailure,
   searchInventory,
   setArchived,
   setExplorePreference,
@@ -99,7 +99,7 @@ const scrollBehavior = /* @__PURE__ */ __name(() => {
   const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return reduced || document.body.classList.contains("behat-site") ? "auto" : "smooth";
 }, "scrollBehavior");
-const EMPTY_PAGE = { rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: false };
+const EMPTY_PAGE = { rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: null };
 const NO_ROWS = [];
 const NO_SLICE = { rows: NO_ROWS, count: 0, show: false };
 const NO_KINDS = [];
@@ -177,20 +177,20 @@ const CategoryIndex = /* @__PURE__ */ __name(({ entries, label, onOpen }) => {
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 422,
+      lineNumber: 420,
       columnNumber: 25
     }
   ) }, entry.id, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 417,
+    lineNumber: 415,
     columnNumber: 21
   })) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 415,
+    lineNumber: 413,
     columnNumber: 13
   }) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 414,
+    lineNumber: 412,
     columnNumber: 9
   });
 }, "CategoryIndex");
@@ -212,7 +212,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
   const [data, setData] = useState(null);
   const [kinds, setKinds] = useState(null);
   const [failed, setFailed] = useState(null);
-  const [searchfailed, setSearchfailed] = useState(false);
+  const [searchfailed, setSearchfailed] = useState(null);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState("");
@@ -281,7 +281,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       }
     } catch (e) {
       if (loadseq.current === mine) {
-        setFailed(isTransportFailure(e) ? "transport" : "server");
+        setFailed(failureOf(e));
       }
     }
   }, [announce, labels.pagednote]);
@@ -333,7 +333,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           hasmore: page.hasmore,
           loaded: true,
           loading: false,
-          failed: false
+          failed: null
         }
       }));
       setFocusmore(focus ? { id, from: restarted ? 0 : before.rows.length } : null);
@@ -341,7 +341,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       if (groupseq.current[id] === mine) {
         setPages((current) => ({
           ...current,
-          [id]: { ...current[id] || EMPTY_PAGE, loading: false, failed: true }
+          [id]: { ...current[id] || EMPTY_PAGE, loading: false, failed: failureOf(e) }
         }));
       }
     }
@@ -390,7 +390,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     searchseq.current = mine;
     if (normalised2.length < SEARCH_MIN_LENGTH) {
       setHits(null);
-      setSearchfailed(false);
+      setSearchfailed(null);
       setSearching(false);
       announce(normalised2 === "" ? labels.filterupdated || "" : fill(labels.searchtooshort, String(SEARCH_MIN_LENGTH)));
       return;
@@ -403,7 +403,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           return;
         }
         setHits({ rows: answer.rows, truncated: answer.truncated });
-        setSearchfailed(false);
+        setSearchfailed(null);
         setSearching(false);
         const kept2 = answer.rows.filter((row) => keptBy(narrowing.current.scope, narrowing.current.star, row));
         const shown2 = fillCount(labels, "resultsshown", kept2.length);
@@ -411,7 +411,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       } catch (e) {
         if (searchseq.current === mine) {
           setHits(null);
-          setSearchfailed(true);
+          setSearchfailed(failureOf(e));
           setSearching(false);
         }
       }
@@ -1044,21 +1044,21 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1871,
+      lineNumber: 1870,
       columnNumber: 13
     }
   ) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1862,
+    lineNumber: 1861,
     columnNumber: 9
   }) : void 0, [dormantrows, busy, archiveAll, labels.archiving, labels.archiveall]);
   const liveregion = /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", role: "status", "aria-live": "polite", children: /* @__PURE__ */ jsxDEV("span", { children: announcement.text }, announcement.at, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1890,
+    lineNumber: 1889,
     columnNumber: 13
   }) }, "live", false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1889,
+    lineNumber: 1888,
     columnNumber: 9
   });
   if (failed !== null) {
@@ -1067,7 +1067,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       /* @__PURE__ */ jsxDEV(
         RetryNotice,
         {
-          message: failed === "transport" ? labels.connectionlost : labels.loaderror,
+          message: failureText(labels, failed),
           retrying: false,
           config,
           onRetry: () => loadInventory(true)
@@ -1076,13 +1076,13 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 1897,
+          lineNumber: 1896,
           columnNumber: 17
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1895,
+      lineNumber: 1894,
       columnNumber: 13
     });
   }
@@ -1094,16 +1094,16 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         attempts: String(reconnecting.attempts)
       }) : labels.loading }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1912,
+        lineNumber: 1911,
         columnNumber: 17
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1910,
+      lineNumber: 1909,
       columnNumber: 13
     });
   }
-  const searchlost = paged && searchfailed;
+  const searchlost = paged && searchfailed !== null;
   const grouped = paged ? hits === null && !searchlost : group === "category";
   const showindex = config.showindex && grouped && !narrow;
   let columns = 3;
@@ -1127,7 +1127,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     liveregion,
     /* @__PURE__ */ jsxDEV(Heading, { className: "compass-explore-title compass-section-title", id: titleid, tabIndex: -1, children: labels.allcourses_title }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1968,
+      lineNumber: 1967,
       columnNumber: 13
     }),
     /* @__PURE__ */ jsxDEV(
@@ -1168,7 +1168,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-            lineNumber: 1987,
+            lineNumber: 1986,
             columnNumber: 21
           }
         ),
@@ -1194,19 +1194,19 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1974,
+        lineNumber: 1973,
         columnNumber: 13
       }
     ),
     details.failed && /* @__PURE__ */ jsxDEV(RetryNotice, { message: labels.progresserror, retrying: false, config, onRetry: details.retry }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2025,
+      lineNumber: 2024,
       columnNumber: 17
     }),
     /* @__PURE__ */ jsxDEV("div", { className: "compass-explore-body", children: [
       showindex && /* @__PURE__ */ jsxDEV(CategoryIndex, { entries: indexentries, label: labels.categoryindex, onOpen: openGroup }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2029,
+        lineNumber: 2028,
         columnNumber: 21
       }),
       grouped && /* @__PURE__ */ jsxDEV("div", { className: "compass-groups flex-grow-1", children: data.groups.map((group2) => {
@@ -1251,19 +1251,19 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-            lineNumber: 2047,
+            lineNumber: 2046,
             columnNumber: 33
           }
         );
       }) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2032,
+        lineNumber: 2031,
         columnNumber: 21
       }),
       !grouped && /* @__PURE__ */ jsxDEV("div", { className: "compass-flat flex-grow-1", children: searchlost ? /* @__PURE__ */ jsxDEV(
         RetryNotice,
         {
-          message: labels.connectionlost,
+          message: failureText(labels, searchfailed),
           retrying: searching,
           config,
           onRetry: () => setSearchgen((current) => current + 1),
@@ -1273,7 +1273,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2084,
+          lineNumber: 2083,
           columnNumber: 29
         }
       ) : /* @__PURE__ */ jsxDEV(
@@ -1299,17 +1299,17 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2092,
+          lineNumber: 2091,
           columnNumber: 29
         }
       ) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2082,
+        lineNumber: 2081,
         columnNumber: 21
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2027,
+      lineNumber: 2026,
       columnNumber: 13
     }),
     noresults && // The Design System's full empty state (empty-state.md, ADR-024): the icon, the sentence as its
@@ -1327,13 +1327,13 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2118,
+          lineNumber: 2117,
           columnNumber: 21
         }
       ),
       /* @__PURE__ */ jsxDEV("p", { className: "compass-noresults-title", children: labels.noresults }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2123,
+        lineNumber: 2122,
         columnNumber: 21
       }),
       !unfiltered && /* @__PURE__ */ jsxDEV(
@@ -1351,18 +1351,18 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2125,
+          lineNumber: 2124,
           columnNumber: 25
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2117,
+      lineNumber: 2116,
       columnNumber: 17
     })
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1965,
+    lineNumber: 1964,
     columnNumber: 9
   });
 }, "Explore");

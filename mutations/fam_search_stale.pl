@@ -1,1 +1,1 @@
-s/                    setHits\(null\);\n                    setSearchfailed\(true\);/                    setSearchfailed(true);/;
+s/                    setHits\(null\);\n(                    setSearchfailed\(failureOf\(e\)\);)/$1/;

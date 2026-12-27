@@ -1173,19 +1173,19 @@ final class accessibility_rules_test extends basic_testcase {
         $effect = substr($effect, 0, strpos($effect, '}, [applied, paged, searchgen,'));
 
         $this->assertMatchesRegularExpression(
-            '/if \(normalised\.length < SEARCH_MIN_LENGTH\) \{\s*setHits\(null\);\s*setSearchfailed\(false\);\s*'
+            '/if \(normalised\.length < SEARCH_MIN_LENGTH\) \{\s*setHits\(null\);\s*setSearchfailed\(null\);\s*'
                 . 'setSearching\(false\);/',
             $effect,
             'a query too short to be sent leaves the failure standing, and the groups hidden'
         );
         $this->assertMatchesRegularExpression(
             '/catch \(e\) \{\s*if \(searchseq\.current === mine\) \{[^}]*setHits\(null\);\s*'
-                . 'setSearchfailed\(true\);\s*setSearching\(false\);/',
+                . 'setSearchfailed\(failureOf\(e\)\);\s*setSearching\(false\);/',
             $effect,
             'a failure keeps the older hits, or a late one replaces a newer answer'
         );
         $this->assertStringContainsString(
-            'const searchlost = paged && searchfailed;',
+            'const searchlost = paged && searchfailed',
             $explore,
             'full mode shows a search failure'
         );

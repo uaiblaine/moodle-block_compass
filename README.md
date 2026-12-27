@@ -75,8 +75,8 @@ the cards always paint first.
   ![The closed strip: one line of counts for Late, Today, Tomorrow, This week and Later](docs/screenshots/calendar-line.png)
 - **Up next.** Under the strip, open or closed, at most two rows show what is still open in the
   next hours: an assignment about to be due, a quiz about to close, an event about to start. Each
-  row has its time, a countdown (amber under an hour), *Now* for an event that is on, and the
-  action; the ring on *Today* in the strip marks the same moment. It appears only while something
+  row has its time, a countdown (amber under an hour), *Now* for an event that is on (one longer than
+  a day, on the day it starts only), and the action; the ring on *Today* in the strip marks the same moment. It appears only while something
   is inside the horizon (`calendar_soon`) and asks nothing on a calm day. A reader can hide it
   until the urgency rises.
 
@@ -315,9 +315,9 @@ Installation
 
 **From a release.** Download the zip attached to the
 [GitHub release](https://github.com/uaiblaine/moodle-block_compass/releases) for your Moodle
-version (`v5.2-rN` for 5.2, `v5.3-rN` for 5.3) and install it through *Site administration >
-Plugins > Install plugins*, or unpack it so that the plugin sits in `blocks/compass` (the zip
-holds a `compass/` folder).
+version (`v5.2.0.N` for 5.2, `v5.3.0.N` for 5.3; up to the sixth release of each, `v5.2-rN` and
+`v5.3-rN`) and install it through *Site administration > Plugins > Install plugins*, or unpack it so
+that the plugin sits in `blocks/compass` (the zip holds a `compass/` folder).
 
 **From Git.** Clone the branch for your Moodle version into `blocks/compass` under Moodle's
 public directory (`public/` in a 5.2 or 5.3 checkout):
@@ -665,11 +665,13 @@ Compass sends nothing to any external service, sets no cookie, uses neither `loc
 places listed above.
 
 **Events the block observes** (`db/events.php`). To keep the caches above in step, Compass observes
-core's events for courses (created, updated, deleted), course categories (updated, deleted), enrolment
-instances and user enrolments, course custom fields, role assignments, group and cohort membership,
-module and course completion, and account deletion, plus two events of `local_unlistedcourses`
-(a course's or a category's state changed). Each observer only deletes the block's own cache entries,
-by key (`classes/observer.php`): it writes to no core table and logs nothing. When an account is
+core's events for courses (created, updated, shown at the start date or hidden at the end date, deleted),
+course categories (updated, deleted), enrolment instances and user enrolments, course custom fields, role
+assignments, role capabilities (a definition or an override changed, a role deleted), group and cohort
+membership, module and course completion, and account deletion, plus two events of `local_unlistedcourses`
+(a course's or a category's state changed). Each observer deletes the block's own cache entries, by key
+(`classes/observer.php`), with two exceptions: the custom field ones empty the two field caches, and the
+role capability ones write the block's own `capgeneration` setting. None writes to another core table or logs anything. When an account is
 deleted it drops that user's entries, as *A data deletion* below says.
 
 **A data export** (*Site administration > Users > Privacy and policies*) carries the four
