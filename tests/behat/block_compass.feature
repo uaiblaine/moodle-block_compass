@@ -137,7 +137,7 @@ Feature: The Compass block puts the courses that need attention first
     And I should see "Cat B" in the "Compass" "block"
     And I should see "Course 2" in the "Compass" "block"
     # The filter panel starts closed (ADR-015 decision 5) and Filters opens it - in the Dashboard's
-    # drawer, at the bar's narrow step, as a bottom sheet. Its radio groups and their options are then
+    # drawer, at the bar's narrow step, under the controls: the sheet is for a narrow screen (ADR-031). Its radio groups and their options are then
     # on screen - all but the option nobody's course carries: an option that would show nothing is not
     # drawn (ADR-024). Hybrid is the third option of the field and no course has it.
     When I click on "Filters" "button" in the "Compass" "block"

@@ -201,7 +201,7 @@ page, 013 enrolment state from `local_unlistedcourses`, 014 the calendar strip, 
 line in tier 3, 023 the compact filter bar, 024 the menus, the panel and the containers in the Design
 System's form, 025 Organise's Group by and Sort by and the bar's icon tooltips, 026 every list row two lines of one
 height (table with dates in the long form), 030 courses locked in a program, the Programs scope and a
-release as the enrolment date.
+release as the enrolment date, 031 the family's filter bar in place of the block's own.
 
 ## Code layout
 
@@ -236,14 +236,17 @@ classes/hook/category_badges.php the block's own hook, dispatched by local/theme
 classes/hook/course_kinds.php the block's own hook, dispatched by local/course_kinds: the classifier field's shortname
                            and each value's kind, nouns, icon and dated flag out (ADR-019 decision 4, ADR-029)
 classes/task/warm_active_users.php, classes/output/ (block, page), classes/privacy/provider.php
-js/esm/src/                the WHOLE client (React, TypeScript): Block, Strip, Card, Explore, FilterLine, ScopeGroup,
-                           StarToggle, OrganiseMenu, FilterPanel, FilterToggle, LineMenu, ViewToggle, Tip, RowList, Row,
+js/esm/src/                the WHOLE client (React, TypeScript): Block, Strip, Card, Explore, ExploreBar (tier 3's facts
+                           for the family's filter bar), Tip, RowList, Row,
                            RowCard, Archive, RetryNotice, StatePill, CalendarStrip, CalendarLine, CalendarCard, UpNext,
                            OpenCourses (ADR-017's line), Tier1Skeleton (the shell's skeleton, drawn alike; ADR-018),
                            calendar, calendarpref (every member of block_compass_calendar, for every writer), tier1shape
                            (the settled shape, written on change), rowdetails, repository, amd (the only file that knows
                            RequireJS), notify,
-                           filter, heading, press (what waits for a press to end), str, types; .eslintrc is load-bearing
+                           filter, heading, str, types; .eslintrc is load-bearing
+js/esm/src/kit.ts          the one door to dimensionskit/, the filter bar: a GENERATED copy (also
+                           classes/local/dimensionskit/, the kit_ strings and the marked block ending styles.css),
+                           written by `mdl kit sync` from local_dimensionskit
 js/esm/bundle.json, js/esm/build/ (tracked: per-file outputs, bundle.js, its map and manifest)
 templates/ (block, page, preload, tier1_skeleton and calendar_skeleton: the shell's skeleton)
 db/ (access, services, caches, events, tasks, hooks, uninstall; NO install.xml)
@@ -364,40 +367,26 @@ docs/adr/, docs/perf/, mutations/gates.conf, tests/ (budget test beside each ext
   plugin or theme is ever named here, the dispatch catches `\Throwable` (a listener's failure
   costs the crests, never the first paint), and the listener, not the block, decides which
   courses the current user may see a crest for.
-- **The filter line** (ADR-015, ADR-023 and ADR-024; `moodle-dev/docs/filter-line/CONTRACT.md` and the Design
-  System's `components/filter-bar.md`): `FilterLine.tsx` draws the compact bar in the contract's order - the
-  scope, a spacer, the cluster (the result count, then a capsule of the star, Filters, Organise and View), the
-  search in a capsule of its own - with the chips on a row under it that wraps (no sideways scroll, no fades).
-  It folds on its own width in two steps (a ResizeObserver, every scope cell drawn and the search measured
-  open at its narrowest, no `@container`): full, or narrow with the scope on a line of its own after the
-  controls. The search is an icon at every width that opens the field in place (Escape or leaving it empty
-  closes it back to its button, the eraser keeps it open, a text left in force is a chip; a press
-  that leaves it folds it as the click arrives, never before, `press.ts`: the layout never moves between a press and its
-  click); the combobox
-  (`role="combobox "`, with the space, so that `theme_boost/aria` does not drive it as well) and
-  its one listbox are FilterLine's. View (`ViewToggle.tsx`) and Organise (`OrganiseMenu.tsx`) are one button each
-  opening the same `LineMenu.tsx`: a `role="menu"` of sections of `menuitemradio` items, an icon before each word and
-  a tick after the chosen one's (ADR-024); Organise is two sections, Group by and Sort by, independent (ADR-025), and
-  paged mode, always grouped, draws No grouping `aria-disabled` with its reason and keeps the stored grouping; Escape,
-  Tab, a choice and a press outside close it. Every icon button of the bar carries the block's icon tooltip
-  (`Tip.tsx`, never a `title`): above the bar, never while its own menu or panel is open, never on touch, put off by
-  Escape. The panel (`FilterPanel.tsx`)
-  is one labelled `radiogroup` per field (one tab stop, arrows that choose, a press on the chosen option releases
-  it); no platter of pills is left. The panel, the suggestions and the two menus hang under the bar's measured
-  bottom (a bottom sheet at the narrow step). The scope is a `radiogroup` (`ScopeGroup.tsx`), the star an `aria-pressed`
-  toggle ANDed with it (`filter.ts` `passesStar()`, the favourites chip's rule). Paged mode tells the server
-  one chip (`star ? 'favourites' : scope`), narrows what it holds in the browser, asks nothing for the star
-  with Awaiting or Scheduled, and shows no counts, the bar's result count included. The preview writes
-  `compass-preview-lit/-dim` on the drawn rows outside React's render, mouse, pen and keyboard only; dim is a
-  token, never opacity. Every new guard is a gate under "Phase 12" or "The compact filter bar" in
-  `mutations/gates.conf`; `filter_line_rules_test` reads the sources.
+- **The filter bar** (ADR-015, ADR-025, ADR-031; `moodle-dev/docs/filter-line/CONTRACT.md`): the family's, a generated
+  copy. How it draws, folds, moves the keyboard and says its words is the kit's: change it in `local_dimensionskit` with
+  its test, then `mdl kit sync`; never edit the copy (`dimensionskit_copy_test`) and never style or select its classes.
+  `ExploreBar.tsx` turns tier 3's facts into its props and hands back what changed, tested in
+  `js/esm/tests/ExploreBar.test.tsx`; `Explore.tsx` owns the criteria, their counts, the requests and the preference. What
+  stays this block's: the star is ANDed with the scope (`filter.ts` `passesStar()`, the favourites chip's rule); paged mode
+  tells the server one chip (`star ? 'favourites' : scope`), narrows what it holds in the browser, asks nothing for the
+  star with Awaiting or Scheduled nor for a press on what is chosen, shows no counts, and draws No grouping off with its
+  reason while keeping the stored grouping; the count is said by tier 3's live region (`count.silent`); All keeps its cell
+  at zero (it is the way back); the panel opens as the reader left it, without the focus; the bar has no outer margin, so
+  `.compass-explore-filters` gives it. The preview writes `compass-preview-lit/-dim` on the drawn rows outside React's
+  render; dim is a token, never opacity. Gates: "The family's filter bar over tier 3" (Jest) and "Phase 12" in
+  `mutations/gates.conf`.
 - **Containers and feedback follow the Design System** (ADR-024; `moodle-dev/docs/design-system/components/`): every
   radius, elevation and layer of a menu, panel, popover or sheet is a scale token (the two absolute popovers, the day
   card and the open-courses one, on the anchored rung, z 20, under core's navbar and drawers; sheets 1050); one
-  tooltip look for the icon tooltip (`Tip.tsx`: the calendar's switch, Up next's hide, the bar) and the open-courses
+  tooltip look for the icon tooltip (`Tip.tsx`: the calendar's switch, Up next's hide) and the open-courses
   group's; tier 3's empty result is the full empty state, other
   empties the compact line; skeletons pulse only under `prefers-reduced-motion: no-preference`; no control is a pill
-  but the loud counter, the card's kind chip and Up next's countdown. `design_system_rules_test` pins them, the
+  but the card's kind chip and Up next's countdown (the bar's loud counter is the kit's). `design_system_rules_test` pins them, the
   skeleton's pulse `tier1_skeleton_rules_test`; a guard's gate goes under "The Design System's containers and
   feedback".
 - **Text that runs long has one system** (a Portuguese label is often twice its English one): a

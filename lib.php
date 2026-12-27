@@ -97,7 +97,7 @@ function block_compass_get_fontawesome_icon_map(): array {
     return [
         'block_compass:archive' => 'fa-box-archive',
         'block_compass:unarchive' => 'fa-box-open',
-    ];
+    ] + \block_compass\local\dimensionskit\assets::icon_map();
 }
 
 /**
