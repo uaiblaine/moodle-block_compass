@@ -221,7 +221,7 @@ final class e2_measure_test extends advanced_testcase {
         $events = day::events($userid, $warm['courseids'], $warm['groupids'], $start, $end);
         $this->report('day: api::get_events (vault+factory+callbacks)', $meter);
         $meter = budget::start();
-        $facts = day::facts($userid, $events);
+        $facts = day::facts($userid, $events, $warm['groupids']);
         $this->report('day: facts statement', $meter);
         $this->assertNotEmpty($facts);
 
