@@ -26,15 +26,9 @@
        against, so the pair holds wherever the ink does. Not the family's on-brand-fill, which pairs
        with brand-fill and stays white in dark mode. */
     --block_compass-on-accent: var(--dimensions-surface, var(--bs-white, #fff));
-    /* The brand tone, ground, text and edge: a chip of the filters in force, a pressed or open bar button.
-       Dark mode moves the text (below). */
+    /* The brand tone, ground and text: the current link of the category index. Dark mode moves the text (below). */
     --block_compass-brand-tint: var(--dimensions-brand-tint, var(--bs-primary-bg-subtle, #edeefb));
     --block_compass-brand-ink: var(--dimensions-brand-ink, var(--bs-primary-text-emphasis, #050073));
-    --block_compass-brand-edge: var(--dimensions-brand-edge, var(--bs-primary-border-subtle, #9fc4e5));
-    /* The brand as a solid fill and the ink on it: the loud counter on Filters. Never an ink or a ring;
-       the ink on it stays white in dark mode, where the primary stays a deep fill. */
-    --block_compass-brand-fill: var(--dimensions-brand-fill, var(--bs-primary, #0f6cbf));
-    --block_compass-on-brand-fill: var(--dimensions-on-brand-fill, #fff);
     /* The neutral tone's ground and ink: the full empty state's icon disc (the Design System's empty-state.md).
        Bootstrap's own property answers its dark value, so the dark override leaves them alone. */
     --block_compass-neutral-tint: var(--dimensions-neutral-tint, var(--bs-secondary-bg-subtle, #e2e3e5));
@@ -71,7 +65,6 @@
     /* The Design System's scales: radius, elevation and motion, each the family's name with tokens.md's
        fallback; every transition that reads the motion is dropped under reduced motion. */
     --block_compass-motion-fast: var(--dimensions-motion-fast, 150ms);
-    --block_compass-motion-ease: var(--dimensions-motion-ease, cubic-bezier(0.4, 0, 0.2, 1));
     --block_compass-radius-xs: var(--dimensions-radius-xs, 4px);
     --block_compass-radius-sm: var(--dimensions-radius-sm, 6px);
     --block_compass-radius-md: var(--dimensions-radius-md, 8px);
@@ -1448,723 +1441,10 @@ body.jsenabled .block_compass .compass-preload + .compass-noscript {
     border-bottom: 1px solid var(--block_compass-line);
 }
 
-/* The filter bar of tier 3 (ADR-015, ADR-023; moodle-dev/docs/filter-line/CONTRACT.md and the Design
-   System's components/filter-bar.md): the scope, a spacer, the cluster - the result count and a capsule
-   of the star, Filters, Organise and View - and the search's own capsule, on one 40 px line; the chips of
-   the filters in force on a row under it. The wrapper is the positioned ancestor of every floating layer -
-   the suggestions, the panel, the two menus - which FilterLine.tsx places under the line's measured
-   bottom, so nothing between the wrapper and a layer is positioned.
-
-   The bar's height step is --block_compass-bar-inner, read by its cells, buttons and field: 2rem, which
-   with the capsule's 3px padding and its 1px border makes the 40px bar, and 2.25rem (44px) under a
-   coarse pointer. Its colours are the block's root tokens. */
-
-.block_compass .compass-filterline {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+/* The filter bar of tier 3 is the family's (the kit's block at the end of this sheet, ADR-031), which has no outer
+   margin of its own: this is the space it keeps to the list. */
+.block_compass .compass-explore-filters {
     margin-bottom: 0.75rem;
-}
-
-/* While the panel is a bottom sheet the line rises over the rows under it, and under the theme's
-   fixed navbar, which the sheet never reaches. */
-.block_compass .compass-filterline.compass-filterline-sheet {
-    z-index: 1029;
-}
-
-/* ONE row, which wraps where it does not fit: the narrow step, and the whole of the bar's narrow
-   behaviour without the script. */
-.block_compass .compass-line {
-    --block_compass-bar-inner: 2rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-}
-
-@media (pointer: coarse) {
-    .block_compass .compass-line {
-        --block_compass-bar-inner: 2.25rem;
-    }
-}
-
-.block_compass .compass-line-spacer {
-    flex: 1 1 0;
-}
-
-/* The scope: a segmented control, cells on an inset platter, the checked one raised. */
-.block_compass .compass-scope {
-    display: inline-flex;
-    flex: 0 0 auto;
-    gap: 0.125rem;
-    max-width: 100%;
-    padding: 0.1875rem;
-    border: 1px solid transparent;
-    border-radius: var(--block_compass-radius-lg);
-    background: var(--block_compass-surface-inset);
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-scope-cell {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    height: var(--block_compass-bar-inner);
-    padding: 0 0.75rem;
-    border: 0;
-    border-radius: var(--block_compass-radius-md);
-    background: transparent;
-    color: var(--block_compass-muted);
-    font-size: 0.875rem;
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.block_compass .compass-scope-cell[aria-checked="true"] {
-    background: var(--block_compass-surface);
-    color: var(--block_compass-ink);
-    font-weight: 600;
-    box-shadow: var(--block_compass-elevation-sm);
-}
-
-.block_compass .compass-scope-cell:focus-visible {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-/* The quiet counter of a cell: text only, beside its label. */
-.block_compass .compass-scope-count {
-    color: var(--block_compass-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
-/* The cluster: the result count on the inset ground, then the capsule. */
-.block_compass .compass-line-cluster {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    border-radius: var(--block_compass-radius-lg);
-    background: var(--block_compass-surface-inset);
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-line-count {
-    padding: 0 0.5rem 0 0.75rem;
-    color: var(--block_compass-muted);
-    font-size: 0.875rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-/* A capsule: icon buttons on the surface, a hairline and the small elevation. Not positioned: the
-   menus and the panel inside it hang from the wrapper. */
-.block_compass .compass-line-capsule {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 0.125rem;
-    padding: 0.1875rem;
-    border: 1px solid var(--block_compass-line);
-    border-radius: var(--block_compass-radius-lg);
-    background: var(--block_compass-surface);
-    color: var(--block_compass-ink);
-    box-shadow: var(--block_compass-elevation-sm);
-}
-
-.block_compass .compass-line-filters,
-.block_compass .compass-line-organise,
-.block_compass .compass-line-view {
-    display: inline-flex;
-}
-
-/* The bar's icon buttons - the star, Filters, Organise, View and the search - inside a capsule: muted at
-   rest, the soft fill under the pointer, the brand's tint and ink while pressed or open. */
-.block_compass .compass-line-iconbtn {
-    position: relative;
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    gap: 0.125rem;
-    min-width: var(--block_compass-bar-inner);
-    height: var(--block_compass-bar-inner);
-    padding: 0 0.375rem;
-    border: 0;
-    border-radius: var(--block_compass-radius-md);
-    background: transparent;
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-line-iconbtn:hover {
-    background: var(--block_compass-surface-alt);
-    color: var(--block_compass-ink);
-}
-
-.block_compass .compass-line-iconbtn[aria-pressed="true"],
-.block_compass .compass-line-iconbtn[aria-expanded="true"] {
-    background: var(--block_compass-brand-tint);
-    color: var(--block_compass-brand-ink);
-}
-
-.block_compass .compass-line-iconbtn:focus-visible {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-/* View's chevron, 12px after its glyph. */
-.block_compass .compass-line-chevron .icon {
-    width: 0.75rem;
-    height: 0.75rem;
-    font-size: 0.75rem;
-}
-
-/* The loud counter on Filters' corner, absent at zero: the bar's only round shape. */
-.block_compass .compass-filtercount {
-    position: absolute;
-    top: -0.25rem;
-    right: -0.25rem;
-    min-width: 1rem;
-    height: 1rem;
-    padding: 0 0.25rem;
-    border-radius: 50rem;
-    background: var(--block_compass-brand-fill);
-    color: var(--block_compass-on-brand-fill);
-    font-size: 0.75rem;
-    font-weight: 700;
-    line-height: 1rem;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-}
-
-/* ---- The search, in its own capsule ----------------------------------------
-   The search button at rest; the open field in its place (compass-line-searching), the magnifier at its
-   start, the text, and the eraser at its end while there is text. The ring is the field's, on
-   :focus-within; the input's own outline is transparent, so it still shows where forced colours draw
-   it. The browser's own cancel button goes: the contract's eraser is never a cross. While the client
-   measures, the field is drawn open (compass-line-measuring). */
-.block_compass .compass-search {
-    flex: 1 1 auto;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    height: var(--block_compass-bar-inner);
-    padding: 0 0.5rem;
-    border-radius: var(--block_compass-radius-md);
-    background: var(--block_compass-surface-inset);
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-line .compass-search {
-    display: none;
-}
-
-.block_compass .compass-line.compass-line-searching .compass-search,
-.block_compass .compass-line.compass-line-measuring .compass-search {
-    display: inline-flex;
-}
-
-.block_compass .compass-line.compass-line-searching .compass-line-searchopen,
-.block_compass .compass-line.compass-line-measuring .compass-line-searchopen {
-    display: none;
-}
-
-.block_compass .compass-search:focus-within {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-.block_compass .compass-search-icon {
-    display: inline-flex;
-    flex: none;
-    color: var(--block_compass-muted);
-}
-
-/* The input is 190px where the line has the room and gives up to 70px of it on a tight full line; the
-   line is measured with it at its narrowest, 120px, so the open field always fits the full step. */
-.block_compass .compass-search .compass-search-input {
-    flex: 1 1 auto;
-    width: 11.875rem;
-    min-width: 7.5rem;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--block_compass-ink);
-    font-size: 0.875rem;
-    appearance: none;
-}
-
-.block_compass .compass-search .compass-search-input::placeholder {
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-search .compass-search-input:focus {
-    outline: 2px solid transparent;
-}
-
-.block_compass .compass-search .compass-search-input::-webkit-search-cancel-button {
-    display: none;
-}
-
-/* The eraser: 24px at the field's end, radius xs; it clears the text and keeps the field open. */
-.block_compass .compass-search-eraser {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-inline-end: -0.25rem;
-    padding: 0;
-    border: 0;
-    border-radius: var(--block_compass-radius-xs);
-    background: transparent;
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-search-eraser > .compass-tip-end::after {
-    inset-inline-end: 7px;
-}
-
-.block_compass .compass-search-eraser:hover {
-    background: var(--block_compass-surface-alt);
-    color: var(--block_compass-ink);
-}
-
-.block_compass .compass-search-eraser:focus-visible {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-/* ---- Folded by FilterLine.tsx ----------------------------------------------
-   The client measures the line's OWN width and writes one step on it: compass-line-full, one line, or
-   compass-line-narrow, the scope on a line of its own after the controls (the client moves it there in
-   the document too), its cells sharing the width. While measuring, the line is one row that never wraps,
-   no control shrinks, every scope cell is drawn and the search is open, so a line that does not fit
-   pushes a control past its edge, which is what the client reads. Without the script no step is written
-   and the line wraps. */
-.block_compass .compass-line.compass-line-measuring,
-.block_compass .compass-line.compass-line-full {
-    flex-wrap: nowrap;
-}
-
-.block_compass .compass-line-measuring > * {
-    flex-shrink: 0;
-}
-
-.block_compass .compass-line.compass-line-measuring .compass-search .compass-search-input {
-    width: 7.5rem;
-}
-
-/* The search's capsule is the one item of the full line that gives up room, down to its input's floor. */
-.block_compass .compass-line-searchcap {
-    flex: 0 1 auto;
-    min-width: 0;
-}
-
-.block_compass .compass-line-narrow > .compass-line-spacer {
-    display: none;
-}
-
-.block_compass .compass-line.compass-line-narrow > .compass-scope {
-    flex: 1 0 100%;
-}
-
-.block_compass .compass-line-narrow .compass-scope-cell {
-    flex: 1 1 0;
-    justify-content: center;
-    min-width: 0;
-}
-
-/* A label that runs long is cut, its whole text in its title; the count is never cut. */
-.block_compass .compass-line-narrow .compass-scope-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* The narrow step with the search open: the cluster hides and the field takes the line. */
-.block_compass .compass-line.compass-line-narrow.compass-line-searching > .compass-line-cluster {
-    display: none;
-}
-
-.block_compass .compass-line.compass-line-narrow.compass-line-searching > .compass-line-searchcap {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-.block_compass .compass-line.compass-line-narrow.compass-line-searching .compass-search {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-.block_compass .compass-line-narrow .compass-search .compass-search-input {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 3.75rem;
-}
-
-/* The fills move on the motion tokens where motion is welcome; the calendar's segmented control moves as the
-   scope does. */
-@media (prefers-reduced-motion: no-preference) {
-    .block_compass .compass-line-iconbtn,
-    .block_compass .compass-scope-cell,
-    .block_compass .compass-search-eraser,
-    .block_compass .compass-cal-segbtn {
-        transition:
-            background-color var(--block_compass-motion-fast) var(--block_compass-motion-ease),
-            color var(--block_compass-motion-fast) var(--block_compass-motion-ease);
-    }
-}
-
-/* ---- The floating layers: the suggestions, the panel, the two menus --------
-   Each is placed under the line's real bottom by the client (its top, measured); the rule's top is the
-   fallback before the first measure. A surface with the body text, a line and the medium elevation, on the
-   Design System's anchored rung, z 20 (components/panel-popover-sheet.md): the panel at radius lg, the
-   menus and the suggestions at the menu's radius md. */
-.block_compass .compass-line-layer {
-    position: absolute;
-    top: calc(100% + 6px);
-    z-index: 20;
-    border: 1px solid var(--block_compass-line);
-    border-radius: var(--block_compass-radius-lg);
-    background: var(--block_compass-surface);
-    color: var(--block_compass-ink);
-    box-shadow: var(--block_compass-elevation-md);
-}
-
-/* The Organise and View menus (LineMenu.tsx, ADR-024): the Design System's menu (components/menu.md) at the
-   line's end, its items an icon, a word and the chosen one's tick, the Organise menu's two
-   sections (Group by, Sort by) each under its heading. */
-.block_compass .compass-line-menu:not([hidden]) {
-    right: 0;
-    display: flex;
-    flex-direction: column;
-    min-width: 13.75rem;
-    max-width: 100%;
-    padding: 0.25rem;
-    border-radius: var(--block_compass-radius-md);
-}
-
-/* A menu's heading is the Design System's eyebrow (eyebrow-label.md): sentence case, never uppercase. */
-.block_compass .compass-line-menulabel {
-    padding: 0.375rem 0.5rem 0.125rem;
-    color: var(--block_compass-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-.block_compass .compass-line-menuitem {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    min-height: 2rem;
-    padding: 0.25rem 0.5rem;
-    border: 0;
-    border-radius: var(--block_compass-radius-xs);
-    background: transparent;
-    color: var(--block_compass-ink);
-    font-size: 0.875rem;
-    text-align: start;
-}
-
-.block_compass .compass-line-menuitem:hover {
-    background: var(--block_compass-surface-alt);
-    color: var(--block_compass-ink);
-}
-
-.block_compass .compass-line-menuitem[aria-checked="true"] {
-    font-weight: 600;
-}
-
-.block_compass .compass-line-menuitem:focus-visible {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-.block_compass .compass-line-menuicon {
-    color: var(--block_compass-muted);
-}
-
-.block_compass .compass-line-tick {
-    margin-inline-start: auto;
-    color: var(--block_compass-brand-ink);
-    visibility: hidden;
-}
-
-.block_compass .compass-line-menuitem[aria-checked="true"] .compass-line-tick {
-    visibility: visible;
-}
-
-/* The filter panel (FilterPanel.tsx, ADR-024): the Design System's components/filter-panel.md, a popover under
-   the line, at its end, at least 300 px wide (or the line's width when that is less) and as wide as its groups
-   up to the line's width. A plain block the hidden property toggles - never a Bootstrap collapse, whose display
-   utilities are !important and would defeat [hidden] - so its layout is stated under :not([hidden]), as
-   .compass-error's is. */
-.block_compass .compass-fpanel:not([hidden]) {
-    --block_compass-fpanel-min: min(18.75rem, 100%);
-    right: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    width: max-content;
-    min-width: var(--block_compass-fpanel-min);
-    max-width: 100%;
-    padding: 0.75rem;
-}
-
-/* At the narrow step the panel is a bottom sheet: fixed to the foot of the screen, the whole width, its top
-   corners at radius xl, at most 80 % of the screen tall and scrolling inside itself, at the sheet's elevation and
-   rung. The line around it holds it under the theme's fixed navbar (.compass-filterline-sheet above). */
-.block_compass .compass-fpanel.compass-fpanel-sheet:not([hidden]) {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 1050;
-    width: auto;
-    min-width: 0;
-    max-width: none;
-    max-height: 80vh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border-width: 1px 0 0;
-    border-radius: var(--block_compass-radius-xl) var(--block_compass-radius-xl) 0 0;
-    box-shadow: var(--block_compass-elevation-lg);
-}
-
-/* A group: its label on a line of its own, its options under it, at every width: a long label (a Portuguese one
-   is often twice the English) never pushes the options sideways. */
-.block_compass .compass-fpanel-group {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.375rem;
-    min-width: 0;
-}
-
-/* A group's label is the Design System's eyebrow (eyebrow-label.md): sentence case, never uppercase. */
-.block_compass .compass-fpanel-head {
-    color: var(--block_compass-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-.block_compass .compass-fpanel-opts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    min-width: 0;
-}
-
-/* An option: a rounded rectangle on the control line, never a pill; the chosen one in the brand tone, the chip's
-   look. */
-.block_compass .compass-fpanel-opt {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    height: 1.75rem;
-    padding: 0 0.5rem;
-    border: 1px solid var(--block_compass-control-line);
-    border-radius: var(--block_compass-radius-sm);
-    background: var(--block_compass-surface);
-    color: var(--block_compass-ink);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.block_compass .compass-fpanel-opt[aria-checked="true"] {
-    border-color: var(--block_compass-brand-edge);
-    background: var(--block_compass-brand-tint);
-    color: var(--block_compass-brand-ink);
-}
-
-.block_compass .compass-fpanel-opt:focus-visible {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-/* An option's count is the Design System's quiet counter (counter.md): text only beside its label, never a box;
-   on the chosen option it takes the option's brand ink. */
-.block_compass .compass-fpanel-count {
-    color: var(--block_compass-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
-.block_compass .compass-fpanel-opt[aria-checked="true"] .compass-fpanel-count {
-    color: var(--block_compass-brand-ink);
-}
-
-/* The panel's foot: Clear filters, and Show N, which closes the panel on the list, under a hairline. */
-.block_compass .compass-fpanel-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--block_compass-line);
-}
-
-/* The suggestions: one listbox with the Design System's menu measures. At the full step it hangs under
-   the field (compass-line-suggest-anchored, its left and width measured); at the narrow step it spans
-   the line. The active option (the field's aria-activedescendant) wears the focus ring inside its box,
-   where the list's own scroll cannot clip it. Never uppercase: the headings are emphasised by weight. */
-.block_compass .compass-line-suggest:not([hidden]) {
-    right: 0;
-    left: 0;
-    z-index: 21;
-    display: flex;
-    flex-direction: column;
-    max-height: 22rem;
-    padding: 0.25rem;
-    overflow-y: auto;
-    border-radius: var(--block_compass-radius-md);
-    box-shadow: var(--block_compass-elevation-md);
-}
-
-.block_compass .compass-line-suggest.compass-line-suggest-anchored {
-    right: auto;
-}
-
-.block_compass .compass-line-suggesthead {
-    padding: 0.375rem 0.5rem 0.125rem;
-    color: var(--block_compass-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-.block_compass .compass-line-option {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 2rem;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--block_compass-radius-xs);
-    color: var(--block_compass-ink);
-    font-size: 0.875rem;
-    cursor: pointer;
-}
-
-.block_compass .compass-line-option:hover,
-.block_compass .compass-line-option.compass-line-option-active {
-    background: var(--block_compass-surface-alt);
-    color: var(--block_compass-ink);
-}
-
-.block_compass .compass-line-option.compass-line-option-active {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: -2px;
-}
-
-/* A long name is cut to one line, its whole text in the label's title. */
-.block_compass .compass-line-optionlabel {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.block_compass .compass-line-optiongroup,
-.block_compass .compass-line-optioncount {
-    flex: none;
-    color: var(--block_compass-muted);
-    font-size: 0.75rem;
-}
-
-.block_compass .compass-line-optioncount {
-    min-width: 1.5rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    text-align: end;
-}
-
-/* The typed text inside a suggestion: the calendar's second heat step and its paired text. */
-.block_compass .compass-line-mark {
-    padding: 0;
-    background: var(--block_compass-cal-heat-2);
-    color: var(--block_compass-cal-fg-on-heat-2);
-    font-weight: 600;
-}
-
-/* ---- The row under the bar -------------------------------------------------
-   A chip per field value in force (and the search's, while the field is closed), and Clear all from two
-   chips up. It wraps to further lines: no sideways scroll and no fades (D27). A chip's words are cut to
-   one line, whole in their title. */
-.block_compass .compass-line-chips:not([hidden]) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem;
-}
-
-.block_compass .compass-line-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    height: 1.75rem;
-    max-width: 16rem;
-    padding: 0 0.375rem 0 0.5rem;
-    border: 1px solid var(--block_compass-brand-edge);
-    border-radius: var(--block_compass-radius-sm);
-    background: var(--block_compass-brand-tint);
-    color: var(--block_compass-brand-ink);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.block_compass .compass-line-chip .icon {
-    width: 0.75rem;
-    height: 0.75rem;
-    font-size: 0.75rem;
-}
-
-.block_compass .compass-line-chiptext {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.block_compass .compass-line-chip:focus-visible,
-.block_compass .compass-line-clearall:focus-visible {
-    outline: var(--block_compass-focus-width) solid var(--block_compass-focus-ring);
-    outline-offset: 2px;
-}
-
-.block_compass .compass-line-clearall {
-    min-height: 1.75rem;
-    padding: 0 0.25rem;
-    border: 0;
-    background: none;
-    color: var(--block_compass-ink);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    text-decoration: none;
-}
-
-/* "Clear all" is the Design System's link button (chip.md, D176): the ink at rest, the brand's ink under the pointer,
-   no underline in either state. A plain button, not a .btn-link, so core's dark-mode underline does not reach it;
-   the two ids keep it that way whatever core's rule grows to. */
-#page-wrapper #page .block_compass .compass-line-clearall {
-    text-decoration: none;
-}
-
-.block_compass .compass-line-clearall:hover,
-#page-wrapper #page .block_compass .compass-line-clearall:hover {
-    color: var(--block_compass-brand-ink);
-    text-decoration: none;
 }
 
 /* ---- The preview (ADR-015 decision 6) -------------------------------------
@@ -2185,15 +1465,8 @@ body.jsenabled .block_compass .compass-preload + .compass-noscript {
     color: var(--block_compass-ink-dim);
 }
 
-@media (prefers-contrast: more) {
-    .block_compass .compass-line-capsule,
-    .block_compass .compass-line-chip {
-        border-width: 2px;
-    }
-}
-
 @media print {
-    .block_compass .compass-filterline {
+    .block_compass .compass-explore-filters {
         display: none;
     }
 }
@@ -3211,22 +2484,10 @@ body.jsenabled .block_compass .compass-preload + .compass-noscript {
 }
 
 /* Lined up with the host's start or end edge, the arrow under the middle of a 32 px button. */
-.block_compass .compass-tip-start {
-    left: auto;
-    inset-inline-start: 0;
-    transform: none;
-}
-
 .block_compass .compass-tip-end {
     left: auto;
     inset-inline-end: 0;
     transform: none;
-}
-
-.block_compass .compass-tip-start::after {
-    left: auto;
-    margin-left: 0;
-    inset-inline-start: 11px;
 }
 
 .block_compass .compass-tip-end::after {
@@ -5258,3 +4519,1060 @@ body[data-bs-theme="dark"] .block_compass .compass-news-crestbox,
 .block_compass .compass-archive:focus {
     text-decoration: none;
 }
+
+/* mdl kit: start. Generated copy of local_dimensionskit: change it there, never here. */
+
+/* The tokens, on the bar, on every layer that can leave it, and on the -root class for a part drawn outside a bar.
+   Each reads the family's name, then Bootstrap's, then a literal, and no rule below holds a colour of its own. */
+.block-compass-kit-bar,
+.block-compass-kit-menu,
+.block-compass-kit-fpanel,
+.block-compass-kit-root {
+    --block-compass-kit-surface: var(--dimensions-surface, var(--bs-body-bg, #fff));
+    --block-compass-kit-surface-alt: var(--dimensions-surface-alt, var(--bs-tertiary-bg, #f8f9fa));
+    --block-compass-kit-surface-inset: var(--dimensions-surface-inset, var(--bs-secondary-bg, #e9ecef));
+    --block-compass-kit-line: var(--dimensions-line, var(--bs-border-color, #dee2e6));
+    --block-compass-kit-control-line: var(--dimensions-control-line, var(--bs-gray-500, #8f959e));
+    --block-compass-kit-ink: var(--dimensions-ink, var(--bs-body-color, #1d2125));
+    --block-compass-kit-ink-muted: var(--dimensions-ink-muted, var(--bs-secondary-color, rgba(29, 33, 37, .75)));
+    --block-compass-kit-ink-faint: var(--dimensions-ink-faint, var(--bs-tertiary-color, rgba(29, 33, 37, .5)));
+    --block-compass-kit-brand-fill: var(--dimensions-brand-fill, var(--bs-primary, #0f6cbf));
+    --block-compass-kit-on-brand-fill: var(--dimensions-on-brand-fill, #fff);
+    --block-compass-kit-brand-ink: var(--dimensions-brand-ink, var(--bs-primary-text-emphasis, #062b4c));
+    --block-compass-kit-brand-tint: var(--dimensions-brand-tint, var(--bs-primary-bg-subtle, #cfe2f2));
+    --block-compass-kit-brand-edge: var(--dimensions-brand-edge, var(--bs-primary-border-subtle, #9fc4e5));
+    --block-compass-kit-favourite: var(--dimensions-favourite, #e8590c);
+    --block-compass-kit-danger-ink: var(--dimensions-danger-ink, var(--bs-danger-text-emphasis, #51140d));
+    --block-compass-kit-danger-tint: var(--dimensions-danger-tint, var(--bs-danger-bg-subtle, #f4d6d2));
+    --block-compass-kit-hover:
+        var(
+            --dimensions-hover,
+            color-mix(in srgb, var(--block-compass-kit-brand-tint) 55%, var(--block-compass-kit-surface))
+        );
+    --block-compass-kit-pressed:
+        var(
+            --dimensions-pressed,
+            color-mix(in srgb, var(--block-compass-kit-brand-tint) 85%, var(--block-compass-kit-surface))
+        );
+    --block-compass-kit-focus-ring: var(--dimensions-focus-ring, var(--bs-emphasis-color, #000));
+    --block-compass-kit-focus-width: var(--dimensions-focus-width, 2px);
+    --block-compass-kit-radius-xs: var(--dimensions-radius-xs, 4px);
+    --block-compass-kit-radius-sm: var(--dimensions-radius-sm, 6px);
+    --block-compass-kit-radius-md: var(--dimensions-radius-md, 8px);
+    --block-compass-kit-radius-lg: var(--dimensions-radius-lg, 12px);
+    --block-compass-kit-radius-xl: var(--dimensions-radius-xl, 16px);
+    --block-compass-kit-elevation-sm:
+        var(
+            --dimensions-elevation-sm,
+            0 1px 2px rgba(7, 0, 147, .08),
+            0 1px 3px rgba(7, 0, 147, .06)
+        );
+    --block-compass-kit-elevation-md: var(--dimensions-elevation-md, 0 4px 12px rgba(7, 0, 147, .1));
+    --block-compass-kit-shadow: var(--dimensions-shadow, rgba(0, 0, 0, .1));
+    --block-compass-kit-motion-fast: var(--dimensions-motion-fast, 150ms);
+    --block-compass-kit-motion-base: var(--dimensions-motion-base, 250ms);
+    --block-compass-kit-motion-ease: var(--dimensions-motion-ease, cubic-bezier(.4, 0, .2, 1));
+    --block-compass-kit-bar-inner: 2rem;
+}
+
+/* The dark mode's shadows, the only values of the kit's own that it must undo. */
+[data-bs-theme="dark"] .block-compass-kit-bar,
+[data-bs-theme="dark"] .block-compass-kit-menu,
+[data-bs-theme="dark"] .block-compass-kit-fpanel,
+[data-bs-theme="dark"] .block-compass-kit-root {
+    --block-compass-kit-elevation-sm: var(--dimensions-elevation-sm, 0 1px 2px rgba(0, 0, 0, .5));
+    --block-compass-kit-elevation-md: var(--dimensions-elevation-md, 0 4px 12px rgba(0, 0, 0, .55));
+    --block-compass-kit-shadow: var(--dimensions-shadow, rgba(0, 0, 0, .5));
+}
+
+@media (pointer: coarse) {
+    .block-compass-kit-bar,
+    .block-compass-kit-menu,
+    .block-compass-kit-fpanel,
+    .block-compass-kit-root {
+        --block-compass-kit-bar-inner: 2.25rem;
+    }
+}
+
+/* An icon as core's renderer wrote it, at the size of the control it is in. The outer element's font size is the
+   icon's size, so a control changes one property and an image icon follows it too. */
+.block-compass-kit-icon {
+    display: inline-flex;
+    flex: none;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.block-compass-kit-icon .icon {
+    font-size: 1em;
+    height: 1em;
+    margin: 0;
+    padding: 0;
+    width: 1em;
+}
+
+/* The bar. */
+.block-compass-kit-bar {
+    align-items: center;
+    color: var(--block-compass-kit-ink);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    position: relative;
+}
+
+.block-compass-kit-bar-spacer {
+    flex: 1 1 0;
+}
+
+/* The row of controls is the panel's anchor, so the panel hangs under it and never under the chips. */
+.block-compass-kit-bar-controls {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    position: relative;
+}
+
+.block-compass-kit-bar-cluster {
+    align-items: center;
+    background: var(--block-compass-kit-surface-inset);
+    border-radius: var(--block-compass-kit-radius-lg);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    min-height: calc(var(--block-compass-kit-bar-inner) + 0.5rem);
+}
+
+.block-compass-kit-bar-count {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    padding-block: 0;
+    padding-inline: 0.75rem 0.5rem;
+    white-space: nowrap;
+}
+
+.block-compass-kit-bar-count:empty {
+    padding: 0;
+}
+
+.block-compass-kit-capsule {
+    align-items: center;
+    background: var(--block-compass-kit-surface);
+    border: 1px solid var(--block-compass-kit-line);
+    border-radius: var(--block-compass-kit-radius-lg);
+    box-shadow: var(--block-compass-kit-elevation-sm);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    position: relative;
+}
+
+/* A button and the menu that hangs under it, at its end. */
+.block-compass-kit-anchor {
+    display: inline-flex;
+    position: relative;
+}
+
+/* The focus ring of every control the kit draws. */
+.block-compass-kit-iconbtn:focus-visible,
+.block-compass-kit-seg-cell:focus-visible,
+.block-compass-kit-eraser:focus-visible,
+.block-compass-kit-chip:focus-visible,
+.block-compass-kit-clearall:focus-visible,
+.block-compass-kit-fpanel-opt:focus-visible,
+.block-compass-kit-search-field:focus-within {
+    outline: var(--block-compass-kit-focus-width) solid var(--block-compass-kit-focus-ring);
+    outline-offset: 2px;
+}
+
+/* Inwards where the items touch each other, or their container clips. */
+.block-compass-kit-menu .block-compass-kit-menu-item:focus-visible,
+.block-compass-kit-fpanel-row:focus-visible {
+    outline: var(--block-compass-kit-focus-width) solid var(--block-compass-kit-focus-ring);
+    outline-offset: -2px;
+}
+
+/* Icon button. */
+.block-compass-kit-iconbtn {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--block-compass-kit-radius-md);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    gap: 0.125rem;
+    height: var(--block-compass-kit-bar-inner);
+    justify-content: center;
+    min-width: var(--block-compass-kit-bar-inner);
+    padding: 0 0.375rem;
+    position: relative;
+}
+
+.block-compass-kit-iconbtn:hover {
+    background: var(--block-compass-kit-surface-alt);
+    color: var(--block-compass-kit-ink);
+}
+
+.block-compass-kit-iconbtn[aria-disabled="true"],
+.block-compass-kit-iconbtn[aria-disabled="true"]:hover {
+    background: transparent;
+    color: var(--block-compass-kit-ink-faint);
+    cursor: default;
+}
+
+.block-compass-kit-iconbtn[aria-pressed="true"],
+.block-compass-kit-iconbtn[aria-expanded="true"] {
+    background: var(--block-compass-kit-brand-tint);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+/* The star is the only toggle of the capsule. */
+.block-compass-kit-iconbtn[aria-pressed="true"] > .block-compass-kit-icon {
+    color: var(--block-compass-kit-favourite);
+}
+
+.block-compass-kit-chevron {
+    font-size: 0.75rem;
+}
+
+/* Counters. */
+.block-compass-kit-counter {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.block-compass-kit-badge {
+    background: var(--block-compass-kit-brand-fill);
+    border-radius: 50rem;
+    color: var(--block-compass-kit-on-brand-fill);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    height: 1rem;
+    inset-inline-end: -0.25rem;
+    line-height: 1rem;
+    min-width: 1rem;
+    padding: 0 0.25rem;
+    position: absolute;
+    text-align: center;
+    top: -0.25rem;
+}
+
+.block-compass-kit-badge[hidden] {
+    display: none;
+}
+
+/* Tooltip: the balloon over its host with the arrow between them. Never while the host's own layer is open. */
+[data-block-compass-kit-tip]::after,
+[data-block-compass-kit-tip]::before {
+    inset-inline-start: 50%;
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+[data-block-compass-kit-tip]::after {
+    background: var(--block-compass-kit-ink);
+    border-radius: var(--block-compass-kit-radius-sm);
+    bottom: calc(100% + 0.5rem);
+    box-shadow: 0 0.5rem 1rem var(--block-compass-kit-shadow);
+    color: var(--block-compass-kit-surface);
+    content: attr(data-block-compass-kit-tip);
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.35;
+    max-width: 16.25rem;
+    padding: 0.35rem 0.55rem;
+    text-align: center;
+    white-space: normal;
+    width: max-content;
+    z-index: 20;
+}
+
+[data-block-compass-kit-tip]::before {
+    border: 5px solid transparent;
+    border-top-color: var(--block-compass-kit-ink);
+    bottom: calc(100% - 0.125rem);
+    content: "";
+    z-index: 21;
+}
+
+/* A transform does not follow the direction, so the half step back needs its own. */
+.dir-rtl [data-block-compass-kit-tip]::after,
+.dir-rtl [data-block-compass-kit-tip]::before {
+    transform: translateX(50%);
+}
+
+/* The search ends the bar: its balloons end where their host does, and stay over the bar. */
+.block-compass-kit-search [data-block-compass-kit-tip]::after,
+.dir-rtl .block-compass-kit-search [data-block-compass-kit-tip]::after {
+    inset-inline: auto 0;
+    transform: none;
+}
+
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):hover::after,
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):hover::before,
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):focus-visible::after,
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):focus-visible::before {
+    opacity: 1;
+}
+
+/* Escape puts them off, until the reader comes to a button again. */
+.block-compass-kit-bar--quiet [data-block-compass-kit-tip]:not([aria-expanded="true"]):hover::after,
+.block-compass-kit-bar--quiet [data-block-compass-kit-tip]:not([aria-expanded="true"]):hover::before,
+.block-compass-kit-bar--quiet [data-block-compass-kit-tip]:not([aria-expanded="true"]):focus-visible::after,
+.block-compass-kit-bar--quiet [data-block-compass-kit-tip]:not([aria-expanded="true"]):focus-visible::before {
+    opacity: 0;
+}
+
+/* One balloon at a time: under the pointer, the focused neighbour's goes. */
+.block-compass-kit-capsule:hover [data-block-compass-kit-tip]:not([aria-expanded="true"]):not(:hover)::after,
+.block-compass-kit-capsule:hover [data-block-compass-kit-tip]:not([aria-expanded="true"]):not(:hover)::before {
+    opacity: 0;
+}
+
+/* Segmented control. */
+.block-compass-kit-seg {
+    background: var(--block-compass-kit-surface-inset);
+    border: 1px solid transparent;
+    border-radius: var(--block-compass-kit-radius-lg);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    position: relative;
+}
+
+.block-compass-kit-seg-cell {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--block-compass-kit-radius-md);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    font-size: 0.875rem;
+    font-weight: 500;
+    gap: 0.375rem;
+    min-height: var(--block-compass-kit-bar-inner);
+    padding: 0 0.75rem;
+    position: relative;
+}
+
+.block-compass-kit-seg-cell[aria-checked="true"] {
+    background: var(--block-compass-kit-surface);
+    box-shadow: var(--block-compass-kit-elevation-sm);
+    color: var(--block-compass-kit-ink);
+    font-weight: 600;
+}
+
+.block-compass-kit-seg-thumb {
+    background: var(--block-compass-kit-surface);
+    border-radius: var(--block-compass-kit-radius-md);
+    box-shadow: var(--block-compass-kit-elevation-sm);
+    color: var(--block-compass-kit-ink);
+    inset-inline-start: 0;
+    position: absolute;
+    top: 0;
+}
+
+.block-compass-kit-seg--thumb .block-compass-kit-seg-cell[aria-checked="true"] {
+    background: transparent;
+    box-shadow: none;
+    color: var(--block-compass-kit-ink);
+}
+
+/* The search in place. */
+.block-compass-kit-search-field {
+    align-items: center;
+    background: var(--block-compass-kit-surface-inset);
+    border-radius: var(--block-compass-kit-radius-md);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    gap: 0.375rem;
+    height: var(--block-compass-kit-bar-inner);
+    padding: 0 0.5rem;
+}
+
+.block-compass-kit-search-field .block-compass-kit-search-input {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: var(--block-compass-kit-ink);
+    font-size: 0.875rem;
+    min-width: 60px;
+    outline: none;
+    padding: 0;
+    width: 190px;
+}
+
+/* iOS zooms the page into a field whose text is under 16px, and leaves it zoomed. */
+@media (pointer: coarse) {
+    .block-compass-kit-search-field .block-compass-kit-search-input,
+    .block-compass-kit-fpanel-find .form-control,
+    .block-compass-kit-fpanel-find .form-select {
+        font-size: 1rem;
+    }
+}
+
+/* The eraser is the one control that clears. */
+.block-compass-kit-search-input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.block-compass-kit-eraser {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--block-compass-kit-radius-xs);
+    color: var(--block-compass-kit-ink-muted);
+    display: inline-flex;
+    flex: none;
+    height: 1.5rem;
+    justify-content: center;
+    margin-inline-end: -0.25rem;
+    padding: 0;
+    position: relative;
+    width: 1.5rem;
+}
+
+.block-compass-kit-eraser:hover {
+    background: var(--block-compass-kit-surface-alt);
+    color: var(--block-compass-kit-ink);
+}
+
+.block-compass-kit-spin {
+    border: 2px solid var(--block-compass-kit-line);
+    border-radius: 50%;
+    border-top-color: var(--block-compass-kit-brand-fill);
+    flex: none;
+    height: 1rem;
+    width: 1rem;
+}
+
+/* The suggestions: the menu's measures under the field, at the bar's end. The focus stays in the field, so the active
+   option wears the ring. */
+.block-compass-kit-suggest {
+    background: var(--block-compass-kit-surface);
+    border: 1px solid var(--block-compass-kit-line);
+    border-radius: var(--block-compass-kit-radius-md);
+    box-shadow: var(--block-compass-kit-elevation-md);
+    color: var(--block-compass-kit-ink);
+    inset-inline-end: 0;
+    max-height: 22rem;
+    min-width: 100%;
+    overflow-y: auto;
+    padding: 0.25rem;
+    position: absolute;
+    top: calc(100% + 0.375rem);
+    width: 20rem;
+    z-index: 21;
+}
+
+.block-compass-kit-suggest-option {
+    align-items: center;
+    border-radius: var(--block-compass-kit-radius-xs);
+    color: var(--block-compass-kit-ink);
+    cursor: pointer;
+    display: flex;
+    font-size: 0.875rem;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.block-compass-kit-suggest-option:hover,
+.block-compass-kit-suggest-option[aria-selected="true"] {
+    background: var(--block-compass-kit-hover);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-suggest-option[aria-selected="true"] {
+    outline: var(--block-compass-kit-focus-width) solid var(--block-compass-kit-focus-ring);
+    outline-offset: -2px;
+}
+
+.block-compass-kit-suggest-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.block-compass-kit-suggest-group,
+.block-compass-kit-suggest-count {
+    color: var(--block-compass-kit-ink-muted);
+    flex: none;
+    font-size: 0.75rem;
+}
+
+.block-compass-kit-suggest-group {
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.block-compass-kit-suggest-count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.block-compass-kit-suggest-mark {
+    background: var(--block-compass-kit-brand-tint);
+    color: var(--block-compass-kit-brand-ink);
+    font-weight: 600;
+    padding: 0;
+}
+
+/* Chips. */
+.block-compass-kit-chips {
+    align-items: center;
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    min-width: 0;
+}
+
+.block-compass-kit-chips[hidden] {
+    display: none;
+}
+
+.block-compass-kit-chip {
+    align-items: center;
+    background: var(--block-compass-kit-brand-tint);
+    border: 1px solid var(--block-compass-kit-brand-edge);
+    border-radius: var(--block-compass-kit-radius-sm);
+    color: var(--block-compass-kit-brand-ink);
+    display: inline-flex;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    gap: 0.375rem;
+    height: 1.75rem;
+    max-width: 100%;
+    padding-block: 0;
+    padding-inline: 0.5rem 0.375rem;
+}
+
+.block-compass-kit-chip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.block-compass-kit-chip .block-compass-kit-icon {
+    font-size: 0.75rem;
+}
+
+.block-compass-kit-clearall {
+    background: none;
+    border: 0;
+    color: var(--block-compass-kit-ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding: 0 0.25rem;
+}
+
+.block-compass-kit-clearall:hover {
+    color: var(--block-compass-kit-brand-ink);
+}
+
+/* The layers: a menu under its button, the panel under the row of controls, each at that box's end. */
+.block-compass-kit-menu,
+.block-compass-kit-fpanel {
+    background: var(--block-compass-kit-surface);
+    border: 1px solid var(--block-compass-kit-line);
+    box-shadow: var(--block-compass-kit-elevation-md);
+    color: var(--block-compass-kit-ink);
+    inset-inline-end: 0;
+    max-height: 70vh;
+    position: absolute;
+    top: calc(100% + 0.375rem);
+    z-index: 20;
+}
+
+.block-compass-kit-menu[hidden],
+.block-compass-kit-fpanel[hidden] {
+    display: none;
+}
+
+/* Menu. */
+.block-compass-kit-menu {
+    border-radius: var(--block-compass-kit-radius-md);
+    max-width: 24rem;
+    min-width: 13.75rem;
+    overflow-y: auto;
+    padding: 0.25rem;
+    width: max-content;
+}
+
+.block-compass-kit-menu-head {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.375rem 0.5rem 0.125rem;
+}
+
+/* No wider than its lines read well: the menu takes the width of its widest item. */
+.block-compass-kit-menu-note {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.75rem;
+    max-width: 16rem;
+    padding: 0.375rem 0.5rem;
+}
+
+.block-compass-kit-menu-sep {
+    border-top: 1px solid var(--block-compass-kit-line);
+    margin: 0.25rem 0;
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--block-compass-kit-radius-xs);
+    color: var(--block-compass-kit-ink);
+    display: flex;
+    font-size: 0.875rem;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    text-align: start;
+    text-decoration: none;
+    white-space: normal;
+    width: 100%;
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item[aria-checked="true"] {
+    font-weight: 600;
+}
+
+.block-compass-kit-menu-item > .block-compass-kit-icon:first-child {
+    color: var(--block-compass-kit-ink-muted);
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item:hover {
+    background: var(--block-compass-kit-hover);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-menu-item:hover > .block-compass-kit-icon:first-child {
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item:active {
+    background: var(--block-compass-kit-pressed);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item--danger,
+.block-compass-kit-menu-item--danger > .block-compass-kit-icon:first-child,
+.block-compass-kit-menu-item--danger:hover > .block-compass-kit-icon:first-child {
+    color: var(--block-compass-kit-danger-ink);
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item--danger:hover {
+    background: var(--block-compass-kit-danger-tint);
+    color: var(--block-compass-kit-danger-ink);
+}
+
+.block-compass-kit-menu .block-compass-kit-menu-item[aria-disabled="true"],
+.block-compass-kit-menu-item[aria-disabled="true"] > .block-compass-kit-icon:first-child {
+    background: transparent;
+    color: var(--block-compass-kit-ink-faint);
+    cursor: default;
+}
+
+/* Never narrower than its longest word (no min-width of 0): in a menu held to the screen's width the hint beside it
+   would be drawn over it. */
+.block-compass-kit-menu-label {
+    flex: 1 1 auto;
+}
+
+.block-compass-kit-fpanel-row > .block-compass-kit-fpanel-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.block-compass-kit-menu-hint {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.block-compass-kit-menu-hint--new {
+    color: var(--block-compass-kit-brand-ink);
+    font-weight: 600;
+}
+
+.block-compass-kit-tick {
+    color: var(--block-compass-kit-brand-ink);
+    visibility: hidden;
+}
+
+[aria-checked="true"] > .block-compass-kit-tick {
+    visibility: visible;
+}
+
+/* The check box of a choice, in a menu or a searched list. */
+.block-compass-kit-box {
+    align-items: center;
+    border: 1px solid var(--block-compass-kit-control-line);
+    border-radius: var(--block-compass-kit-radius-xs);
+    display: inline-flex;
+    flex: none;
+    height: 1rem;
+    justify-content: center;
+    width: 1rem;
+}
+
+.block-compass-kit-box > .block-compass-kit-icon {
+    font-size: 0.75rem;
+    opacity: 0;
+}
+
+[aria-checked="true"] > .block-compass-kit-box,
+[aria-pressed="true"] > .block-compass-kit-box {
+    background: var(--block-compass-kit-brand-fill);
+    border-color: var(--block-compass-kit-brand-fill);
+    color: var(--block-compass-kit-on-brand-fill);
+}
+
+[aria-checked="true"] > .block-compass-kit-box > .block-compass-kit-icon,
+[aria-pressed="true"] > .block-compass-kit-box > .block-compass-kit-icon {
+    opacity: 1;
+}
+
+/* Filter panel: the groups scroll, the foot stays in view. */
+.block-compass-kit-fpanel {
+    border-radius: var(--block-compass-kit-radius-lg);
+    display: flex;
+    flex-direction: column;
+    min-width: 18.75rem;
+    outline: none;
+    width: 24rem;
+}
+
+.block-compass-kit-fpanel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.75rem;
+}
+
+.block-compass-kit-fpanel-group {
+    margin-bottom: 0.75rem;
+}
+
+.block-compass-kit-fpanel-head {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0 0 0.375rem;
+}
+
+.block-compass-kit-fpanel-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.block-compass-kit-fpanel-opt {
+    align-items: center;
+    background: var(--block-compass-kit-surface);
+    border: 1px solid var(--block-compass-kit-control-line);
+    border-radius: var(--block-compass-kit-radius-sm);
+    color: var(--block-compass-kit-ink);
+    display: inline-flex;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    gap: 0.375rem;
+    line-height: 1.25;
+    min-height: 1.75rem;
+    padding: 0.125rem 0.5rem;
+    text-align: start;
+}
+
+.block-compass-kit-fpanel-opt[aria-checked="true"],
+.block-compass-kit-fpanel-opt[aria-pressed="true"] {
+    background: var(--block-compass-kit-brand-tint);
+    border-color: var(--block-compass-kit-brand-edge);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-fpanel-find {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.block-compass-kit-fpanel-find .form-control {
+    flex: 1 1 10rem;
+    width: auto;
+}
+
+.block-compass-kit-fpanel-find .form-select {
+    flex: 0 1 auto;
+    width: auto;
+}
+
+.block-compass-kit-fpanel-list {
+    border: 1px solid var(--block-compass-kit-line);
+    border-radius: var(--block-compass-kit-radius-md);
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin-top: 0.375rem;
+    max-height: 15rem;
+    overflow-y: auto;
+    padding: 0.25rem;
+}
+
+.block-compass-kit-fpanel-row {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--block-compass-kit-radius-xs);
+    color: var(--block-compass-kit-ink);
+    display: flex;
+    flex: none;
+    font-size: 0.8125rem;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0 0.5rem;
+    text-align: start;
+}
+
+.block-compass-kit-fpanel-row:hover {
+    background: var(--block-compass-kit-hover);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-fpanel-row:active {
+    background: var(--block-compass-kit-pressed);
+    color: var(--block-compass-kit-brand-ink);
+}
+
+.block-compass-kit-fpanel-row[aria-pressed="true"] {
+    font-weight: 600;
+}
+
+.block-compass-kit-note {
+    color: var(--block-compass-kit-ink-muted);
+    font-size: 0.8125rem;
+    margin: 0.25rem 0;
+}
+
+.block-compass-kit-fpanel-foot {
+    border-top: 1px solid var(--block-compass-kit-line);
+    display: flex;
+    flex: none;
+    gap: 0.5rem;
+    justify-content: space-between;
+    padding: 0.75rem;
+}
+
+.block-compass-kit-fpanel-foot .btn {
+    min-height: 2rem;
+}
+
+/* A reader who asks for more contrast gets edges that stand out. */
+@media (prefers-contrast: more) {
+    .block-compass-kit-capsule,
+    .block-compass-kit-chip {
+        border-width: 2px;
+    }
+}
+
+/* The narrow step: the controls on a line of their own, then the scope, its cells sharing the width, then the
+   chips. A menu hangs from the controls' end, since under a button near the start it would leave the screen. */
+.block-compass-kit-bar--narrow > .block-compass-kit-bar-spacer {
+    display: none;
+}
+
+.block-compass-kit-bar--narrow > .block-compass-kit-bar-controls {
+    flex: 1 0 100%;
+}
+
+.block-compass-kit-bar--narrow > .block-compass-kit-seg {
+    flex: 1 0 100%;
+    order: 1;
+}
+
+/* An equal share each, but never less than the cell's words: in a side column a third of the line is too little. */
+.block-compass-kit-bar--narrow > .block-compass-kit-seg > .block-compass-kit-seg-cell {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: min-content;
+    padding: 0 0.375rem;
+}
+
+.block-compass-kit-bar--narrow > .block-compass-kit-chips {
+    order: 2;
+}
+
+.block-compass-kit-bar--narrow .block-compass-kit-capsule,
+.block-compass-kit-bar--narrow .block-compass-kit-anchor {
+    position: static;
+}
+
+.block-compass-kit-bar--narrow .block-compass-kit-menu {
+    max-width: 100%;
+}
+
+/* The line's width, which in a side column is less than the list's and the panel's own. */
+.block-compass-kit-bar--narrow .block-compass-kit-suggest {
+    width: auto;
+}
+
+.block-compass-kit-bar--narrow .block-compass-kit-fpanel {
+    min-width: 100%;
+    width: 100%;
+}
+
+.block-compass-kit-bar--narrow.block-compass-kit-bar--searching .block-compass-kit-bar-cluster {
+    display: none;
+}
+
+.block-compass-kit-bar--narrow .block-compass-kit-search-field,
+.block-compass-kit-bar--narrow.block-compass-kit-bar--searching .block-compass-kit-search {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.block-compass-kit-bar--narrow .block-compass-kit-search-field .block-compass-kit-search-input {
+    flex: 1 1 auto;
+    width: auto;
+}
+
+.block-compass-kit-fpanel--sheet {
+    border-radius: var(--block-compass-kit-radius-xl) var(--block-compass-kit-radius-xl) 0 0;
+    bottom: 0;
+    inset-inline: 0;
+    max-height: 80vh;
+    position: fixed;
+    top: auto;
+    width: auto;
+    z-index: 1050;
+}
+
+/* Motion: a toggle changes at fast, a hover arrives at fast and leaves at base, a layer enters from its button's
+   side and closes at once. */
+@media (prefers-reduced-motion: no-preference) {
+    .block-compass-kit-iconbtn,
+    .block-compass-kit-eraser,
+    .block-compass-kit-seg-cell,
+    .block-compass-kit-chip,
+    .block-compass-kit-clearall,
+    .block-compass-kit-fpanel-opt,
+    .block-compass-kit-box {
+        transition:
+            background-color var(--block-compass-kit-motion-fast) var(--block-compass-kit-motion-ease),
+            border-color var(--block-compass-kit-motion-fast) var(--block-compass-kit-motion-ease),
+            color var(--block-compass-kit-motion-fast) var(--block-compass-kit-motion-ease);
+    }
+
+    .block-compass-kit-menu .block-compass-kit-menu-item,
+    .block-compass-kit-menu-item > .block-compass-kit-icon:first-child,
+    .block-compass-kit-fpanel-row {
+        transition:
+            background-color var(--block-compass-kit-motion-base) var(--block-compass-kit-motion-ease),
+            color var(--block-compass-kit-motion-base) var(--block-compass-kit-motion-ease),
+            transform var(--block-compass-kit-motion-base) var(--block-compass-kit-motion-ease);
+    }
+
+    .block-compass-kit-menu .block-compass-kit-menu-item:hover,
+    .block-compass-kit-menu-item:hover > .block-compass-kit-icon:first-child,
+    .block-compass-kit-fpanel-row:hover {
+        transition-duration: var(--block-compass-kit-motion-fast);
+    }
+
+    .block-compass-kit-menu-item:not([aria-disabled="true"]):hover > .block-compass-kit-icon:first-child {
+        transform: translateX(0.125rem);
+    }
+
+    .dir-rtl .block-compass-kit-menu-item:not([aria-disabled="true"]):hover > .block-compass-kit-icon:first-child {
+        transform: translateX(-0.125rem);
+    }
+
+    .block-compass-kit-chevron {
+        transition: transform var(--block-compass-kit-motion-base) var(--block-compass-kit-motion-ease);
+    }
+
+    .block-compass-kit-box > .block-compass-kit-icon {
+        transform: scale(.6);
+        transition:
+            opacity var(--block-compass-kit-motion-fast) var(--block-compass-kit-motion-ease),
+            transform var(--block-compass-kit-motion-base) var(--block-compass-kit-motion-ease);
+    }
+
+    [aria-checked="true"] > .block-compass-kit-box > .block-compass-kit-icon,
+    [aria-pressed="true"] > .block-compass-kit-box > .block-compass-kit-icon {
+        transform: none;
+    }
+
+    .block-compass-kit-seg-thumb {
+        transition: transform var(--block-compass-kit-motion-base) var(--block-compass-kit-motion-ease);
+    }
+
+    [data-block-compass-kit-tip]::after,
+    [data-block-compass-kit-tip]::before {
+        transition: opacity var(--block-compass-kit-motion-fast) ease;
+    }
+
+    .block-compass-kit-menu:not([hidden]),
+    .block-compass-kit-fpanel:not([hidden]),
+    .block-compass-kit-search-field {
+        animation: block-compass-kit-enter var(--block-compass-kit-motion-fast) var(--block-compass-kit-motion-ease);
+    }
+
+    .block-compass-kit-fpanel--sheet:not([hidden]) {
+        animation-name: block-compass-kit-rise;
+    }
+
+    .block-compass-kit-spin {
+        animation: block-compass-kit-spin 700ms linear infinite;
+    }
+}
+
+/* The rest before a tooltip shows is not motion: it holds with less motion too. */
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):hover::after,
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):hover::before,
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):focus-visible::after,
+[data-block-compass-kit-tip]:not([aria-expanded="true"]):focus-visible::before {
+    transition-delay: 100ms;
+}
+
+.block-compass-kit-iconbtn[aria-expanded="true"] > .block-compass-kit-chevron {
+    transform: rotate(180deg);
+}
+
+@keyframes block-compass-kit-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-0.25rem);
+    }
+}
+
+@keyframes block-compass-kit-rise {
+    from {
+        opacity: 0;
+        transform: translateY(0.25rem);
+    }
+}
+
+@keyframes block-compass-kit-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* mdl kit: end. */

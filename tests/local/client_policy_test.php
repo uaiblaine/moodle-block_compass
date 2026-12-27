@@ -80,13 +80,18 @@ final class client_policy_test extends advanced_testcase {
     }
 
     /**
-     * The Clear control is live while only a search is active, and the panel is told so.
+     * Clear all releases everything the row of chips says is in force: the star, every field and the search. The scope
+     * has no chip and stays.
      *
      * @return void
      */
-    public function test_clear_control_counts_the_search(): void {
-        $this->assertStringContainsString("searching={query !== ''}", $this->source('Explore.tsx'));
-        $this->assertStringContainsString('(searching ? 1 : 0)', $this->source('FilterPanel.tsx'));
+    public function test_clear_all_releases_what_the_chips_say(): void {
+        $body = $this->slice($this->source('Explore.tsx'), 'const clearChips = useCallback', '}, [star, selection');
+
+        $this->assertStringContainsString('setStar(false)', $body);
+        $this->assertStringContainsString('setSelection({})', $body);
+        $this->assertStringContainsString('eraseQuery()', $body);
+        $this->assertStringNotContainsString('setScope(', $body);
     }
 
     /**
@@ -133,11 +138,11 @@ final class client_policy_test extends advanced_testcase {
         $exporter = file_get_contents($root . '/classes/output/block.php');
         $ones = array_filter(array_keys($strings['en']), static fn($key) => str_ends_with($key, '_one'));
 
-        // Thirteen for the block's labels (the ghost's line, ADR-022 and ADR-030, among them), twelve for the
+        // Twelve for the block's labels (the ghost's line, ADR-022 and ADR-030, among them), twelve for the
         // calendar's strings (the strip's and Up next's), which the shell ships under the calendar key
         // (block::CALENDAR_STRINGS), and two for the open-courses line's summaries, the plain one
         // (ADR-017) and the one naming kinds (ADR-019), under the news key (block::NEWS_STRINGS).
-        $this->assertCount(27, $ones);
+        $this->assertCount(26, $ones);
         foreach ($ones as $key) {
             $this->assertArrayHasKey(substr($key, 0, -4), $strings['en'], $key);
             $this->assertSame(
@@ -166,7 +171,7 @@ final class client_policy_test extends advanced_testcase {
         $tick = chr(96);
         $this->assertStringContainsString('count === 1 && labels[' . $tick . '${key}_one' . $tick . ']', $this->source('str.ts'));
         $this->assertStringContainsString("fillCount(labels, 'coursesingroup', count)", $this->source('Group.tsx'));
-        $this->assertStringContainsString("fillCount(labels, 'filteractive', count)", $this->source('FilterToggle.tsx'));
+        $this->assertStringContainsString("fillCount(labels, 'resultsshown', shown)", $this->source('ExploreBar.tsx'));
         $explore = $this->source('Explore.tsx');
         $this->assertStringContainsString("fillCount(labels, 'resultsshown', shown)", $explore);
         $this->assertStringContainsString("fillCount(labels, 'resultsshown', kept.length)", $explore);

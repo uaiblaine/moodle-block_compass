@@ -18,7 +18,7 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * viewport. Neither knows about the mode, because a row is a row however it arrived.
  *
  * The section is scrolled into view and given the keyboard on every press that opens or
- * re-aims it; the filter line (FilterLine.tsx, ADR-015) starts as the viewer left it and is
+ * re-aims it; the filter bar (ExploreBar.tsx, ADR-015, ADR-031) starts as the viewer left it and is
  * remembered in one preference the shell validates; the course star toggles here too, patching
  * the row and refreshing tier 1, and a star toggled in tier 1 patches the row here; pointing at a
  * filter lights the rows it would keep (preview()); and every failure has a way back.
@@ -28,8 +28,7 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import FilterLine from "./FilterLine";
-import FilterPanel from "./FilterPanel";
+import ExploreBar, { searchFloor } from "./ExploreBar";
 import Group from "./Group";
 import RetryNotice from "./RetryNotice";
 import RowList from "./RowList";
@@ -46,11 +45,11 @@ import {
 import { sectionTag } from "./heading";
 import { markup } from "./markup";
 import { confirmAction, notify } from "./notify";
-import { fill, fillCount, fillObject } from "./str";
+import { failureText, fill, fillCount, fillObject } from "./str";
 import {
+  failureOf,
   getInventory,
   getInventoryRows,
-  isTransportFailure,
   searchInventory,
   setArchived,
   setExplorePreference,
@@ -99,7 +98,7 @@ const scrollBehavior = /* @__PURE__ */ __name(() => {
   const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return reduced || document.body.classList.contains("behat-site") ? "auto" : "smooth";
 }, "scrollBehavior");
-const EMPTY_PAGE = { rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: false };
+const EMPTY_PAGE = { rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: null };
 const NO_ROWS = [];
 const NO_SLICE = { rows: NO_ROWS, count: 0, show: false };
 const NO_KINDS = [];
@@ -177,20 +176,20 @@ const CategoryIndex = /* @__PURE__ */ __name(({ entries, label, onOpen }) => {
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 422,
+      lineNumber: 417,
       columnNumber: 25
     }
   ) }, entry.id, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 417,
+    lineNumber: 412,
     columnNumber: 21
   })) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 415,
+    lineNumber: 410,
     columnNumber: 13
   }) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 414,
+    lineNumber: 409,
     columnNumber: 9
   });
 }, "CategoryIndex");
@@ -212,7 +211,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
   const [data, setData] = useState(null);
   const [kinds, setKinds] = useState(null);
   const [failed, setFailed] = useState(null);
-  const [searchfailed, setSearchfailed] = useState(false);
+  const [searchfailed, setSearchfailed] = useState(null);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState("");
@@ -281,7 +280,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       }
     } catch (e) {
       if (loadseq.current === mine) {
-        setFailed(isTransportFailure(e) ? "transport" : "server");
+        setFailed(failureOf(e));
       }
     }
   }, [announce, labels.pagednote]);
@@ -333,7 +332,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           hasmore: page.hasmore,
           loaded: true,
           loading: false,
-          failed: false
+          failed: null
         }
       }));
       setFocusmore(focus ? { id, from: restarted ? 0 : before.rows.length } : null);
@@ -341,7 +340,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       if (groupseq.current[id] === mine) {
         setPages((current) => ({
           ...current,
-          [id]: { ...current[id] || EMPTY_PAGE, loading: false, failed: true }
+          [id]: { ...current[id] || EMPTY_PAGE, loading: false, failed: failureOf(e) }
         }));
       }
     }
@@ -390,7 +389,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     searchseq.current = mine;
     if (normalised2.length < SEARCH_MIN_LENGTH) {
       setHits(null);
-      setSearchfailed(false);
+      setSearchfailed(null);
       setSearching(false);
       announce(normalised2 === "" ? labels.filterupdated || "" : fill(labels.searchtooshort, String(SEARCH_MIN_LENGTH)));
       return;
@@ -403,7 +402,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           return;
         }
         setHits({ rows: answer.rows, truncated: answer.truncated });
-        setSearchfailed(false);
+        setSearchfailed(null);
         setSearching(false);
         const kept2 = answer.rows.filter((row) => keptBy(narrowing.current.scope, narrowing.current.star, row));
         const shown2 = fillCount(labels, "resultsshown", kept2.length);
@@ -411,7 +410,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       } catch (e) {
         if (searchseq.current === mine) {
           setHits(null);
-          setSearchfailed(true);
+          setSearchfailed(failureOf(e));
           setSearching(false);
         }
       }
@@ -557,8 +556,6 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       resetGroups();
     }
   }, [scope, star, paged, resetGroups]);
-  const chooseScope = useCallback((value) => chooseCriteria(value, star), [chooseCriteria, star]);
-  const toggleStar = useCallback(() => chooseCriteria(scope, !star), [chooseCriteria, scope, star]);
   const pressLink = useCallback((value) => {
     if (value === "favourites") {
       chooseCriteria("all", true);
@@ -566,27 +563,17 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       chooseCriteria(value === "pending" && !config.pendingenabled ? "all" : value, false);
     }
   }, [chooseCriteria, config.pendingenabled]);
-  const chooseSelection = useCallback((field, value) => {
-    setSelection((current) => {
-      if ((current[field] ?? null) === value) {
-        return current;
-      }
-      const next = { ...current };
-      if (value === null) {
-        delete next[field];
-      } else {
-        next[field] = value;
-      }
-      if (paged) {
-        resetGroups();
-      }
-      return next;
-    });
+  const chooseSelection = useCallback((next) => {
+    setSelection(next);
+    if (paged) {
+      resetGroups();
+    }
   }, [paged, resetGroups]);
   const eraseQuery = useCallback(() => {
     setQuery("");
     setApplied("");
   }, []);
+  const typeQuery = useCallback((text) => text === "" ? eraseQuery() : setQuery(text), [eraseQuery]);
   const clearFilters = useCallback(() => {
     const changed = scope !== "all" || star || Object.keys(selection).length > 0;
     setScope("all");
@@ -599,14 +586,14 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     }
   }, [scope, star, selection, paged, resetGroups]);
   const clearChips = useCallback(() => {
-    const changed = Object.keys(selection).length > 0;
+    const changed = star || Object.keys(selection).length > 0;
+    setStar(false);
     setSelection({});
-    setQuery("");
-    setApplied("");
+    eraseQuery();
     if (changed && paged) {
       resetGroups();
     }
-  }, [selection, paged, resetGroups]);
+  }, [star, selection, paged, resetGroups, eraseQuery]);
   const programs = !!data?.programs;
   const scopes = useMemo(
     () => SCOPES.filter((key) => (key !== "pending" || config.pendingenabled) && (key !== "programs" || programs)),
@@ -778,7 +765,8 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     refocus?.();
   }, [data, pages, hits, searchfailed]);
   const leaveSearch = useCallback(() => {
-    const selectors = [".compass-flat .compass-row-link", ".compass-search-input", ".compass-line-searchopen"];
+    const search = `.compass-explore-filters [aria-label="${CSS.escape(labels.searchcourses)}"]`;
+    const selectors = [".compass-flat .compass-row-link", search];
     leaving.current = () => {
       for (const selector of selectors) {
         const target = section.current?.querySelector(selector);
@@ -788,7 +776,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         }
       }
     };
-  }, []);
+  }, [labels.searchcourses]);
   const archive = useCallback(async (courseid, name, archived) => {
     if (busy) {
       return;
@@ -909,87 +897,14 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
   useLayoutEffect(() => {
     preview(null);
   }, [preview, term, group, sort, view]);
-  const scopelabels = {
-    all: labels.chip_all,
-    "new": labels.chip_new,
-    pending: labels.chip_pending,
-    scheduled: labels.chip_scheduled,
-    programs: labels.chip_programs
-  };
-  const scopecells = scopes.map((key) => {
-    const count = facets.status === null ? null : facets.status[key] ?? 0;
-    return {
-      key,
-      label: scopelabels[key],
-      count,
-      checked: scope === key,
-      drawn: key === "all" || scope === key || count === null || count > 0
-    };
-  });
-  const linefilters = useMemo(() => {
-    const offer = [];
-    const live = /* @__PURE__ */ __name((count) => count === null || count > 0, "live");
-    scopes.forEach((key) => {
-      const count = untyped.status === null ? null : untyped.status[key] ?? 0;
-      if (key !== scope && live(count)) {
-        offer.push({
-          key: `scope-${key}`,
-          label: scopelabels[key],
-          group: labels.status,
-          count,
-          candidate: { scope: key }
-        });
-      }
-    });
-    if (config.favouritesenabled && !star && live(untyped.star)) {
-      offer.push({
-        key: "star",
-        label: labels.chip_favourites,
-        group: "",
-        count: untyped.star,
-        candidate: { star: true }
-      });
-    }
-    fields.forEach((field) => {
-      const counts = untyped.fields?.get(field.key) ?? null;
-      field.values.forEach((value) => {
-        const count = counts === null ? null : counts.get(value.key) ?? 0;
-        if (selection[field.key] !== value.key && live(count)) {
-          offer.push({
-            key: `cf-${field.key}-${value.key}`,
-            label: value.label,
-            group: field.label,
-            count,
-            candidate: { field: field.key, value: value.key }
-          });
-        }
-      });
-    });
-    return offer;
-  }, [scope, scopes, star, fields, selection, untyped, config]);
-  const linecourses = useMemo(() => {
-    if (normalise(typed).length < SEARCH_MIN_LENGTH) {
+  const barcourses = useMemo(() => {
+    if (normalise(typed).length < searchFloor(paged)) {
       return [];
     }
     const typedwords = wordsOf(typed);
     const rows = paged ? keptHits ?? NO_ROWS : Array.from(visible.values()).flat().filter((row) => holdsWords(normalised.get(row.id) || "", typedwords));
     return rows.slice(0, 50).map((row) => ({ id: row.id, name: row.name, url: rowUrl(row, scope) }));
   }, [typed, paged, keptHits, visible, normalised, scope]);
-  const linechips = useMemo(() => fields.flatMap((field) => {
-    const value = field.values.find((candidate) => candidate.key === selection[field.key]);
-    if (!value) {
-      return [];
-    }
-    const title = fillObject(labels.line_chip, { field: field.label, value: value.label });
-    return [{ key: `cf-${field.key}`, label: value.label, title, field: field.key }];
-  }), [fields, selection, labels.line_chip]);
-  const applyCandidate = /* @__PURE__ */ __name((candidate) => {
-    if (candidate.field !== void 0 && candidate.value !== void 0) {
-      chooseSelection(candidate.field, candidate.value);
-    } else {
-      chooseCriteria(candidate.scope ?? scope, candidate.star ?? star);
-    }
-  }, "applyCandidate");
   const slices = useMemo(() => {
     const map = /* @__PURE__ */ new Map();
     data?.groups.forEach((group2) => {
@@ -1044,21 +959,21 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     false,
     {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1871,
+      lineNumber: 1760,
       columnNumber: 13
     }
   ) }, void 0, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1862,
+    lineNumber: 1751,
     columnNumber: 9
   }) : void 0, [dormantrows, busy, archiveAll, labels.archiving, labels.archiveall]);
   const liveregion = /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", role: "status", "aria-live": "polite", children: /* @__PURE__ */ jsxDEV("span", { children: announcement.text }, announcement.at, false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1890,
+    lineNumber: 1779,
     columnNumber: 13
   }) }, "live", false, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1889,
+    lineNumber: 1778,
     columnNumber: 9
   });
   if (failed !== null) {
@@ -1067,7 +982,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       /* @__PURE__ */ jsxDEV(
         RetryNotice,
         {
-          message: failed === "transport" ? labels.connectionlost : labels.loaderror,
+          message: failureText(labels, failed),
           retrying: false,
           config,
           onRetry: () => loadInventory(true)
@@ -1076,13 +991,13 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 1897,
+          lineNumber: 1786,
           columnNumber: 17
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1895,
+      lineNumber: 1784,
       columnNumber: 13
     });
   }
@@ -1094,16 +1009,16 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         attempts: String(reconnecting.attempts)
       }) : labels.loading }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1912,
+        lineNumber: 1801,
         columnNumber: 17
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1910,
+      lineNumber: 1799,
       columnNumber: 13
     });
   }
-  const searchlost = paged && searchfailed;
+  const searchlost = paged && searchfailed !== null;
   const grouped = paged ? hits === null && !searchlost : group === "category";
   const showindex = config.showindex && grouped && !narrow;
   let columns = 3;
@@ -1127,66 +1042,37 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
     liveregion,
     /* @__PURE__ */ jsxDEV(Heading, { className: "compass-explore-title compass-section-title", id: titleid, tabIndex: -1, children: labels.allcourses_title }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 1968,
+      lineNumber: 1857,
       columnNumber: 13
     }),
     /* @__PURE__ */ jsxDEV(
-      FilterLine,
+      ExploreBar,
       {
         config,
-        total: paged ? null : shown,
-        scopecells,
-        onScope: chooseScope,
-        star,
-        starcount: facets.star,
-        onStar: toggleStar,
-        hasfilters: fields.length > 0,
-        badge: Object.keys(selection).length,
-        panelopen,
-        onPanel: setPanelopen,
-        panel: (layer) => /* @__PURE__ */ jsxDEV(
-          FilterPanel,
-          {
-            id: layer.id,
-            hidden: !panelopen,
-            top: layer.top,
-            sheet: layer.sheet,
-            element: layer.element,
-            config,
-            filtered: scope !== "all" || star,
-            fields,
-            selection,
-            searching: query !== "",
-            facets,
-            shown: paged ? null : shown,
-            onSelect: chooseSelection,
-            onPreview: (field, value) => preview(value === null ? null : { field, value }),
-            onClear: clearFilters,
-            onShow: layer.onShow
-          },
-          void 0,
-          false,
-          {
-            fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-            lineNumber: 1987,
-            columnNumber: 21
-          }
-        ),
-        group,
-        onGroup: chooseGroup,
-        sort,
-        onSort: chooseSort,
         paged,
+        shown,
+        scopes,
+        scope,
+        star,
+        fields,
+        selection,
+        facets,
+        untyped,
+        group,
+        sort,
         view,
-        onView: chooseView,
         query,
-        onQuery: setQuery,
-        onErase: eraseQuery,
-        filters: linefilters,
-        onApply: applyCandidate,
-        courses: linecourses,
-        chips: linechips,
-        onRelease: (field) => chooseSelection(field, null),
+        searching,
+        courses: barcourses,
+        panelopen,
+        onCriteria: chooseCriteria,
+        onSelection: chooseSelection,
+        onGroup: chooseGroup,
+        onSort: chooseSort,
+        onView: chooseView,
+        onQuery: typeQuery,
+        onPanel: setPanelopen,
+        onClearFilters: clearFilters,
         onClearAll: clearChips,
         onPreview: preview
       },
@@ -1194,19 +1080,19 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
       false,
       {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 1974,
+        lineNumber: 1860,
         columnNumber: 13
       }
     ),
     details.failed && /* @__PURE__ */ jsxDEV(RetryNotice, { message: labels.progresserror, retrying: false, config, onRetry: details.retry }, void 0, false, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2025,
+      lineNumber: 1890,
       columnNumber: 17
     }),
     /* @__PURE__ */ jsxDEV("div", { className: "compass-explore-body", children: [
       showindex && /* @__PURE__ */ jsxDEV(CategoryIndex, { entries: indexentries, label: labels.categoryindex, onOpen: openGroup }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2029,
+        lineNumber: 1894,
         columnNumber: 21
       }),
       grouped && /* @__PURE__ */ jsxDEV("div", { className: "compass-groups flex-grow-1", children: data.groups.map((group2) => {
@@ -1251,19 +1137,19 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
           false,
           {
             fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-            lineNumber: 2047,
+            lineNumber: 1912,
             columnNumber: 33
           }
         );
       }) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2032,
+        lineNumber: 1897,
         columnNumber: 21
       }),
       !grouped && /* @__PURE__ */ jsxDEV("div", { className: "compass-flat flex-grow-1", children: searchlost ? /* @__PURE__ */ jsxDEV(
         RetryNotice,
         {
-          message: labels.connectionlost,
+          message: failureText(labels, searchfailed),
           retrying: searching,
           config,
           onRetry: () => setSearchgen((current) => current + 1),
@@ -1273,7 +1159,7 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2084,
+          lineNumber: 1949,
           columnNumber: 29
         }
       ) : /* @__PURE__ */ jsxDEV(
@@ -1299,17 +1185,17 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2092,
+          lineNumber: 1957,
           columnNumber: 29
         }
       ) }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2082,
+        lineNumber: 1947,
         columnNumber: 21
       })
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2027,
+      lineNumber: 1892,
       columnNumber: 13
     }),
     noresults && // The Design System's full empty state (empty-state.md, ADR-024): the icon, the sentence as its
@@ -1327,13 +1213,13 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2118,
+          lineNumber: 1983,
           columnNumber: 21
         }
       ),
       /* @__PURE__ */ jsxDEV("p", { className: "compass-noresults-title", children: labels.noresults }, void 0, false, {
         fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-        lineNumber: 2123,
+        lineNumber: 1988,
         columnNumber: 21
       }),
       !unfiltered && /* @__PURE__ */ jsxDEV(
@@ -1351,18 +1237,18 @@ const Explore = /* @__PURE__ */ __name(({ config, chip: pressedchip, reveal, sta
         false,
         {
           fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-          lineNumber: 2125,
+          lineNumber: 1990,
           columnNumber: 25
         }
       )
     ] }, void 0, true, {
       fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-      lineNumber: 2117,
+      lineNumber: 1982,
       columnNumber: 17
     })
   ] }, void 0, true, {
     fileName: "public/blocks/compass/js/esm/src/Explore.tsx",
-    lineNumber: 1965,
+    lineNumber: 1854,
     columnNumber: 9
   });
 }, "Explore");

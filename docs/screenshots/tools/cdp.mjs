@@ -15,14 +15,14 @@
 
 /**
  * A minimal Chrome DevTools Protocol client for the screenshot capture: no dependency beyond
- * Node 22+ (global WebSocket, fetch).
+ * Node, and Chrome driven over a pipe instead of a port.
  *
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -30,17 +30,29 @@ const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Conten
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The signals that end a script by default.
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
 /**
- * Launch a headless Chrome and connect to its browser target.
+ * Launch a headless Chrome on a throwaway profile and connect to its browser target.
+ *
+ * Chrome and its profile go with browser.close(), and with this process when it ends first: an
+ * uncaught error, process.exit() or one of SIGNALS. After a SIGKILL Chrome still ends by itself,
+ * because its pipe closes, and only the profile is left in the temporary directory.
  *
  * @returns {Promise<Browser>}
  */
 export const launch = async() => {
+    if (!existsSync(CHROME)) {
+        throw new Error(`No Chrome at ${CHROME}: install Google Chrome or set CHROME_BIN`);
+    }
     const profile = mkdtempSync(join(tmpdir(), 'compass-capture-'));
-    const port = 9300 + Math.floor(Math.random() * 500);
+    // A pipe and never a debugging port: when Docker publishes the port on 127.0.0.1, Chrome takes
+    // the same one on [::1] without an error, and http://localhost of that stack answers 404.
+    // Detached is a process group of its own: one signal then reaches Chrome and its helpers.
     const child = spawn(CHROME, [
         '--headless=new',
-        `--remote-debugging-port=${port}`,
+        '--remote-debugging-pipe',
         `--user-data-dir=${profile}`,
         '--no-first-run',
         '--no-default-browser-check',
@@ -50,72 +62,114 @@ export const launch = async() => {
         '--font-render-hinting=none',
         '--lang=en-GB',
         'about:blank',
-    ], {stdio: 'ignore'});
-    let version = null;
-    for (let i = 0; i < 100 && !version; i++) {
-        await sleep(100);
+    ], {detached: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
+
+    // Synchronous throughout: nothing asynchronous runs in an "exit" listener.
+    const discard = () => {
+        process.off('exit', discard);
+        SIGNALS.forEach((signal) => process.off(signal, onSignal));
         try {
-            version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+            process.kill(-child.pid, 'SIGKILL');
         } catch {
-            version = null;
+            // Chrome has ended already, or never started.
         }
-    }
-    if (!version) {
-        child.kill();
-        throw new Error('Chrome did not start');
-    }
-    const browser = new Browser(version.webSocketDebuggerUrl, async() => {
-        const exited = new Promise((resolve) => child.once('exit', resolve));
-        child.kill();
-        await exited;
-        // Chrome's helpers may still be flushing the profile: a leftover temp directory is harmless.
         try {
-            rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 200});
+            rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
         } catch {
             // Left for the OS to clean.
         }
-    });
-    await browser.open();
+    };
+    const onSignal = (signal) => {
+        discard();
+        // End as the signal would have ended the script, unless the script listens for it too.
+        if (process.listenerCount(signal) === 0) {
+            process.kill(process.pid, signal);
+        }
+    };
+    process.on('exit', discard);
+    SIGNALS.forEach((signal) => process.on(signal, onSignal));
+
+    const browser = new Browser(child.stdio[3], child.stdio[4], discard);
+    try {
+        await browser.send('Browser.getVersion', {}, undefined, 10000);
+    } catch (error) {
+        await browser.close();
+        throw new Error(`Chrome did not start: ${error.message}`);
+    }
     return browser;
 };
 
 /**
- * The browser connection: one socket, many flattened page sessions.
+ * The browser connection: one pair of pipes, many flattened page sessions. Each message, in both
+ * directions, is JSON followed by a NUL byte.
  */
 class Browser {
-    constructor(url, cleanup) {
-        this.url = url;
-        this.cleanup = cleanup;
+    constructor(input, output, discard) {
+        this.input = input;
+        this.discard = discard;
+        this.ended = false;
         this.id = 0;
         this.pending = new Map();
         this.listeners = new Set();
-    }
-
-    open() {
-        this.socket = new WebSocket(this.url);
-        this.socket.onmessage = (message) => {
-            const data = JSON.parse(message.data);
-            if (data.id && this.pending.has(data.id)) {
-                const {resolve, reject} = this.pending.get(data.id);
-                this.pending.delete(data.id);
-                if (data.error) {
-                    reject(new Error(`${data.error.message} ${data.error.data || ''}`));
-                } else {
-                    resolve(data.result);
-                }
-            } else if (data.method) {
-                this.listeners.forEach((listener) => listener(data));
+        // A message may span many chunks (a picture does), and a chunk may hold several messages.
+        let partial = [];
+        output.on('data', (chunk) => {
+            let start = 0;
+            for (let end = chunk.indexOf(0); end !== -1; end = chunk.indexOf(0, start)) {
+                partial.push(chunk.subarray(start, end));
+                const message = Buffer.concat(partial).toString();
+                partial = [];
+                start = end + 1;
+                this.receive(JSON.parse(message));
             }
-        };
-        return new Promise((resolve) => {
-            this.socket.onopen = resolve;
+            partial.push(chunk.subarray(start));
         });
+        output.on('close', () => {
+            this.ended = true;
+            this.pending.forEach(({reject}) => reject(new Error('Chrome has ended')));
+            this.pending.clear();
+        });
+        // A broken pipe is Chrome ending, which the listener above reports to whoever waits.
+        input.on('error', () => {});
+        output.on('error', () => {});
     }
 
-    send(method, params = {}, sessionId = undefined) {
+    receive(data) {
+        if (data.id && this.pending.has(data.id)) {
+            const {resolve, reject} = this.pending.get(data.id);
+            this.pending.delete(data.id);
+            if (data.error) {
+                reject(new Error(`${data.error.message} ${data.error.data || ''}`));
+            } else {
+                resolve(data.result);
+            }
+        } else if (data.method) {
+            this.listeners.forEach((listener) => listener(data));
+        }
+    }
+
+    send(method, params = {}, sessionId = undefined, timeout = 60000) {
+        if (this.ended) {
+            return Promise.reject(new Error(`${method}: Chrome has ended`));
+        }
         const id = ++this.id;
-        this.socket.send(JSON.stringify({id, method, params, sessionId}));
-        return new Promise((resolve, reject) => this.pending.set(id, {resolve, reject}));
+        this.input.write(`${JSON.stringify({id, method, params, sessionId})}\0`);
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                this.pending.delete(id);
+                reject(new Error(`${method}: no answer in ${timeout / 1000} s`));
+            }, timeout);
+            this.pending.set(id, {
+                resolve: (value) => {
+                    clearTimeout(timer);
+                    resolve(value);
+                },
+                reject: (error) => {
+                    clearTimeout(timer);
+                    reject(error);
+                },
+            });
+        });
     }
 
     async newPage() {
@@ -129,8 +183,7 @@ class Browser {
     }
 
     async close() {
-        this.socket.close();
-        await this.cleanup();
+        this.discard();
     }
 }
 

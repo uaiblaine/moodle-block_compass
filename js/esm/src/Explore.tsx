@@ -30,7 +30,7 @@
  * viewport. Neither knows about the mode, because a row is a row however it arrived.
  *
  * The section is scrolled into view and given the keyboard on every press that opens or
- * re-aims it; the filter line (FilterLine.tsx, ADR-015) starts as the viewer left it and is
+ * re-aims it; the filter bar (ExploreBar.tsx, ADR-015, ADR-031) starts as the viewer left it and is
  * remembered in one preference the shell validates; the course star toggles here too, patching
  * the row and refreshing tier 1, and a star toggled in tier 1 patches the row here; pointing at a
  * filter lights the rows it would keep (preview()); and every failure has a way back.
@@ -42,14 +42,11 @@
 
 import {memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {RefObject} from 'react';
-import FilterLine from './FilterLine';
-import type {Candidate, LineChip, LineCourse, LineFilter} from './FilterLine';
-import FilterPanel from './FilterPanel';
-import type {Facets} from './FilterPanel';
+import ExploreBar, {searchFloor} from './ExploreBar';
+import type {BarCourse, Candidate, Facets} from './ExploreBar';
 import Group from './Group';
 import RetryNotice from './RetryNotice';
 import RowList from './RowList';
-import type {ScopeCell} from './ScopeGroup';
 import {
     holdsWords, normalise, passesChip, passesCriteria, passesPairs, passesSelection, passesStar, wordsOf,
 } from './filter';
@@ -57,21 +54,21 @@ import type {Criteria, RowFacts, Selection} from './filter';
 import {sectionTag} from './heading';
 import {markup} from './markup';
 import {confirmAction, notify} from './notify';
-import {fill, fillCount, fillObject} from './str';
+import {failureText, fill, fillCount, fillObject} from './str';
 import {
-    getInventory, getInventoryRows, isTransportFailure, searchInventory, setArchived, setExplorePreference, setFavourite,
+    failureOf, getInventory, getInventoryRows, searchInventory, setArchived, setExplorePreference, setFavourite,
     setViewPreference,
 } from './repository';
 import {useRowDetails} from './rowdetails';
 import {rowUrl} from './rowlink';
 import {GROUP_ARCHIVED, GROUP_DORMANT, GROUP_INVISIBLE} from './types';
 import type {
-    BlockConfig, ExploreState, FilterField, FilterParam, Inventory, InventoryRow, KeptToolbar, Reconnecting, RowKind,
+    BlockConfig, ExploreState, Failure, FilterField, FilterParam, Inventory, InventoryRow, KeptToolbar, Reconnecting, RowKind,
     SearchRow, StarChange,
 } from './types';
 
 /**
- * The scope's cells, in the order the line draws them: explore::CHIPS without favourites, which is
+ * The scope's cells, in the order the bar draws them: explore::CHIPS without favourites, which is
  * the star (ADR-015 decision 1); the pending one only when the feature is on, the programs one only when
  * the viewer has a course in a program (the payload's programs flag).
  */
@@ -107,9 +104,6 @@ type ExploreProps = {
     announce: (text: string) => void,
     onChanged: () => Promise<void>,
 };
-
-/** Why the inventory could not be loaded: the network dropped, or the server answered with an error. */
-type Failure = 'transport' | 'server';
 
 /**
  * The remembered field selection as a map, whatever shape it arrived in.
@@ -232,10 +226,11 @@ type PageState = {
     hasmore: boolean,
     loaded: boolean,
     loading: boolean,
-    failed: boolean,
+    // Why its last page failed, null when it did not.
+    failed: Failure | null,
 };
 
-const EMPTY_PAGE: PageState = {rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: false};
+const EMPTY_PAGE: PageState = {rows: [], after: 0, hasmore: false, loaded: false, loading: false, failed: null};
 
 /**
  * The one empty row list: a group or the flat list handed a new [] on every render would render again
@@ -477,8 +472,9 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     // answer the client holds and a reload's answer is the same list in the same language. Null until then.
     const [kinds, setKinds] = useState<RowKind[] | null>(null);
     const [failed, setFailed] = useState<Failure | null>(null);
-    // The last answer of paged mode's search was a failure, and a search is out: the notice's two states.
-    const [searchfailed, setSearchfailed] = useState(false);
+    // Why the last answer of paged mode's search was a failure, if it was, and whether a search is out: the
+    // notice's two states.
+    const [searchfailed, setSearchfailed] = useState<Failure | null>(null);
     const [searching, setSearching] = useState(false);
     const [query, setQuery] = useState('');
     const [applied, setApplied] = useState('');
@@ -611,7 +607,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             }
         } catch (e) {
             if (loadseq.current === mine) {
-                setFailed(isTransportFailure(e) ? 'transport' : 'server');
+                setFailed(failureOf(e));
             }
         }
     }, [announce, labels.pagednote]);
@@ -694,7 +690,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     hasmore: page.hasmore,
                     loaded: true,
                     loading: false,
-                    failed: false,
+                    failed: null,
                 },
             }));
             // Where the page starts, so the keyboard can be put on its first row when the
@@ -705,7 +701,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                 // The group shows the way back inside itself.
                 setPages((current) => ({
                     ...current,
-                    [id]: {...(current[id] || EMPTY_PAGE), loading: false, failed: true},
+                    [id]: {...(current[id] || EMPTY_PAGE), loading: false, failed: failureOf(e)},
                 }));
             }
         }
@@ -795,7 +791,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         searchseq.current = mine;
         if (normalised.length < SEARCH_MIN_LENGTH) {
             setHits(null);
-            setSearchfailed(false);
+            setSearchfailed(null);
             setSearching(false);
             announce(normalised === '' ? labels.filterupdated || '' : fill(labels.searchtooshort, String(SEARCH_MIN_LENGTH)));
 
@@ -809,7 +805,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     return;
                 }
                 setHits({rows: answer.rows, truncated: answer.truncated});
-                setSearchfailed(false);
+                setSearchfailed(null);
                 setSearching(false);
                 const kept = answer.rows.filter((row) => keptBy(narrowing.current.scope, narrowing.current.star, row));
                 const shown = fillCount(labels, 'resultsshown', kept.length);
@@ -821,7 +817,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     // The notice takes the hits' place, with the way back. An older search's hits answer
                     // another query: they are neither drawn under it nor offered as suggestions.
                     setHits(null);
-                    setSearchfailed(true);
+                    setSearchfailed(failureOf(e));
                     setSearching(false);
                 }
             }
@@ -1035,21 +1031,6 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     }, [scope, star, paged, resetGroups]);
 
     /**
-     * Check one scope cell; the star stays as it is.
-     *
-     * @param {string} value all, new, pending or scheduled.
-     * @returns {void}
-     */
-    const chooseScope = useCallback((value: string): void => chooseCriteria(value, star), [chooseCriteria, star]);
-
-    /**
-     * Press or release the star; the scope stays as it is.
-     *
-     * @returns {void}
-     */
-    const toggleStar = useCallback((): void => chooseCriteria(scope, !star), [chooseCriteria, scope, star]);
-
-    /**
      * Press what a link that opens tier 3 implies (Block's CHIP_OF_KIND, the chips of before ADR-015):
      * favourites presses the star on the All scope; any other checks that scope and releases the star,
      * because the link means "show me these".
@@ -1067,29 +1048,16 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     }, [chooseCriteria, config.pendingenabled]);
 
     /**
-     * Press or release one custom-field chip, and in paged mode refetch with the new selection.
+     * Change the course fields' selection, and in paged mode refetch with the new one.
      *
-     * @param {string} field The field's key.
-     * @param {number|null} value The value key pressed, or null to release the group.
+     * @param {object} next Field key => value key, one value per field.
      * @returns {void}
      */
-    const chooseSelection = useCallback((field: string, value: number | null): void => {
-        setSelection((current) => {
-            if ((current[field] ?? null) === value) {
-                return current;
-            }
-            const next = {...current};
-            if (value === null) {
-                delete next[field];
-            } else {
-                next[field] = value;
-            }
-            if (paged) {
-                resetGroups();
-            }
-
-            return next;
-        });
+    const chooseSelection = useCallback((next: Selection): void => {
+        setSelection(next);
+        if (paged) {
+            resetGroups();
+        }
     }, [paged, resetGroups]);
 
     /**
@@ -1102,6 +1070,14 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         setQuery('');
         setApplied('');
     }, []);
+
+    /**
+     * Take what is typed, or the empty text the eraser, the search's chip and a chosen suggestion leave.
+     *
+     * @param {string} text The text.
+     * @returns {void}
+     */
+    const typeQuery = useCallback((text: string): void => (text === '' ? eraseQuery() : setQuery(text)), [eraseQuery]);
 
     /**
      * Release every filter at once (the panel's Clear filters): the scope back to All, the star
@@ -1124,22 +1100,22 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     }, [scope, star, selection, paged, resetGroups]);
 
     /**
-     * Release what the chips under the line stand for (Clear all): every field value and the search.
-     * The scope and the star are on the line and have no chip.
+     * Release what the chips under the bar stand for (Clear all): the star, every field value and the search.
+     * The scope is on the bar and has no chip.
      *
      * @returns {void}
      */
     const clearChips = useCallback((): void => {
-        const changed = Object.keys(selection).length > 0;
+        const changed = star || Object.keys(selection).length > 0;
+        setStar(false);
         setSelection({});
-        setQuery('');
-        setApplied('');
+        eraseQuery();
         if (changed && paged) {
             resetGroups();
         }
-    }, [selection, paged, resetGroups]);
+    }, [star, selection, paged, resetGroups, eraseQuery]);
 
-    // The scope a heading link opened on may be one the line does not draw - pending, with the
+    // The scope a heading link opened on may be one the bar does not draw - pending, with the
     // feature off - and then it means All. Programs is drawn only for a viewer the payload says has a
     // course in a program.
     const programs = !!data?.programs;
@@ -1149,7 +1125,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
     );
 
     // A remembered Programs scope outlives the viewer's programs: once a payload says they have none, the
-    // line no longer draws the cell, so the scope falls back to All instead of keeping an empty list.
+    // bar no longer draws the cell, so the scope falls back to All instead of keeping an empty list.
     useEffect(() => {
         if (data !== null && !programs && scope === 'programs') {
             chooseCriteria('all', star);
@@ -1254,7 +1230,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
     /**
      * Change the grouping (ADR-025). Paged mode is always grouped, its rows coming a page of one group at a
-     * time (ADR-004): there the choice is not offered (OrganiseMenu draws No grouping disabled) and the stored
+     * time (ADR-004): there the choice is not offered (the bar draws No grouping off) and the stored
      * one is kept, so the list drawn whole again is the one the viewer chose.
      *
      * @param {string} value category or none.
@@ -1447,7 +1423,9 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
      * @returns {void}
      */
     const leaveSearch = useCallback((): void => {
-        const selectors = ['.compass-flat .compass-row-link', '.compass-search-input', '.compass-line-searchopen'];
+        // The search's button and its open field have one name.
+        const search = `.compass-explore-filters [aria-label="${CSS.escape(labels.searchcourses)}"]`;
+        const selectors = ['.compass-flat .compass-row-link', search];
         /**
          * Focus the first of them that takes it.
          *
@@ -1462,7 +1440,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                 }
             }
         };
-    }, []);
+    }, [labels.searchcourses]);
 
     /**
      * Archive one course or bring it back, then look again.
@@ -1659,75 +1637,11 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
         preview(null);
     }, [preview, term, group, sort, view]);
 
-    // The scope's cells: counted in full mode, a zero one not drawn unless it is the checked one; All
-    // always drawn, because it is the release.
-    const scopelabels: Record<string, string> = {
-        all: labels.chip_all,
-        "new": labels.chip_new,
-        pending: labels.chip_pending,
-        scheduled: labels.chip_scheduled,
-        programs: labels.chip_programs,
-    };
-    const scopecells: ScopeCell[] = scopes.map((key) => {
-        const count = facets.status === null ? null : facets.status[key] ?? 0;
-
-        return {
-            key,
-            label: scopelabels[key],
-            count,
-            checked: scope === key,
-            drawn: key === 'all' || scope === key || count === null || count > 0,
-        };
-    });
-
-    // What the suggestions may offer: every scope value, the star and every field value not in force,
-    // with the count each would give without the typed text (full mode), none that would keep nothing.
-    const linefilters = useMemo((): LineFilter[] => {
-        const offer: LineFilter[] = [];
-        /**
-         * Whether a filter would keep anything: unknown counts (paged mode) are offered.
-         *
-         * @param {number|null} count Its count, or null.
-         * @returns {boolean} Whether to offer it.
-         */
-        const live = (count: number | null): boolean => count === null || count > 0;
-        scopes.forEach((key) => {
-            const count = untyped.status === null ? null : untyped.status[key] ?? 0;
-            if (key !== scope && live(count)) {
-                offer.push({
-                    key: `scope-${key}`, label: scopelabels[key], group: labels.status, count,
-                    candidate: {scope: key},
-                });
-            }
-        });
-        if (config.favouritesenabled && !star && live(untyped.star)) {
-            offer.push({
-                key: 'star', label: labels.chip_favourites, group: '', count: untyped.star,
-                candidate: {star: true},
-            });
-        }
-        fields.forEach((field) => {
-            const counts = untyped.fields?.get(field.key) ?? null;
-            field.values.forEach((value) => {
-                const count = counts === null ? null : counts.get(value.key) ?? 0;
-                if (selection[field.key] !== value.key && live(count)) {
-                    offer.push({
-                        key: `cf-${field.key}-${value.key}`, label: value.label, group: field.label, count,
-                        candidate: {field: field.key, value: value.key},
-                    });
-                }
-            });
-        });
-
-        return offer;
-        // The labels follow from the shell's config, which never changes.
-    }, [scope, scopes, star, fields, selection, untyped, config]);
-
     // The courses the suggestions may offer: in full mode the rows held that the criteria keep and
     // whose names match what is typed; in paged mode the last search's hits. From the deferred copy of
     // the box, so a keystroke commits before this filter runs over every row.
-    const linecourses = useMemo((): LineCourse[] => {
-        if (normalise(typed).length < SEARCH_MIN_LENGTH) {
+    const barcourses = useMemo((): BarCourse[] => {
+        if (normalise(typed).length < searchFloor(paged)) {
             return [];
         }
         const typedwords = wordsOf(typed);
@@ -1737,31 +1651,6 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
         return rows.slice(0, 50).map((row) => ({id: row.id, name: row.name, url: rowUrl(row, scope)}));
     }, [typed, paged, keptHits, visible, normalised, scope]);
-
-    // The chips under the line: one per field value in force.
-    const linechips = useMemo((): LineChip[] => fields.flatMap((field) => {
-        const value = field.values.find((candidate) => candidate.key === selection[field.key]);
-        if (!value) {
-            return [];
-        }
-        const title = fillObject(labels.line_chip, {field: field.label, value: value.label});
-
-        return [{key: `cf-${field.key}`, label: value.label, title, field: field.key}];
-    }), [fields, selection, labels.line_chip]);
-
-    /**
-     * Apply what a suggestion names: its scope, the star, or its field value, the rest kept.
-     *
-     * @param {object} candidate The suggestion's criteria.
-     * @returns {void}
-     */
-    const applyCandidate = (candidate: Candidate): void => {
-        if (candidate.field !== undefined && candidate.value !== undefined) {
-            chooseSelection(candidate.field, candidate.value);
-        } else {
-            chooseCriteria(candidate.scope ?? scope, candidate.star ?? star);
-        }
-    };
 
     /**
      * Every group's visible rows and the count its summary shows, by group id.
@@ -1895,7 +1784,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             <section className="compass-explore" ref={section} tabIndex={-1}>
                 {liveregion}
                 <RetryNotice
-                    message={failed === 'transport' ? labels.connectionlost : labels.loaderror}
+                    message={failureText(labels, failed)}
                     retrying={false}
                     config={config}
                     onRetry={() => loadInventory(true)}
@@ -1923,7 +1812,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
 
     // A failed search stands in the hits' place: neither the groups, as if nothing had been typed, nor rows of
     // another query, nor "No course matches" (ADR-010). Full mode searches in the browser and cannot fail.
-    const searchlost = paged && searchfailed;
+    const searchlost = paged && searchfailed !== null;
     const grouped = paged ? hits === null && !searchlost : group === 'category';
     const showindex = config.showindex && grouped && !narrow;
     // The cards grid's column count: three without the index, two with it, one while the
@@ -1968,56 +1857,32 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
             <Heading className="compass-explore-title compass-section-title" id={titleid} tabIndex={-1}>
                 {labels.allcourses_title}
             </Heading>
-            {/* The filter bar (ADR-015, ADR-023): the scope, the result count, the star, Filters, Organise,
-                View and the search, folded on its own width, with the chips of the filters in force under it.
-                Paged mode shows no result count: it holds no total for what the criteria keep (ADR-004). */}
-            <FilterLine
+            <ExploreBar
                 config={config}
-                total={paged ? null : shown}
-                scopecells={scopecells}
-                onScope={chooseScope}
-                star={star}
-                starcount={facets.star}
-                onStar={toggleStar}
-                hasfilters={fields.length > 0}
-                badge={Object.keys(selection).length}
-                panelopen={panelopen}
-                onPanel={setPanelopen}
-                panel={(layer) => (
-                    <FilterPanel
-                        id={layer.id}
-                        hidden={!panelopen}
-                        top={layer.top}
-                        sheet={layer.sheet}
-                        element={layer.element}
-                        config={config}
-                        filtered={scope !== 'all' || star}
-                        fields={fields}
-                        selection={selection}
-                        searching={query !== ''}
-                        facets={facets}
-                        shown={paged ? null : shown}
-                        onSelect={chooseSelection}
-                        onPreview={(field, value) => preview(value === null ? null : {field, value})}
-                        onClear={clearFilters}
-                        onShow={layer.onShow}
-                    />
-                )}
-                group={group}
-                onGroup={chooseGroup}
-                sort={sort}
-                onSort={chooseSort}
                 paged={paged}
+                shown={shown}
+                scopes={scopes}
+                scope={scope}
+                star={star}
+                fields={fields}
+                selection={selection}
+                facets={facets}
+                untyped={untyped}
+                group={group}
+                sort={sort}
                 view={view}
-                onView={chooseView}
                 query={query}
-                onQuery={setQuery}
-                onErase={eraseQuery}
-                filters={linefilters}
-                onApply={applyCandidate}
-                courses={linecourses}
-                chips={linechips}
-                onRelease={(field) => chooseSelection(field, null)}
+                searching={searching}
+                courses={barcourses}
+                panelopen={panelopen}
+                onCriteria={chooseCriteria}
+                onSelection={chooseSelection}
+                onGroup={chooseGroup}
+                onSort={chooseSort}
+                onView={chooseView}
+                onQuery={typeQuery}
+                onPanel={setPanelopen}
+                onClearFilters={clearFilters}
                 onClearAll={clearChips}
                 onPreview={preview}
             />
@@ -2082,7 +1947,7 @@ const Explore = ({config, chip: pressedchip, reveal, starred, reconnecting, kept
                     <div className="compass-flat flex-grow-1">
                         {searchlost ? (
                             <RetryNotice
-                                message={labels.connectionlost}
+                                message={failureText(labels, searchfailed)}
                                 retrying={searching}
                                 config={config}
                                 onRetry={() => setSearchgen((current) => current + 1)}

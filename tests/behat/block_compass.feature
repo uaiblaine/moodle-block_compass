@@ -137,7 +137,7 @@ Feature: The Compass block puts the courses that need attention first
     And I should see "Cat B" in the "Compass" "block"
     And I should see "Course 2" in the "Compass" "block"
     # The filter panel starts closed (ADR-015 decision 5) and Filters opens it - in the Dashboard's
-    # drawer, at the bar's narrow step, as a bottom sheet. Its radio groups and their options are then
+    # drawer, at the bar's narrow step, under the controls: the sheet is for a narrow screen (ADR-031). Its radio groups and their options are then
     # on screen - all but the option nobody's course carries: an option that would show nothing is not
     # drawn (ADR-024). Hybrid is the third option of the field and no course has it.
     When I click on "Filters" "button" in the "Compass" "block"
@@ -158,8 +158,9 @@ Feature: The Compass block puts the courses that need attention first
     When I click on "Clear filters" "button" in the "Compass" "block"
     Then I should see "5 courses shown" in the "Compass" "block"
     # The search is an icon at every width (ADR-023): its button opens the field in place.
+    # The field is named by aria-label, which "I set the field" does not look at.
     When I click on "Search my courses" "button" in the "Compass" "block"
-    And I set the field "Search my courses" to "Course 4"
+    And I set the field with xpath "//div[contains(@class, 'compass-explore-filters')]//input[@type='search' and @aria-label='Search my courses']" to "Course 4"
     # The count settles the race before the negative assertion runs: searching is debounced,
     # and "should not see" fails the instant it finds the text rather than waiting for it to
     # go. The live region says how many rows survived the filter, so waiting for it is waiting
@@ -242,14 +243,14 @@ Feature: The Compass block puts the courses that need attention first
     # group's: a query nothing archived matches empties the group, and clearing it brings the
     # row back. The search button opens the field first (ADR-023).
     When I click on "Search my courses" "button" in the "Compass" "block"
-    And I set the field "Search my courses" to "zzz"
+    And I set the field with xpath "//div[contains(@class, 'compass-explore-filters')]//input[@type='search' and @aria-label='Search my courses']" to "zzz"
     Then I should see "0 courses" in the "//details[contains(@class, 'compass-group')][.//span[contains(@class, 'compass-group-name') and text()='Archived']]" "xpath_element"
     # And a query the archived course does match keeps it: the name map the matcher reads must
     # know the archive's rows too, or they would match nothing whatever their name.
-    When I set the field "Search my courses" to "Course 2"
+    When I set the field with xpath "//div[contains(@class, 'compass-explore-filters')]//input[@type='search' and @aria-label='Search my courses']" to "Course 2"
     Then I should see "1 course" in the "//details[contains(@class, 'compass-group')][.//span[contains(@class, 'compass-group-name') and text()='Archived']]" "xpath_element"
     And I should see "Course 2" in the "//details[contains(@class, 'compass-group')][.//span[contains(@class, 'compass-group-name') and text()='Archived']]" "xpath_element"
-    When I set the field "Search my courses" to ""
+    When I set the field with xpath "//div[contains(@class, 'compass-explore-filters')]//input[@type='search' and @aria-label='Search my courses']" to ""
     # Clearing the search puts the groups above back the way they were, 150 ms later, and the
     # page shifts under the next click: the button is located, the groups reopen, and the click
     # lands on a course link that has moved into its place. The announced count changes only

@@ -70,7 +70,7 @@ final class design_system_rules_test extends basic_testcase {
     ];
 
     /** @var array The classes of the buttons that are core's now: their look is the theme's. */
-    private const CORE_BUTTONS = ['compass-cal-todaybtn', 'compass-news-hide', 'compass-news-see', 'compass-clear', 'compass-show'];
+    private const CORE_BUTTONS = ['compass-cal-todaybtn', 'compass-news-hide', 'compass-news-see'];
 
     /**
      * One client source, whole.
@@ -108,7 +108,12 @@ final class design_system_rules_test extends basic_testcase {
      * @return array A list of [selector list, declaration body], whitespace collapsed in both.
      */
     private function rules(): array {
-        $css = preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css'));
+        // The family's bar at the end of the sheet is a generated copy, judged where it is written (local_dimensionskit).
+        $css = preg_replace(
+            ['#/\* mdl kit: start\..*?/\* mdl kit: end\. \*/#s', '#/\*.*?\*/#s'],
+            '',
+            (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css')
+        );
         preg_match_all('/([^{}]+)\{([^{}]*)\}/s', $css, $matches, PREG_SET_ORDER);
         $rules = [];
         foreach ($matches as $match) {
@@ -221,7 +226,7 @@ final class design_system_rules_test extends basic_testcase {
      * rest, the surface with its paired text, so the panel's tinted corner does not show through it; hovered and
      * pressed it is Bootstrap's own pair.
      *
-     * Changes that must make it fail: rounded-pill back on Clear filters or Show; Today, the close or See back
+     * Changes that must make it fail: Today, the close or See back
      * on a class of the block's own; a radius, a colour or a background set on one of them again; the dark rule
      * that lights the outline buttons' text reaching a disabled one; the close's resting ground off the surface,
      * or reaching its hover or pressed state.
@@ -229,10 +234,6 @@ final class design_system_rules_test extends basic_testcase {
      * @return void
      */
     public function test_the_action_buttons_are_cores_without_a_pill(): void {
-        $panel = $this->source('FilterPanel.tsx');
-        $this->assertStringContainsString("? 'btn btn-sm btn-outline-secondary compass-clear disabled'", $panel);
-        $this->assertStringContainsString(": 'btn btn-sm btn-outline-secondary compass-clear'}", $panel);
-        $this->assertStringContainsString('className="btn btn-sm btn-primary compass-show"', $panel);
         $this->assertStringContainsString(
             'className="btn btn-outline-secondary compass-cal-todaybtn"',
             $this->source('CalendarStrip.tsx')
@@ -361,7 +362,7 @@ final class design_system_rules_test extends basic_testcase {
     /**
      * A count beside what it counts is the quiet counter: text only, never a box (counter.md).
      *
-     * The open-courses panel's group count and a filter option's count: 0.75rem / 600, the muted ink, tabular
+     * The open-courses panel's group count: 0.75rem / 600, the muted ink, tabular
      * figures, and no fill, no box and no radius.
      *
      * Changes that must make it fail: a count drawn as a box again (a fill, a height or a radius), or off the
@@ -370,7 +371,7 @@ final class design_system_rules_test extends basic_testcase {
      * @return void
      */
     public function test_a_count_beside_what_it_counts_is_quiet_text(): void {
-        foreach (['.block_compass .compass-news-count', '.block_compass .compass-fpanel-count'] as $selector) {
+        foreach (['.block_compass .compass-news-count'] as $selector) {
             $body = $this->named($selector);
             $this->assertStringContainsString('color: var(--block_compass-muted);', $body, $selector);
             $this->assertStringContainsString('font-size: 0.75rem;', $body, $selector);
@@ -422,7 +423,7 @@ final class design_system_rules_test extends basic_testcase {
                 $this->assertSame('2px', $offset[1], "{$list}: an inset ring outside a clipping container");
             }
         }
-        $this->assertGreaterThanOrEqual(10, $rings, 'vacuity: fewer than ten token rings were read');
+        $this->assertGreaterThanOrEqual(5, $rings, 'vacuity: fewer than five token rings were read');
         $this->assertGreaterThanOrEqual(3, $cards, 'vacuity: the card surface\'s rings were not read');
     }
 
@@ -438,156 +439,6 @@ final class design_system_rules_test extends basic_testcase {
         foreach ($declarations as $declaration) {
             $this->assertStringContainsString($declaration, $body, "{$what}: {$declaration}");
         }
-    }
-
-    /**
-     * The Organise and View menus are one element, the Design System's menu, on the floating layers' scales.
-     *
-     * menu.md: min-width 220 px, padding 4 px, radius md, the medium elevation, z 20; a heading 0.75rem / 600 in the
-     * muted ink; an item a 32 px row at radius xs, 0.875rem, its icon before its word and the chosen one's tick after
-     * it. The floating layers share the line, the surface and the elevation; the filter panel's radius is lg, the
-     * menus' and the suggestions' md (panel-popover-sheet.md). Both buttons draw LineMenu, so the two menus cannot
-     * drift apart, and the Organise menu holds items, never a row of pills.
-     *
-     * Changes that must make it fail: a menu back on radius 0.75rem or its old 0.75rem padding, a layer's shadow back
-     * on a literal, the item's measures moved, Organise drawing its own menu again.
-     *
-     * @return void
-     */
-    public function test_the_two_menus_are_the_design_systems_menu(): void {
-        $this->holds($this->rule('.block_compass .compass-line-layer'), [
-            'z-index: 20;', 'border: 1px solid var(--block_compass-line);', 'border-radius: var(--block_compass-radius-lg);',
-            'background: var(--block_compass-surface);', 'color: var(--block_compass-ink);',
-            'box-shadow: var(--block_compass-elevation-md);',
-        ], 'the floating layer');
-        $this->holds($this->rule('.block_compass .compass-line-menu:not([hidden])'), [
-            'min-width: 13.75rem;', 'padding: 0.25rem;', 'border-radius: var(--block_compass-radius-md);',
-        ], 'the menu');
-        $this->holds($this->rule('.block_compass .compass-line-menulabel'), [
-            'padding: 0.375rem 0.5rem 0.125rem;', 'color: var(--block_compass-muted);', 'font-size: 0.75rem;',
-            'font-weight: 600;',
-        ], 'the menu\'s heading');
-        $this->holds($this->rule('.block_compass .compass-line-menuitem'), [
-            'gap: 0.5rem;', 'min-height: 2rem;', 'padding: 0.25rem 0.5rem;', 'border-radius: var(--block_compass-radius-xs);',
-            'font-size: 0.875rem;',
-        ], 'a menu item');
-        $this->holds($this->rule('.block_compass .compass-line-tick'), [
-            'margin-inline-start: auto;', 'color: var(--block_compass-brand-ink);',
-        ], 'the tick');
-
-        foreach (['OrganiseMenu.tsx', 'ViewToggle.tsx'] as $name) {
-            $source = $this->source($name);
-            $this->assertStringContainsString("import LineMenu from './LineMenu';", $source, $name);
-            $this->assertDoesNotMatchRegularExpression('/\srole="menu"\n/', $source, "{$name} draws a menu of its own");
-            $this->assertStringNotContainsString('Platter', $source, $name);
-        }
-        $this->assertFileDoesNotExist(dirname(__DIR__, 2) . '/js/esm/src/Platter.tsx', 'the Platter is back');
-    }
-
-    /**
-     * The filter panel's groups are labelled radio groups of options, at the Design System's measures.
-     *
-     * filter-panel.md and the contract's section 4: every group of Compass holds one value, so it is a radiogroup
-     * named by its label, its options role="radio" with aria-checked and one tab stop (the chosen option, or the
-     * first), the arrow keys moving the focus and the choice; a press on the chosen option releases the group, which
-     * has no neutral option. A group's label sits on a line of its own above its options at every width, 6 px over
-     * them (filter-panel.md, "above, the prototype"), never beside them at a wide step. An option is a 28 px rounded
-     * rectangle on the control line, 0.8125rem / 500, the chosen one in the brand tone; the panel at least 300 px wide,
-     * 12 px of padding; the sheet radius xl on its top corners, at most 80 % of the screen, the large elevation; the
-     * foot under a hairline. No pill is left.
-     *
-     * Changes that must make it fail: a group back to a role="group" of aria-pressed toggles, the roving tab stop or
-     * the arrow keys' choice dropped, a press on the chosen option no longer releasing it, the keyboard left on the
-     * body when the released option counts nothing and goes, an option back on a pill
-     * or off its height, the chosen option off the brand tone, the sheet back on a 1rem corner or off its elevation,
-     * the foot's hairline dropped, a group's label back beside its options, or beside them at one step only.
-     *
-     * @return void
-     */
-    public function test_the_filter_panel_is_labelled_radio_groups(): void {
-        $panel = $this->source('FilterPanel.tsx');
-        $this->assertStringContainsString(
-            '<div className="compass-fpanel-opts" role="radiogroup" aria-labelledby={labelid} onKeyDown={keydown}>',
-            $panel
-        );
-        $this->assertStringContainsString('<span className="compass-fpanel-head" id={labelid}>{field.label}</span>', $panel);
-        $option = $this->slice($panel, 'className="compass-fpanel-opt"', 'onClick=');
-        $this->assertStringContainsString('aria-checked={option.checked}', $option);
-        $this->assertStringContainsString('tabIndex={option.value === stop ? 0 : -1}', $option);
-        $this->assertMatchesRegularExpression('/role="radio"\s+className="compass-fpanel-opt"/', $panel);
-        $this->assertStringNotContainsString('aria-pressed', $panel, 'an option is a pressed toggle again');
-        $this->assertMatchesRegularExpression(
-            '/released\.current = value === null;.*?useLayoutEffect\(\(\) => \{\s*if \(!released\.current\) \{.*?'
-                . 'panel\.contains\(document\.activeElement\).*?\[role="radio"\]\[tabindex="0"\].*?\.compass-clear.*?'
-                . 'next\?\.focus\(/s',
-            $panel,
-            'a released option that is no longer drawn leaves the keyboard on the body'
-        );
-        $this->assertStringContainsString('onSelect={select}', $panel, 'the groups do not report their releases');
-        $this->assertStringContainsString(
-            'const stop = (options.find((option) => option.checked) ?? options[0]).value;',
-            $panel
-        );
-        $keys = $this->slice($panel, 'const keydown = ', "\n    };\n");
-        foreach (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'] as $key) {
-            $this->assertStringContainsString("'{$key}'", $keys);
-        }
-        $this->assertStringContainsString('onSelect(field.key, Number(radios[next].dataset.value));', $keys);
-        $this->assertStringContainsString('onSelect(field.key, option.checked ? null : option.value);', $panel);
-
-        $this->holds($this->rule('.block_compass .compass-fpanel:not([hidden])'), [
-            '--block_compass-fpanel-min: min(18.75rem, 100%);', 'min-width: var(--block_compass-fpanel-min);',
-            'gap: 0.75rem;', 'padding: 0.75rem;',
-        ], 'the panel');
-        $this->holds($this->rule('.block_compass .compass-fpanel.compass-fpanel-sheet:not([hidden])'), [
-            'position: fixed;', 'z-index: 1050;', 'max-height: 80vh;',
-            'border-radius: var(--block_compass-radius-xl) var(--block_compass-radius-xl) 0 0;',
-            'box-shadow: var(--block_compass-elevation-lg);',
-        ], 'the sheet');
-        $this->holds($this->rule('.block_compass .compass-fpanel-opt'), [
-            'gap: 0.375rem;', 'height: 1.75rem;', 'padding: 0 0.5rem;', 'border: 1px solid var(--block_compass-control-line);',
-            'border-radius: var(--block_compass-radius-sm);', 'background: var(--block_compass-surface);',
-            'color: var(--block_compass-ink);', 'font-size: 0.8125rem;', 'font-weight: 500;',
-        ], 'an option');
-        $this->holds($this->rule('.block_compass .compass-fpanel-opt[aria-checked="true"]'), [
-            'border-color: var(--block_compass-brand-edge);', 'background: var(--block_compass-brand-tint);',
-            'color: var(--block_compass-brand-ink);',
-        ], 'the chosen option');
-        $this->holds($this->rule('.block_compass .compass-fpanel-opts'), ['flex-wrap: wrap;', 'gap: 0.375rem;'], 'the options');
-        // The label above its options at every width: the group is a column in its one rule, no step class reshapes it,
-        // and the label comes first in the markup.
-        $this->holds($this->rule('.block_compass .compass-fpanel-group'), [
-            'flex-direction: column;', 'align-items: flex-start;', 'gap: 0.375rem;',
-        ], 'a group, its label above its options');
-        $this->holds($this->rule('.block_compass .compass-fpanel-head'), [
-            'color: var(--block_compass-muted);', 'font-size: 0.75rem;', 'font-weight: 600;',
-        ], 'a group\'s label');
-        $groups = 0;
-        foreach ($this->rules() as [$list]) {
-            if (preg_match('/\.compass-fpanel-group(?![\w-])/', $list)) {
-                $groups++;
-            }
-        }
-        $this->assertSame(1, $groups, 'a second rule reshapes a group at one step: the label would go beside its options');
-        $this->assertStringNotContainsString('compass-fpanel-stacked', $panel, 'the panel is drawn two ways again');
-        $this->assertStringNotContainsString('stacked', $this->source('FilterLine.tsx'), 'the line tells the panel its step');
-        $this->assertMatchesRegularExpression(
-            '/<div className="compass-fpanel-group">\s*<span className="compass-fpanel-head"[^>]*>\{field\.label\}<\/span>\s*'
-                . '<div className="compass-fpanel-opts"/',
-            $panel,
-            'a group\'s label is not the first thing in it'
-        );
-        $this->holds($this->rule('.block_compass .compass-fpanel-foot'), [
-            'justify-content: space-between;', 'gap: 0.5rem;', 'padding-top: 0.75rem;',
-            'border-top: 1px solid var(--block_compass-line);',
-        ], 'the foot');
-
-        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css');
-        $this->assertDoesNotMatchRegularExpression(
-            '/\.compass-(?:platter|paddle|chip)(?![\w-])/',
-            $css,
-            'the Platter\'s rules are back'
-        );
     }
 
     /**
@@ -638,7 +489,7 @@ final class design_system_rules_test extends basic_testcase {
 
         $ladder = 0;
         foreach ($this->rules() as [$list, $body]) {
-            if (!preg_match('/compass-(?:cal-card|news-pop|news-scrim|fpanel|line-layer|line-suggest)/', $list)) {
+            if (!preg_match('/compass-(?:cal-card|news-pop|news-scrim)/', $list)) {
                 continue;
             }
             if (preg_match('/(?<![-\w])z-index:\s*(\d+);/', $body, $z)) {
@@ -650,13 +501,13 @@ final class design_system_rules_test extends basic_testcase {
                 $this->assertMatchesRegularExpression('/^var\(--block_compass-elevation-(?:sm|md|lg)\)$/', $shadow[1], $list);
             }
         }
-        $this->assertGreaterThanOrEqual(7, $ladder, 'vacuity: the containers\' layers were not read');
+        $this->assertGreaterThanOrEqual(5, $ladder, 'vacuity: the containers\' layers were not read');
     }
 
     /**
      * The block's two tooltips have one look, the Design System's (tooltip.md).
      *
-     * The icon tooltip (Tip.tsx: the calendar's view switch, Up next's hide and the filter bar's icon buttons) and the
+     * The icon tooltip (Tip.tsx: the calendar's view switch and Up next's hide) and the
      * open-courses group's: the body text as the ground and the surface as the text, radius sm, 0.75rem with a 1.35
      * line, at most 260 px wide, a 5 px arrow in the ground, opacity over the fast motion. The CSS-only tooltip waits
      * 100 ms before it shows, shorter than tooltip.md's 250 ms so an icon's name keeps up with the pointer (D51); the
@@ -700,52 +551,29 @@ final class design_system_rules_test extends basic_testcase {
     }
 
     /**
-     * The filter bar's icon buttons name themselves with the block's icon tooltip (D51), never with a title.
+     * The icon tooltip gives way: to Escape, to the host's own open layer and to a touch screen (tooltip.md, WCAG 1.4.13).
      *
-     * icon-button.md and tooltip.md: the star, Filters, Organise, View, the search and the eraser are each a host of
-     * Tip.tsx's tooltip, whose text is the name part of the button's aria-label ("Filters", never "Filters, 2 active
-     * filters"), and none carries a title, whose delay is the browser's and which would draw a second tooltip. The
-     * tooltip is the stylesheet's one icon tooltip: it stays down while its host's own menu or panel is open
-     * (aria-expanded), where the pointer cannot hover (a tap leaves :hover behind on a touch screen), and while Escape
-     * has put the tooltips off; it opens above the bar, where the bar's floating layers never are, lined up with the
-     * host's end for the buttons that can end the bar. Vacuity guard: six hosts and their texts are found.
+     * Escape puts it off without being taken, so the key still closes whatever is open; the host is marked while it is
+     * off. It stays down while its host's own menu is open (aria-expanded) and where the pointer cannot hover (a tap
+     * leaves :hover behind), and it opens above the host. The filter bar's tooltips are the kit's.
      *
-     * Changes that must make it fail: a title back on any of the six, a tooltip dropped or saying the count, the
-     * show rule no longer sparing an open host or a put-off one, the touch override dropped, the tooltip opened below.
+     * Changes that must make it fail: Escape no longer putting it off or taken from the page, the host never marked off,
+     * the show rule no longer sparing an open host or a put-off one, the touch override dropped, the tooltip opened below.
      *
      * @return void
      */
-    public function test_the_bar_icon_buttons_carry_the_blocks_tooltip(): void {
-        $hosts = [
-            'StarToggle.tsx' => ["tipHost('compass-line-iconbtn compass-line-star', tipsoff)",
-                '<Tip text={labels.chip_favourites} align="start" />'],
-            'FilterToggle.tsx' => ["tipHost('compass-line-iconbtn compass-filterbtn', tipsoff)", '<Tip text={labels.filter} />'],
-            'OrganiseMenu.tsx' => ["tipHost('compass-line-iconbtn compass-line-organisebtn', tipsoff)",
-                '<Tip text={labels.line_organise} />'],
-            'ViewToggle.tsx' => ["tipHost('compass-line-iconbtn compass-line-viewbtn', tipsoff)",
-                '<Tip text={labels.line_view} align="end" />'],
-            'FilterLine.tsx' => ["tipHost('compass-line-iconbtn compass-line-searchopen', tipsoff)",
-                '<Tip text={labels.searchcourses} align="end" />'],
-        ];
-        foreach ($hosts as $file => [$host, $tip]) {
-            $source = $this->source($file);
-            $button = $this->slice($source, $host, '</button>');
-            $this->assertStringContainsString($tip, $button, "{$file}: the button's tooltip");
-            $this->assertDoesNotMatchRegularExpression('/\stitle=/', $button, "{$file}: a title draws a second tooltip");
-        }
-        $eraser = $this->slice($this->source('FilterLine.tsx'), "tipHost('compass-search-eraser', tipsoff)", '</button>');
-        $this->assertStringContainsString('<Tip text={labels.line_cleartext} align="end" />', $eraser);
-        $this->assertDoesNotMatchRegularExpression('/\stitle=/', $eraser, 'the eraser: a title draws a second tooltip');
-        foreach (['StarToggle.tsx', 'FilterToggle.tsx', 'OrganiseMenu.tsx', 'ViewToggle.tsx', 'FilterLine.tsx'] as $file) {
-            $this->assertDoesNotMatchRegularExpression(
-                '/className="compass-line-iconbtn[^"]*"/',
-                $this->source($file),
-                "{$file}: an icon button of the bar without the tooltip's host"
-            );
-        }
-
+    public function test_the_icon_tooltip_gives_way(): void {
+        $tip = $this->source('Tip.tsx');
+        $this->assertMatchesRegularExpression("/if \\(event\\.key === 'Escape'\\) \\{\\s*setOff\\(true\\);/", $tip);
+        $this->assertStringNotContainsString('preventDefault', $tip, 'the tooltips take the key');
+        $this->assertStringNotContainsString('stopPropagation', $tip, 'the tooltips take the key');
+        $this->assertMatchesRegularExpression(
+            '/\? \x60\$\{classes\} compass-tiphost compass-tipsoff\x60/',
+            $tip,
+            'the host is never marked off'
+        );
+        $this->assertStringContainsString('aria-hidden="true"', $tip);
         foreach (self::TIP_SHOWN as $shown) {
-            $this->assertStringContainsString(':not(.compass-tipsoff):not([aria-expanded="true"])', $shown);
             $this->assertStringContainsString('opacity: 1;', $this->named($shown), $shown);
         }
         $touch = '.block_compass .compass-tiphost:not(.compass-tipsoff):not([aria-expanded="true"]):not(:focus-visible):hover'
@@ -755,13 +583,7 @@ final class design_system_rules_test extends basic_testcase {
             (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css'),
             'a tap would leave the tooltip up on a touch screen'
         );
-        $this->holds($this->rule('.block_compass .compass-tip'), ['bottom: calc(100% + 9px);', 'z-index: 5;'], 'above the bar');
-        $this->holds($this->rule('.block_compass .compass-tip-end'), ['inset-inline-end: 0;', 'transform: none;'], 'at the end');
-        $this->holds(
-            $this->rule('.block_compass .compass-tip-start'),
-            ['inset-inline-start: 0;', 'transform: none;'],
-            'at the start'
-        );
+        $this->holds($this->rule('.block_compass .compass-tip'), ['bottom: calc(100% + 9px);', 'z-index: 5;'], 'above its host');
     }
 
     /**
@@ -822,7 +644,7 @@ final class design_system_rules_test extends basic_testcase {
     /**
      * Every label above a group or a title is the Design System's eyebrow: 0.75rem / 600, muted, sentence case.
      *
-     * eyebrow-label.md: the menus' heading, the filter panel's group labels and the open-courses popover's eyebrow;
+     * eyebrow-label.md: the open-courses popover's eyebrow;
      * no text-transform and no letter-spacing.
      *
      * Changes that must make it fail: an eyebrow back on 0.8125rem or 700, off the muted ink, or uppercase.
@@ -830,7 +652,7 @@ final class design_system_rules_test extends basic_testcase {
      * @return void
      */
     public function test_the_eyebrows_are_small_muted_and_sentence_case(): void {
-        foreach (['compass-line-menulabel', 'compass-fpanel-head', 'compass-news-popeyebrow'] as $class) {
+        foreach (['compass-news-popeyebrow'] as $class) {
             $body = $this->rule(".block_compass .{$class}");
             $this->holds($body, ['color: var(--block_compass-muted);', 'font-size: 0.75rem;', 'font-weight: 600;'], $class);
             $this->assertDoesNotMatchRegularExpression('/text-transform|letter-spacing/', $body, $class);
@@ -840,7 +662,7 @@ final class design_system_rules_test extends basic_testcase {
     /**
      * No control of the block is a pill: what is left round is a counter or the course card contract's.
      *
-     * INDEX.md's second rule. Every 999px or 50rem radius left is the loud counter on Filters (counter.md), the card's
+     * INDEX.md's second rule. Every 999px or 50rem radius left is the card's
      * kind chip (the course card contract draws it as a pill) or Up next's countdown, a static label that is no
      * control; core's rounded-pill is in no client source (the action buttons' rule).
      *
@@ -850,7 +672,7 @@ final class design_system_rules_test extends basic_testcase {
      */
     public function test_no_control_of_the_block_is_a_pill(): void {
         $allowed = [
-            '.block_compass .compass-filtercount', '.block_compass .compass-card-kind', '.block_compass .compass-soon-pill',
+            '.block_compass .compass-card-kind', '.block_compass .compass-soon-pill',
         ];
         $pills = [];
         foreach ($this->rules() as [$list, $body]) {
@@ -956,7 +778,7 @@ final class design_system_rules_test extends basic_testcase {
             'the title says more than its words'
         );
         $this->assertStringNotContainsString('data.total', $explore, 'the total is drawn somewhere in tier 3 again');
-        $this->assertStringContainsString('total={paged ? null : shown}', $explore, 'the bar\'s result count');
+        $this->assertStringContainsString('shown={shown}', $explore, 'the bar\'s result count');
         $this->assertStringContainsString('count={slice.count}', $explore, 'a group\'s count');
         foreach (['en' => 'All courses', 'pt_br' => 'Todos os cursos'] as $lang => $words) {
             $string = [];

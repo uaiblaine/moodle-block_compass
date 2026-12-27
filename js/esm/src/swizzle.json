@@ -31,15 +31,7 @@
     "eject": "prohibited",
     "wrap": "prohibited"
   },
-  "FilterLine": {
-    "eject": "prohibited",
-    "wrap": "prohibited"
-  },
-  "FilterPanel": {
-    "eject": "prohibited",
-    "wrap": "prohibited"
-  },
-  "FilterToggle": {
+  "ExploreBar": {
     "eject": "prohibited",
     "wrap": "prohibited"
   },
@@ -51,15 +43,7 @@
     "eject": "prohibited",
     "wrap": "prohibited"
   },
-  "LineMenu": {
-    "eject": "prohibited",
-    "wrap": "prohibited"
-  },
   "OpenCourses": {
-    "eject": "prohibited",
-    "wrap": "prohibited"
-  },
-  "OrganiseMenu": {
     "eject": "prohibited",
     "wrap": "prohibited"
   },
@@ -83,15 +67,7 @@
     "eject": "prohibited",
     "wrap": "prohibited"
   },
-  "ScopeGroup": {
-    "eject": "prohibited",
-    "wrap": "prohibited"
-  },
   "Star": {
-    "eject": "prohibited",
-    "wrap": "prohibited"
-  },
-  "StarToggle": {
     "eject": "prohibited",
     "wrap": "prohibited"
   },
@@ -115,7 +91,107 @@
     "eject": "prohibited",
     "wrap": "prohibited"
   },
-  "ViewToggle": {
+  "dimensionskit/Capsule": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/Chips": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/Counter": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/FilterBar": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/FilterPanel": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/Icon": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/IconButton": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/Menu": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/SearchField": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/Segmented": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/SuggestionList": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/barMenus": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/focus": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/index": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/mount": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/pending": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/preview": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/str": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/suggest": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/types": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/useLayer": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/usePress": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/useSearch": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/useSuggestions": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "dimensionskit/useTips": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
+  "kit": {
     "eject": "prohibited",
     "wrap": "prohibited"
   }

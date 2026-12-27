@@ -215,13 +215,22 @@ final class get_strip_test extends advanced_testcase {
      * @return void
      */
     public function test_a_deadline_passed_since_the_build_is_late_through_the_service(): void {
+        global $DB;
+
         $gen = $this->getDataGenerator();
         $user = $gen->create_user();
         $course = $gen->create_course();
         $gen->enrol_user($user->id, $course->id, 'student');
         $this->setUser($user);
-        $due = time() + 3;
-        $gen->create_module('assign', ['course' => $course->id, 'duedate' => $due, 'assignsubmission_onlinetext_enabled' => 1]);
+        $assign = $gen->create_module('assign', [
+            'course' => $course->id,
+            'duedate' => time() + HOURSECS,
+            'assignsubmission_onlinetext_enabled' => 1,
+        ]);
+        // Set once the slow fixture is made, so only the first answer has to come before it.
+        $due = time() + 4;
+        $event = ['modulename' => 'assign', 'instance' => $assign->id, 'eventtype' => 'due'];
+        $DB->set_field('event', 'timesort', $due, $event);
         $date = strip::local_day($due, \core_date::get_user_timezone_object());
         $counts = function () use ($date): array {
             $day = array_column($this->call()['views']['learning']['days'], null, 'date')[$date];

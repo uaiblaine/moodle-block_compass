@@ -75,8 +75,8 @@ the cards always paint first.
   ![The closed strip: one line of counts for Late, Today, Tomorrow, This week and Later](docs/screenshots/calendar-line.png)
 - **Up next.** Under the strip, open or closed, at most two rows show what is still open in the
   next hours: an assignment about to be due, a quiz about to close, an event about to start. Each
-  row has its time, a countdown (amber under an hour), *Now* for an event that is on, and the
-  action; the ring on *Today* in the strip marks the same moment. It appears only while something
+  row has its time, a countdown (amber under an hour), *Now* for an event that is on (one longer than
+  a day, on the day it starts only), and the action; the ring on *Today* in the strip marks the same moment. It appears only while something
   is inside the horizon (`calendar_soon`) and asks nothing on a calm day. A reader can hide it
   until the urgency rises.
 
@@ -157,8 +157,7 @@ All courses and the Compass page
 *All courses* has something tier 1 does not show, its *Hidden* and *Archived* groups included: a
 teacher whose every course is hidden, or a learner whose other courses are all archived or held
 back by a program, gets it with no count, as *Explore all* over the line naming them. Above it sits one compact
-filter bar, 40 px tall, the one the plugin shares with the other Dimensions surfaces (the fleet
-Design System's), in this order:
+filter bar, 40 px tall, the one the Dimensions family's plugins share, in this order:
 
 - **The scope**: All, New, Awaiting approval (with `enable_pending`) and Scheduled, each with its
   count. One is checked; the arrow keys move between them. A scope that would keep no course is
@@ -167,8 +166,9 @@ Design System's), in this order:
 - **The star** (with `enable_favourites`): only the favourites, combined with the scope, so
   New and the star together are the new favourites.
 - **Filters** (with `filter_fields`): a panel of the course custom fields the administrator
-  chose, at most three, one value per field, the fields combined. Its badge counts the values in
-  force; at its foot, *Clear filters* releases everything and *Show N* closes it on the list.
+  chose, at most three, one value per field, the fields combined. Each field starts with *Any*,
+  which releases it; one with more than eight values is a list with a search of its own. Its badge
+  counts the values in force; at its foot, *Clear filters* releases everything and *Show N* closes it on the list.
 - **Organise**: two independent choices, *Group by* (*Category* or *No grouping*) and *Sort by* (*Name* or
   *Most recent*); a list too large to load at once is always grouped by category.
 - **View**: a menu of *Cards* and *List*.
@@ -176,10 +176,10 @@ Design System's), in this order:
   it while the bar is on screen; Escape, or leaving it empty, closes it.
 
 The star, Filters, Organise and View are icons in one capsule beside the count. The panel and the
-menus open as popovers under the bar. The values in force show as chips on a row under the bar,
-each with a cross to remove it, and *Clear all* from two chips up; a search left in force once
-its field has closed shows as a chip too. The scope and the star stay on the bar and need no
-chip.
+menus open as popovers under the bar; on a phone the panel is a sheet from the bottom of the screen. The
+values in force and the star show as chips on a row under the bar, each with a cross to remove it,
+and *Clear all* from two chips up; a search left in force once its field has closed shows as a chip
+too. The scope stays on the bar and needs no chip.
 
 ![The Filters panel open under the bar with Hybrid chosen: each field's label above its values with their counts (Modality: Online, In-person, Hybrid; Level: Intermediate, Advanced), Clear filters and Show 4; Filters carries a badge of 1 and the Hybrid chip sits under the bar](docs/screenshots/explore-filters.png)
 
@@ -188,8 +188,8 @@ chip.
 The search suggests as you type, in one list under the line: first the **filters** (a scope,
 the star, a field's value) whose name or field matches the text, each with the number of courses
 it would leave, then up to five **courses** whose names match, accents and case ignored. Choosing
-a filter applies it and empties the field for the next one; choosing a course opens it. With
-fewer than two characters typed, the list offers up to five filters, the largest first, under
+a filter applies it and empties the field for the next one; choosing a course opens it. Before
+anything is typed, the list offers up to five filters, the largest first, under
 *Start with a filter*. The arrow keys walk the list, Enter chooses and Escape closes it.
 
 ![The search opened in place at the bar's end with "on" typed, the scope's counts following it: under Filters, Online (12) and In-person (1) of the Modality field; under Courses, Facilitating Online Discussions, Creating Digital Content, Differentiated Instruction in Practice, Instructional Coaching Cycles and Instructional Leadership Foundations, the matched letters marked](docs/screenshots/explore-search.png)
@@ -204,7 +204,7 @@ wrap to further lines rather than scrolling.
 
 ![All courses on the Dashboard at 500 px, the narrow step: the result count, the star, Filters, Organise, View and the search icon on the first line, the scope on a line of its own after them, the group's rows two lines each](docs/screenshots/explore-narrow.png)
 
-At the narrow step the Filters panel opens as a bottom sheet:
+On a phone the Filters panel opens as a bottom sheet:
 
 ![All courses on a phone with Filters pressed: the panel as a bottom sheet with the Modality and Level values, Clear filters and Show 38, the list rows above it two lines each](docs/screenshots/explore-phone.png)
 
@@ -315,9 +315,9 @@ Installation
 
 **From a release.** Download the zip attached to the
 [GitHub release](https://github.com/uaiblaine/moodle-block_compass/releases) for your Moodle
-version (`v5.2-rN` for 5.2, `v5.3-rN` for 5.3) and install it through *Site administration >
-Plugins > Install plugins*, or unpack it so that the plugin sits in `blocks/compass` (the zip
-holds a `compass/` folder).
+version (`v5.2.0.N` for 5.2, `v5.3.0.N` for 5.3; up to the sixth release of each, `v5.2-rN` and
+`v5.3-rN`) and install it through *Site administration > Plugins > Install plugins*, or unpack it so
+that the plugin sits in `blocks/compass` (the zip holds a `compass/` folder).
 
 **From Git.** Clone the branch for your Moodle version into `blocks/compass` under Moodle's
 public directory (`public/` in a 5.2 or 5.3 checkout):
@@ -665,11 +665,13 @@ Compass sends nothing to any external service, sets no cookie, uses neither `loc
 places listed above.
 
 **Events the block observes** (`db/events.php`). To keep the caches above in step, Compass observes
-core's events for courses (created, updated, deleted), course categories (updated, deleted), enrolment
-instances and user enrolments, course custom fields, role assignments, group and cohort membership,
-module and course completion, and account deletion, plus two events of `local_unlistedcourses`
-(a course's or a category's state changed). Each observer only deletes the block's own cache entries,
-by key (`classes/observer.php`): it writes to no core table and logs nothing. When an account is
+core's events for courses (created, updated, shown at the start date or hidden at the end date, deleted),
+course categories (updated, deleted), enrolment instances and user enrolments, course custom fields, role
+assignments, role capabilities (a definition or an override changed, a role deleted), group and cohort
+membership, module and course completion, and account deletion, plus two events of `local_unlistedcourses`
+(a course's or a category's state changed). Each observer deletes the block's own cache entries, by key
+(`classes/observer.php`), with two exceptions: the custom field ones empty the two field caches, and the
+role capability ones write the block's own `capgeneration` setting. None writes to another core table or logs anything. When an account is
 deleted it drops that user's entries, as *A data deletion* below says.
 
 **A data export** (*Site administration > Users > Privacy and policies*) carries the four
