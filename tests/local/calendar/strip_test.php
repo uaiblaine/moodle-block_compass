@@ -32,6 +32,7 @@ use block_compass\local\config;
 use block_compass\local\inventory;
 use core_cache\cache;
 use core_calendar\local\event\container;
+use core_external\external_api;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -808,6 +809,219 @@ final class strip_test extends advanced_testcase {
     }
 
     /**
+     * The five types of event a person can add.
+     *
+     * @return array
+     */
+    public static function event_types(): array {
+        return [
+            'personal' => ['user'],
+            'group' => ['group'],
+            'course' => ['course'],
+            'category' => ['category'],
+            'site' => ['site'],
+        ];
+    }
+
+    /**
+     * An event saved in Moodle's own dialogue counts as one with an empty module name does, whatever its type.
+     *
+     * Core's form stores the module name '0'; other writers store ''. An instant tomorrow and an event from the
+     * second to the fourth day from now, each saved both ways, with the type's own source alone on: two on every
+     * day covered, none beside them, in the strip and on the day's card, where neither names an activity and both
+     * wear the same icon.
+     *
+     * @param string $type The event type.
+     * @return void
+     */
+    #[DataProvider('event_types')]
+    public function test_an_event_from_cores_dialogue_counts_on_each_day_it_covers(string $type): void {
+        global $DB, $PAGE;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $category = $gen->create_category();
+        $courses = [];
+        foreach (['learning' => 'student', 'teaching' => 'editingteacher'] as $view => $role) {
+            $course = $gen->create_course(['category' => $category->id]);
+            $gen->enrol_user($user->id, $course->id, $role);
+            $group = $gen->create_group(['courseid' => $course->id]);
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
+            $courses[$view] = [(int) $course->id, (int) $group->id];
+        }
+        set_config('calendar_sources', $type, 'block_compass');
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $today = $now - $now % DAYSECS;
+        $spans = [[$today + DAYSECS + 9 * HOURSECS, 0], [$today + 2 * DAYSECS + 9 * HOURSECS, 2 * DAYSECS]];
+
+        // A personal event is its owner's to add; the administrator adds the rest.
+        $type === 'user' ? $this->setUser($user) : $this->setAdminUser();
+        $inboth = !in_array($type, ['course', 'group'], true);
+        foreach ($inboth ? [$courses['learning']] : $courses as [$courseid, $groupid]) {
+            foreach ($spans as [$start, $duration]) {
+                [$fields, $row] = match ($type) {
+                    'user' => [[], [0, 0, (int) $user->id, 0]],
+                    'group' => [['groupcourseid' => $courseid, 'groupid' => $groupid], [$courseid, $groupid, 0, 0]],
+                    'course' => [['courseid' => $courseid], [$courseid, 0, 0, 0]],
+                    'category' => [['categoryid' => $category->id], [0, 0, 0, (int) $category->id]],
+                    'site' => [[], [(int) SITEID, 0, 0, 0]],
+                };
+                $id = $this->dialogue_event($type, $fields, $start, $duration);
+                $stored = $DB->get_record('event', ['id' => $id], '*', MUST_EXIST);
+                $this->assertSame(
+                    ['0', $start, $duration],
+                    [$stored->modulename, (int) $stored->timestart, (int) $stored->timeduration],
+                    'Precondition: how core stores it.'
+                );
+                $this->event($type, $row[0], $row[1], $row[2], $start, $duration, $row[3]);
+            }
+        }
+        $this->assertSame(
+            $DB->count_records('event', ['modulename' => '0']),
+            $DB->count_records('event', ['modulename' => '']),
+            'Precondition: as many events of the other kind.'
+        );
+
+        $this->setUser($user);
+        $built = strip::compute((int) $user->id, $now, $tz);
+        $output = $PAGE->get_renderer('core');
+        foreach (strip::VIEWS as $view) {
+            $counted = [];
+            $listed = [];
+            $drawn = [];
+            for ($offset = 0; $offset <= 5; $offset++) {
+                $date = strip::local_day($today + $offset * DAYSECS, $tz);
+                $counted[$offset] = $built['payload']['views'][$view]['days'][$date]['event'] ?? 0;
+                $items = day::build((int) $user->id, $date, $view, $built['sets'], $now, $tz, $output)['items'];
+                $listed[$offset] = count($items);
+                foreach ($items as $item) {
+                    $drawn[json_encode([$item['modulename'], $item['purpose'], $item['iconurl']])] = $item['modulename'];
+                }
+            }
+            $this->assertSame([0, 2, 2, 2, 2, 0], $counted, $view);
+            $this->assertSame($counted, $listed, $view . ': the card and the strip disagree');
+            $this->assertSame([''], array_values($drawn), $view . ': one look for both, and no activity named');
+        }
+    }
+
+    /**
+     * An event saved in Moodle's own dialogue is no activity's, and an activity's event is still told apart.
+     *
+     * On one day: a personal and a course event from the dialogue, and a quiz that opens. Each source admits its
+     * own: the quiz belongs to the course source, the personal event to its own. Once the quiz's event points at
+     * no quiz it is dropped, and is not taken for an event with no activity.
+     *
+     * @return void
+     */
+    public function test_an_event_from_cores_dialogue_is_told_apart_from_an_activitys(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'student');
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $at = $now - $now % DAYSECS + 3 * DAYSECS + 9 * HOURSECS;
+        $this->setAdminUser();
+        // With a closing time too, the opening is a standard event; alone it would be an action.
+        $quiz = $gen->create_module('quiz', ['course' => $course->id, 'timeopen' => $at, 'timeclose' => $at + 5 * DAYSECS]);
+        $this->dialogue_event('course', ['courseid' => $course->id], $at);
+        $this->setUser($user);
+        $this->dialogue_event('user', [], $at);
+        $count = function (string $sources) use ($user, $now, $tz, $at): int {
+            set_config('calendar_sources', $sources, 'block_compass');
+            $days = strip::build((int) $user->id, $now, $tz)['views']['learning']['days'];
+            return $days[strip::local_day($at, $tz)]['event'] ?? 0;
+        };
+
+        $this->assertSame(1, $count('user'), 'the personal event alone');
+        $this->assertSame(2, $count('course'), 'the course event and the quiz');
+        $this->assertSame(3, $count('course,user'));
+        $this->assertSame(0, $count('site'));
+
+        $DB->set_field('event', 'instance', $quiz->id + 1000, ['modulename' => 'quiz', 'instance' => $quiz->id]);
+        $this->assertSame(1, $count('course'), 'an activity that is gone');
+    }
+
+    /**
+     * An event moved to another day in Moodle's calendar stays in the strip.
+     *
+     * Core writes the module name '0' over the empty one it had.
+     *
+     * @return void
+     */
+    public function test_an_event_moved_in_cores_calendar_is_counted_on_its_new_day(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $this->setUser($user);
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $at = $now - $now % DAYSECS + 3 * DAYSECS + 9 * HOURSECS;
+        $this->event('user', 0, 0, (int) $user->id, $at);
+        set_config('calendar_sources', 'user', 'block_compass');
+        $counted = fn(): array => array_filter(array_map(
+            fn(array $day): int => $day['event'],
+            strip::build((int) $user->id, $now, $tz)['views']['learning']['days']
+        ));
+        $this->assertSame([strip::local_day($at, $tz) => 1], $counted(), 'Control: before the move.');
+
+        $this->calendar_service('core_calendar_update_event_start_day', [
+            'eventid' => (int) $DB->get_field('event', 'id', ['userid' => $user->id]),
+            'daytimestamp' => $at + 2 * DAYSECS,
+        ]);
+
+        $this->assertSame('0', $DB->get_field('event', 'modulename', ['userid' => $user->id]), 'Precondition: what core wrote.');
+        $this->assertSame([strip::local_day($at + 2 * DAYSECS, $tz) => 1], $counted());
+    }
+
+    /**
+     * Events with no activity never replace each other: the override rule is an activity's.
+     *
+     * Asked of them, the rule would walk every such event of the site for each row, since they share a module name,
+     * an instance and a type. The priorities stand in for that cost: with the rule asked, the second event is
+     * replaced by the first. The control: the same two rows, made an assignment's, are one event.
+     *
+     * @return void
+     */
+    public function test_events_from_cores_dialogue_never_replace_each_other(): void {
+        global $DB;
+
+        $gen = $this->getDataGenerator();
+        $user = $gen->create_user(['timezone' => 'UTC']);
+        $course = $gen->create_course();
+        $gen->enrol_user($user->id, $course->id, 'student');
+        $group = $gen->create_group(['courseid' => $course->id]);
+        $gen->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
+        $assign = $gen->create_module('assign', ['course' => $course->id]);
+        $tz = new \DateTimeZone('UTC');
+        $now = time();
+        $at = $now - $now % DAYSECS + 3 * DAYSECS + 9 * HOURSECS;
+        $this->setAdminUser();
+        $ids = [];
+        foreach ([1, 2] as $priority) {
+            $ids[] = $id = $this->dialogue_event('group', ['groupcourseid' => $course->id, 'groupid' => $group->id], $at);
+            $DB->set_field('event', 'priority', $priority, ['id' => $id]);
+        }
+        $this->setUser($user);
+        set_config('calendar_sources', 'course,group', 'block_compass');
+        $count = function () use ($user, $now, $tz, $at): int {
+            $days = strip::build((int) $user->id, $now, $tz)['views']['learning']['days'];
+            return $days[strip::local_day($at, $tz)]['event'] ?? 0;
+        };
+
+        $this->assertSame(2, $count());
+
+        foreach ($ids as $id) {
+            $DB->update_record('event', (object) ['id' => $id, 'modulename' => 'assign', 'instance' => $assign->id]);
+        }
+        $this->assertSame(1, $count(), 'Control: an activity\'s are asked the rule.');
+    }
+
+    /**
      * A period counts an event of several days once, however many of its days the event covers.
      *
      * One event from today to the end of the eighth day from now, and an instant in five days: Today 1, Tomorrow 1,
@@ -1514,12 +1728,13 @@ final class strip_test extends advanced_testcase {
     /**
      * A standard event created the way core's tests create one.
      *
-     * @param string $eventtype course, group, site or user.
-     * @param int $courseid The course, 0 for a personal event.
+     * @param string $eventtype course, group, site, user or category.
+     * @param int $courseid The course, 0 for a personal or a category event.
      * @param int $groupid The group, 0 for none.
      * @param int $userid The owner of a personal event, 0 for the current user.
      * @param int $timestart When.
      * @param int $duration Seconds it lasts, 0 for an instant.
+     * @param int $categoryid The category of a category event, 0 for none.
      * @return void
      */
     private function event(
@@ -1528,7 +1743,8 @@ final class strip_test extends advanced_testcase {
         int $groupid,
         int $userid,
         int $timestart,
-        int $duration = 0
+        int $duration = 0,
+        int $categoryid = 0
     ): void {
         global $USER;
 
@@ -1539,6 +1755,7 @@ final class strip_test extends advanced_testcase {
             'eventtype' => $eventtype,
             'courseid' => $courseid,
             'groupid' => $groupid,
+            'categoryid' => $categoryid,
             'userid' => $userid ?: $USER->id,
             'modulename' => '',
             'instance' => 0,
@@ -1547,6 +1764,69 @@ final class strip_test extends advanced_testcase {
             'timeduration' => $duration,
             'timesort' => $timestart,
         ], false);
+    }
+
+    /**
+     * A standard event saved the way Moodle's "New event" dialogue saves one: its form, through its service.
+     *
+     * The current user saves it, so the form reads the date in that user's timezone.
+     *
+     * @param string $eventtype course, group, site, user or category.
+     * @param array $fields The form's own fields for that type: courseid, groupcourseid and groupid, or categoryid.
+     * @param int $timestart When, on a whole minute.
+     * @param int $duration Seconds it lasts, 0 for an instant.
+     * @return int The event's id.
+     */
+    private function dialogue_event(string $eventtype, array $fields, int $timestart, int $duration = 0): int {
+        global $USER;
+
+        $date = function (int $time): array {
+            $parts = usergetdate($time);
+            return [
+                'day' => $parts['mday'],
+                'month' => $parts['mon'],
+                'year' => $parts['year'],
+                'hour' => $parts['hours'],
+                'minute' => $parts['minutes'],
+            ];
+        };
+        $formdata = \core_calendar\local\event\forms\create::mock_generate_submit_keys($fields + [
+            'id' => 0,
+            'userid' => $USER->id,
+            'modulename' => '',
+            'instance' => 0,
+            'visible' => 1,
+            'name' => 'Dialogue ' . $eventtype . ' event',
+            'timestart' => $date($timestart),
+            'eventtype' => $eventtype,
+            'description' => ['text' => '', 'format' => FORMAT_HTML, 'itemid' => 0],
+            'location' => '',
+            'duration' => $duration ? 1 : 0,
+            'timedurationuntil' => $date($timestart + $duration),
+        ]);
+        $data = $this->calendar_service('core_calendar_submit_create_update_form', ['formdata' => http_build_query($formdata)]);
+        $this->assertArrayHasKey('event', $data, 'The form refused the event: ' . json_encode($data));
+
+        return (int) $data['event']['id'];
+    }
+
+    /**
+     * One of core's calendar services, called as the browser calls it.
+     *
+     * @param string $name The function.
+     * @param array $args Its arguments.
+     * @return array Its data.
+     */
+    private function calendar_service(string $name, array $args): array {
+        $_POST['sesskey'] = sesskey();
+        try {
+            $response = external_api::call_external_function($name, $args, true);
+        } finally {
+            unset($_POST['sesskey']);
+        }
+        $this->assertFalse($response['error'], json_encode($response['exception'] ?? null));
+
+        return $response['data'];
     }
 
     /**
