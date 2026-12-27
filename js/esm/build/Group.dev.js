@@ -16,7 +16,7 @@ import { jsxDEV } from "react/jsx-dev-runtime";
 import { memo, useCallback, useEffect, useRef } from "react";
 import RetryNotice from "./RetryNotice";
 import RowList from "./RowList";
-import { fillCount } from "./str";
+import { failureText, fillCount } from "./str";
 import { markup } from "./markup";
 const Group = /* @__PURE__ */ __name(({
   id,
@@ -129,7 +129,7 @@ const Group = /* @__PURE__ */ __name(({
         failed && /* @__PURE__ */ jsxDEV("div", { className: "compass-group-retry", children: /* @__PURE__ */ jsxDEV(
           RetryNotice,
           {
-            message: labels.connectionlost,
+            message: failureText(labels, failed),
             retrying: loading,
             config,
             onRetry: () => onRetry(id)

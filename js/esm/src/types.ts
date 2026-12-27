@@ -719,6 +719,9 @@ export type RowPage = {
     after: number,
 };
 
+/** Why a read failed: the network dropped, or the server answered with an error. */
+export type Failure = 'transport' | 'server';
+
 /** What the server-side search answers. */
 export type SearchHits = {
     rows: SearchRow[],

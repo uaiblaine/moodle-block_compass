@@ -7,11 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Each Moodle version has a branch of its own, and each branch numbers its versions in the
 namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Moodle 5.3,
 `20261005XX`; `MOODLE_502_STABLE` is Moodle 5.2, `20260420XX`. Releases are named
-`v<Moodle version>-r<N>`, counted per branch, and every branch carries this same file. The
-design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
+`v<Moodle version>.0.<N>`, counted per branch (up to v5.2-r6 and v5.3-r6, `v<Moodle version>-r<N>`).
+The design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## Unreleased (2026100563)
+## Unreleased (2026100565)
 
 ### Changed
 
@@ -28,6 +28,19 @@ design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measu
 ### Fixed
 
 - In paged mode, the reason *No grouping* is not available is drawn as a quiet note, and the choice looks off.
+
+## Unreleased (2026100564)
+
+### Fixed
+
+- **An assignment's cut-off date in the calendar strip is the viewer's own** (ADR-014 amendment 22). A deadline that
+  passes while the strip or a day is cached was judged by the assignment's date alone. For up to 30 minutes, work that a
+  user or group override, or an extension, keeps open left the strip, and work an override had closed stayed as late.
+  The date a late item shows on its card is the viewer's too.
+- **The calendar strip works on a site that uninstalled the assignment module.** The strip, its days and Up next
+  stopped with a database error there.
+- **All courses says "Connection lost" only when the connection was.** A search, or a page of a group, that the server
+  answered with an error now says that the courses could not be loaded.
 
 ## Unreleased (2026100562)
 

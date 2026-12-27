@@ -473,7 +473,7 @@ final class day {
         \DateTimeZone $tz
     ): array {
         $events = self::readable(self::events($userid, $courseids, $groupids, $from, $to, $categoryids), $courseids);
-        $facts = self::facts($userid, $events);
+        $facts = self::facts($userid, $events, $groupids);
         $window = strip::window($now, $tz);
         $kept = [];
         foreach ($events as $event) {
@@ -595,18 +595,19 @@ final class day {
      * The entity has no event type (event_mapper builds no 'type'), so an activity event that
      * came back without an action cannot tell a standard event (a quiz's "open") from an action
      * event whose callback returned nothing (done, submitted, closed) without reading the row.
-     * The same statement reads completion, the grade item, the completion criterion and an
-     * assignment's cut-off date for the badges.
+     * The same statement reads completion, the grade item, the completion criterion and the cut-off
+     * date an assignment has for the user ({@see strip::cutoff()}) for the badges.
      * Index: event primary key, then modules (name), course_modules (instance),
      * course_modules_completion unique (userid, coursemoduleid), grade_items
      * (itemtype, itemmodule, iteminstance, courseid), course_completion_criteria (course),
-     * assign primary key. Bound: the day's activity event ids.
+     * those of strip::cutoff(). Bound: the day's activity event ids.
      *
      * @param int $userid The current user.
      * @param event_interface[] $events From events().
+     * @param int[] $groupids The user's groups in the events' courses.
      * @return array Event id => record (type, eventtype, completionstate, gradeitemid, criterionid, cutoffdate).
      */
-    public static function facts(int $userid, array $events): array {
+    public static function facts(int $userid, array $events, array $groupids): array {
         global $DB;
 
         $ids = [];
@@ -619,15 +620,16 @@ final class day {
             return [];
         }
         [$in, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ev');
-        $params += [
+        [$cutoff, $cutoffjoins, $cutoffparams] = strip::cutoff($userid, $groupids, 'f');
+        $params += $cutoffparams + [
             'userid' => $userid,
             'gradenone' => GRADE_TYPE_NONE,
             'crittype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
-            'assign' => 'assign',
         ];
 
         return $DB->get_records_sql(
-            "SELECT e.id, e.type, e.eventtype, cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid, asg.cutoffdate
+            "SELECT e.id, e.type, e.eventtype, cmc.completionstate, gi.id AS gradeitemid, ccc.id AS criterionid,
+                    {$cutoff} AS cutoffdate
                FROM {event} e
                JOIN {modules} mo ON mo.name = e.modulename
                JOIN {course_modules} cm ON cm.instance = e.instance AND cm.module = mo.id
@@ -637,7 +639,7 @@ final class day {
                                     AND gi.itemnumber = 0 AND gi.gradetype <> :gradenone
           LEFT JOIN {course_completion_criteria} ccc ON ccc.course = cm.course AND ccc.criteriatype = :crittype
                                                     AND ccc.moduleinstance = cm.id
-          LEFT JOIN {assign} asg ON e.modulename = :assign AND asg.id = e.instance
+             {$cutoffjoins}
               WHERE e.id {$in}",
             $params,
             0,

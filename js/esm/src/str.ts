@@ -25,6 +25,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import type {Failure} from './types';
+
 /**
  * Put a value into every placeholder of a language string.
  *
@@ -57,6 +59,16 @@ export const fill = (template: string | undefined, value: string): string =>
  */
 export const fillCount = (labels: Record<string, string>, key: string, count: number, shown: string = String(count)): string =>
     fill(count === 1 && labels[`${key}_one`] ? labels[`${key}_one`] : labels[key], shown);
+
+/**
+ * What a failed read is announced as: the connection only when it was the connection.
+ *
+ * @param {object} labels The translated labels.
+ * @param {string} failure Why the read failed (repository.ts failureOf()).
+ * @returns {string} The message.
+ */
+export const failureText = (labels: Record<string, string>, failure: Failure): string =>
+    (failure === 'transport' ? labels.connectionlost : labels.loaderror) || '';
 
 /**
  * Put several values into a language string's object placeholders.

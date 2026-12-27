@@ -8,4 +8,4 @@
  * @module     block_compass/str
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */const e=(n,t)=>(n||"").split("{$a}").join(t),g=(n,t,i,r=String(i))=>e(i===1&&n[`${t}_one`]?n[`${t}_one`]:n[t],r),o=(n,t)=>Object.entries(t).reduce((i,[r,s])=>i.split(`{$a->${r}}`).join(s),n||"");export{e as fill,g as fillCount,o as fillObject};
+ */const o=(t,r)=>(t||"").split("{$a}").join(r),s=(t,r,n,i=String(n))=>o(n===1&&t[`${r}_one`]?t[`${r}_one`]:t[r],i),g=(t,r)=>(r==="transport"?t.connectionlost:t.loaderror)||"",c=(t,r)=>Object.entries(r).reduce((n,[i,e])=>n.split(`{$a->${i}}`).join(e),t||"");export{g as failureText,o as fill,s as fillCount,c as fillObject};

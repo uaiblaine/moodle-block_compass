@@ -1,6 +1,6 @@
 # ADR-031: "All courses" draws the family's filter bar, a generated copy, in place of the block's own
 
-**Status:** Accepted (2026-12-27). Written with the implementation, version `2026100563`.
+**Status:** Accepted (2026-12-27). Written with the implementation, version `2026100565`.
 **Date:** 2026-12-27
 **Phase:** step 3 of the shared filter bar (`moodle-dev/docs/designs/shared-filter-bar.md`), 5.3 only (`main` =
 `MOODLE_503_STABLE`). `MOODLE_502_STABLE` keeps the block's own bar.
