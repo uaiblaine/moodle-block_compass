@@ -986,7 +986,8 @@ final class strip_test extends advanced_testcase {
         $DB->set_field('event', 'timeduration', 21 * DAYSECS, ['id' => $sets['spans'][0][0]]);
         $this->assertSame([2, 0], [$listed($sets, 0), $listed($sets, 4)], 'an event shortened since');
         $DB->set_field('event', 'timestart', $midnight + 2 * HOURSECS, ['id' => $sets['spans'][0][0]]);
-        $this->assertSame(2, $listed($sets, 0), 'an event moved into the day since is read once');
+        $this->assertSame(2, $listed($sets, 0), 'an event moved into the day since is listed once');
+        $this->assertDebuggingNotCalled('and read once: core complains of a row that comes twice');
     }
 
     /**
