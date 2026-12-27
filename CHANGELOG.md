@@ -11,10 +11,10 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 The design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
-## v5.2.0.7 (2026042052) - 2026-12-26
+## v5.2.0.7 (2026042053) - 2026-12-27
 
 Seventh release for Moodle 5.2, on the `MOODLE_502_STABLE` branch, `MATURITY_BETA`. It carries every correction made on
-the 5.3 branch since v5.3-r6 (2026100551 to 2026100562 there): three audits of what the calendar strip, the
+the 5.3 branch since v5.3-r6 (2026100551 to 2026100562, and 2026100564, there): three audits of what the calendar strip, the
 open-for-enrolment line and *All courses* may show, and a review of the block with a keyboard, a screen reader and
 Moodle's own calendar. No database change and no new setting. The upgrade registers new event observers and purges the
 caches, so each viewer's first page after it rebuilds its entries.
@@ -67,6 +67,14 @@ From this release the number has four parts, `v<Moodle version>.0.<N>`: v5.2.0.7
 
 ### Fixed
 
+- **An assignment's cut-off date in the calendar strip is the viewer's own** (ADR-014 amendment 22). A deadline that
+  passes while the strip or a day is cached was judged by the assignment's date alone. For up to 30 minutes, work that a
+  user or group override, or an extension, keeps open left the strip, and work an override had closed stayed as late.
+  The date a late item shows on its card is the viewer's too.
+- **The calendar strip works on a site that uninstalled the assignment module.** The strip, its days and Up next
+  stopped with a database error there.
+- **All courses says "Connection lost" only when the connection was.** A search, or a page of a group, that the server
+  answered with an error now says that the courses could not be loaded.
 - **An event added in Moodle's own calendar appears in the calendar strip** (ADR-014 amendment 21): personal, group,
   course, category and site events saved with "New event", or moved to another day there. Core stores them with a
   module name of `0`, which the strip read as an activity that no longer exists, so they were missing from the
