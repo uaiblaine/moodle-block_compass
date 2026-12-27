@@ -180,6 +180,7 @@ class get_strip extends external_api {
             if ($teaching) {
                 $day['waiting'] = (int) $data['waiting'];
             }
+            $day['ongoing'] = (int) ($data['ongoing'] ?? 0);
             $day['weight'] = (float) $data['weight'];
             $day['step'] = (int) $data['step'];
             $day['countstep'] = (int) $data['countstep'];
@@ -208,6 +209,7 @@ class get_strip extends external_api {
         if ($teaching) {
             $day['waiting'] = new external_value(PARAM_INT, 'Submissions waiting to be graded that day');
         }
+        $day['ongoing'] = new external_value(PARAM_INT, 'Of the day\'s events, those the window\'s day before counts too');
         $day['weight'] = new external_value(PARAM_FLOAT, 'Sum of the day\'s item weights');
         $day['step'] = new external_value(PARAM_INT, 'Relevance step, 0 to 4');
         $day['countstep'] = new external_value(PARAM_INT, 'Step by count of shown items, 0 to 4');

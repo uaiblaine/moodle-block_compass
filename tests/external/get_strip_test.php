@@ -139,7 +139,7 @@ final class get_strip_test extends advanced_testcase {
         $this->assertSame(['learning', 'teaching'], array_keys($data['views']));
         $days = array_column($data['views']['learning']['days'], null, 'date');
         $this->assertSame(
-            array_merge(['date'], strip::KINDS, ['weight', 'step', 'countstep', 'courseids']),
+            array_merge(['date'], strip::KINDS, ['ongoing', 'weight', 'step', 'countstep', 'courseids']),
             array_keys($days[$date])
         );
         $this->assertSame(1, $days[$date]['graded']);
@@ -149,7 +149,7 @@ final class get_strip_test extends advanced_testcase {
             array_merge(
                 ['date'],
                 strip::TEACHING_KINDS,
-                ['waiting', 'weight', 'step', 'countstep', 'courseids', 'waitingcourseids']
+                ['waiting', 'ongoing', 'weight', 'step', 'countstep', 'courseids', 'waitingcourseids']
             ),
             array_keys($teaching[$date])
         );

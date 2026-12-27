@@ -318,8 +318,8 @@ const TEACHING_COUNTED_CORE: CalendarKind[] = ['class', 'event'];
  * One view's days summed into the closed strip's periods: the browser's twin of strip::periods()
  * (classes/local/calendar/strip.php), which get_strip_counts answers with. It runs on an open strip's
  * payload when the strip closes, so closing costs no request; the payload is whole, so the past is
- * known. Keep the two in step: the boundaries, the kinds each period counts and which periods are
- * left out.
+ * known. Keep the two in step: the boundaries, the kinds each period counts, an event of several days
+ * counted once a period, and which periods are left out.
  *
  * @param {object[]} days The payload view's days.
  * @param {string} view learning or teaching.
@@ -332,6 +332,7 @@ const TEACHING_COUNTED_CORE: CalendarKind[] = ['class', 'event'];
 export const periodsOf = (days: StripDay[], view: CalendarView, today: string, past: boolean, grading: boolean): PeriodView => {
     const tomorrow = addDays(today, 1);
     const weekend = addDays(today, 1 + WEEK_DAYS);
+    const firsts = [today, tomorrow, addDays(today, 2), addDays(today, 2 + WEEK_DAYS)];
     let kinds = LEARNING_COUNTED;
     let pastkinds: CalendarKind[] = past ? ['late'] : [];
     if (view === 'teaching') {
@@ -369,7 +370,11 @@ export const periodsOf = (days: StripDay[], view: CalendarView, today: string, p
         if (!period) {
             return;
         }
-        const count = (key === 'late' ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+        let count = (key === 'late' ? pastkinds : kinds).reduce((sum, kind) => sum + (day[kind] ?? 0), 0);
+        // The day before is in the period too, and counted these events.
+        if (key !== 'late' && !firsts.includes(day.date)) {
+            count -= day.ongoing;
+        }
         if (count === 0) {
             return;
         }

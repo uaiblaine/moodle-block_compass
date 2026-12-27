@@ -272,3 +272,14 @@ SELECT e.id, e.courseid, e.type, e.eventtype, e.timestart, e.timesort, e.modulen
                       AND (o.groupid IN (:gids) OR (o.userid = :U AND o.courseid = 0 AND o.groupid = 0))))
 ) x ORDER BY COALESCE(x.timesort, x.timestart), x.id
  LIMIT 2000;
+
+-- ===== P6 (ADR-014 amendment 20, 2026-12-23): events of several days =====
+-- Seed (run once, after the overrides): one standard event in ten lasts 2 to 41 days, one in ten an hour.
+-- UPDATE mdl_event SET timeduration = CASE WHEN id % 20 < 10 THEN 3600 ELSE (2 + id % 40) * 86400 END
+--  WHERE type = 0 AND (id / 7) % 5 = 0;
+-- VACUUM ANALYZE mdl_event;
+-- P6 is P5 with the standard branch's time bounds
+--   e.timestart >= :N AND e.timestart < :N + 62 * 86400
+-- replaced by
+--   (e.timestart >= :N OR e.timestart + e.timeduration > :N) AND e.timestart + 0 < :N + 62 * 86400
+-- Without the + 0 the planner ANDs in a site-wide timestart bitmap with no lower bound.
