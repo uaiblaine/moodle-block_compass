@@ -43,6 +43,18 @@ use PHPUnit\Framework\Attributes\CoversFunction;
 #[CoversFunction('block_compass_performance_checks')]
 final class read_only_sessions_test extends advanced_testcase {
     /**
+     * Load the plugin's callback: core includes a block's lib.php only when something asks for it.
+     *
+     * @return void
+     */
+    public static function setUpBeforeClass(): void {
+        global $CFG;
+
+        parent::setUpBeforeClass();
+        require_once($CFG->dirroot . '/blocks/compass/lib.php');
+    }
+
+    /**
      * A site with the flag set is told nothing is wrong.
      *
      * @return void
