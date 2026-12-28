@@ -161,7 +161,9 @@ final class days_off_test extends advanced_testcase {
      *
      * The explicit absent arm costs no read whatever the site has; the default arm is the control:
      * it reads the plugin's calendar exactly once where the plugin is installed, and nothing where it
-     * is not, with the same answer as the absent arm.
+     * is not, with the same answer as the absent arm. The last arm asks the default again with the
+     * plugin taken out of core's component list, so that the presence check is held on a site that
+     * has the plugin too; core puts the list back after each test (core_component::phpunit_reset()).
      *
      * @return void
      */
@@ -181,6 +183,16 @@ final class days_off_test extends advanced_testcase {
         if (!days_off::tracked()) {
             $this->assertSame($absent, $default);
         }
+
+        $components = new \ReflectionClass(\core_component::class);
+        $plugins = $components->getStaticPropertyValue('plugins');
+        unset($plugins['block']['feedback_tracker']);
+        $components->setStaticPropertyValue('plugins', $plugins);
+        $this->assertFalse(days_off::tracked());
+
+        $meter = budget::start();
+        $this->assertSame($absent, days_off::read('2026-10-01', '2026-11-30'));
+        $this->assertSame(0, $meter->reads(), 'No read once the plugin is gone.');
     }
 
     /**

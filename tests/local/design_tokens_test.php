@@ -82,7 +82,6 @@ final class design_tokens_test extends basic_testcase {
         'focus-width' => 'var(--dimensions-focus-width, 2px)',
         'control-line' => 'var(--dimensions-control-line, var(--bs-gray-500, #8f959e))',
         'motion-fast' => 'var(--dimensions-motion-fast, 150ms)',
-        'motion-ease' => 'var(--dimensions-motion-ease, cubic-bezier(0.4, 0, 0.2, 1))',
     ];
 
     /** @var array The names that were a second name of another token or not the family's; each is one token now. */

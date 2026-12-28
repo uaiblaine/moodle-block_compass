@@ -25,6 +25,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import type {BarAssets} from './kit';
+
 /**
  * One of a course's institutional crests, from the \block_compass\hook\course_badges hook,
  * answered by a theme such as theme_dimensions.
@@ -185,22 +187,14 @@ export type BlockConfig = {
         staroff: string,
         archive: string,
         unarchive: string,
-        list: string,
-        grid: string,
-        filter: string,
         search: string,
-        eraser: string,
         close: string,
-        organise: string,
-        groupcategory: string,
-        groupnone: string,
-        sortname: string,
-        sortrecent: string,
-        check: string,
         expanded: string,
         collapsed: string,
         collapsedrtl: string,
     },
+    // The filter bar's words and icons (classes/local/dimensionskit/assets.php), with Organise's own icons.
+    assets: BarAssets,
     strips: Strip[],
     favouritesenabled: boolean,
     pendingenabled: boolean,
@@ -724,6 +718,9 @@ export type RowPage = {
     hasmore: boolean,
     after: number,
 };
+
+/** Why a read failed: the network dropped, or the server answered with an error. */
+export type Failure = 'transport' | 'server';
 
 /** What the server-side search answers. */
 export type SearchHits = {

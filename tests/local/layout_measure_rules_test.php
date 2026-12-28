@@ -306,7 +306,7 @@ final class layout_measure_rules_test extends advanced_testcase {
      * icon's innerHTML again on a render that changed nothing about it (a write between the pointer going down
      * and coming up loses the click, and a hover rewrote every star of tier 1).
      *
-     * Vacuity guard: the scan reads every site of dangerouslySetInnerHTML in the client, at least thirty.
+     * Vacuity guard: the scan reads every site of dangerouslySetInnerHTML in the client, at least twenty.
      * Changes that must make it fail: any site written with an inline object again, in any component.
      *
      * @return void
@@ -324,7 +324,7 @@ final class layout_measure_rules_test extends advanced_testcase {
                 $sites++;
             }
         }
-        $this->assertGreaterThanOrEqual(30, $sites, 'the scan found too few markup sites to be reading the sources');
+        $this->assertGreaterThanOrEqual(20, $sites, 'the scan found too few markup sites to be reading the sources');
         $helper = $this->sources()['markup.ts'];
         $this->assertStringContainsString('cache.get(html)', $helper);
         $this->assertStringContainsString('cache.set(html, value);', $helper);

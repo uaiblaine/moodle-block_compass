@@ -179,7 +179,12 @@ final class scale_ratchet_test extends basic_testcase {
      * @return array A list of [selector list, declarations], each declaration trimmed and on one line.
      */
     private function rules(): array {
-        $css = preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css'));
+        // The family's bar at the end of the sheet is a generated copy, judged where it is written (local_dimensionskit).
+        $css = preg_replace(
+            ['#/\* mdl kit: start\..*?/\* mdl kit: end\. \*/#s', '#/\*.*?\*/#s'],
+            '',
+            (string) file_get_contents(dirname(__DIR__, 2) . '/styles.css')
+        );
         preg_match_all('/([^{}]+)\{([^{}]*)\}/s', $css, $matches, PREG_SET_ORDER);
         $rules = [];
         foreach ($matches as $match) {
@@ -371,7 +376,7 @@ final class scale_ratchet_test extends basic_testcase {
      */
     public function test_space_is_on_the_space_scale(): void {
         $declarations = $this->declarations('(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z-]+)?');
-        $this->assertGreaterThanOrEqual(250, count($declarations), 'fewer than 250 space declarations read');
+        $this->assertGreaterThanOrEqual(240, count($declarations), 'fewer than 240 space declarations read');
         $off = [];
         foreach ($declarations as [$selector, $property, $value]) {
             foreach ($this->tokens($value) as $token) {

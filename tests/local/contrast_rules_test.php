@@ -62,27 +62,8 @@ final class contrast_rules_test extends basic_testcase {
     /** @var string The ink chip of today's period on the closed line. */
     private const TODAY_CHIP = '.block_compass .compass-cal-period-today .compass-cal-pchip';
 
-    /**
-     * @var string[] The filter bar's filled rules (ADR-015, ADR-023), each declaring its paired text: the scope's
-     *     platter and cells, the cluster and the capsules, the open field, its input and the eraser, the icon
-     *     buttons at rest, hovered, pressed and open, the loud counter, the floating layers, a menu item, a
-     *     hovered option, the mark, a chip, the filter panel's options at rest and chosen (ADR-024), and the full
-     *     empty state's icon disc.
-     */
+    /** @var string[] Tier 3's filled rules, each declaring its paired text: the full empty state's icon disc (ADR-024). */
     private const LINE_FILLS = [
-        '.block_compass .compass-scope', '.block_compass .compass-scope-cell',
-        '.block_compass .compass-scope-cell[aria-checked="true"]',
-        '.block_compass .compass-line-cluster', '.block_compass .compass-line-capsule', '.block_compass .compass-search',
-        '.block_compass .compass-search .compass-search-input', '.block_compass .compass-search-eraser',
-        '.block_compass .compass-search-eraser:hover',
-        '.block_compass .compass-line-iconbtn', '.block_compass .compass-line-iconbtn:hover',
-        '.block_compass .compass-line-iconbtn[aria-pressed="true"]', '.block_compass .compass-line-iconbtn[aria-expanded="true"]',
-        '.block_compass .compass-filtercount',
-        '.block_compass .compass-line-layer', '.block_compass .compass-line-menuitem',
-        '.block_compass .compass-line-menuitem:hover',
-        '.block_compass .compass-line-option:hover', '.block_compass .compass-line-mark',
-        '.block_compass .compass-line-chip',
-        '.block_compass .compass-fpanel-opt', '.block_compass .compass-fpanel-opt[aria-checked="true"]',
         '.block_compass .compass-noresults-icon',
     ];
 
@@ -711,58 +692,11 @@ final class contrast_rules_test extends basic_testcase {
             ['the hide button hovered', '.block_compass .compass-soon-hide:hover', '.block_compass .compass-soon-hide:hover',
                 ['root']],
         ]);
-        // The filter bar (ADR-015, ADR-023): each text over the fill it sits on, the preview's dim included.
-        $scopefill = '.block_compass .compass-scope';
-        $checked = '.block_compass .compass-scope-cell[aria-checked="true"]';
-        $field = '.block_compass .compass-search';
-        $input = '.block_compass .compass-search .compass-search-input';
-        $hover = '.block_compass .compass-line-option:hover';
-        $cluster = '.block_compass .compass-line-cluster';
-        $capsule = '.block_compass .compass-line-capsule';
-        $iconbtn = '.block_compass .compass-line-iconbtn';
-        $layer = '.block_compass .compass-line-layer';
-        $item = '.block_compass .compass-line-menuitem';
-        $option = '.block_compass .compass-fpanel-opt';
-        $chosen = '.block_compass .compass-fpanel-opt[aria-checked="true"]';
+        // Tier 3: the full empty state, the category index and the preview's dim. The filter bar's pairs are the kit's.
         $pairs = array_merge($pairs, [
-            ['a scope cell', '.block_compass .compass-scope-cell', $scopefill, ['root']],
-            ['the checked scope cell', $checked, $checked, ['root']],
-            ['a scope count', '.block_compass .compass-scope-count', $scopefill, ['root']],
-            ['the checked cell\'s count', '.block_compass .compass-scope-count', $checked, ['root']],
-            ['the result count', '.block_compass .compass-line-count', $cluster, ['root']],
-            ['the capsule', $capsule, $capsule, ['root']],
-            ['the open field', $field, $field, ['root']],
-            ['the search', $input, $field, ['root']],
-            ['the search\'s placeholder', "{$input}::placeholder", $field, ['root']],
-            ['the eraser', '.block_compass .compass-search-eraser', $field, ['root']],
-            ['the eraser hovered', '.block_compass .compass-search-eraser:hover', '.block_compass .compass-search-eraser:hover',
-                ['root']],
-            ['an icon button', $iconbtn, $capsule, ['root']],
-            ['an icon button hovered', "{$iconbtn}:hover", "{$iconbtn}:hover", ['root']],
-            ['a pressed icon button', "{$iconbtn}[aria-pressed=\"true\"]", "{$iconbtn}[aria-pressed=\"true\"]", ['root']],
-            ['an open icon button', "{$iconbtn}[aria-expanded=\"true\"]", "{$iconbtn}[aria-expanded=\"true\"]", ['root']],
-            ['the loud counter', '.block_compass .compass-filtercount', '.block_compass .compass-filtercount', ['root']],
-            ['a floating layer', $layer, $layer, ['root']],
-            ['a menu item', $item, $layer, ['root']],
-            ['a menu item hovered', "{$item}:hover", "{$item}:hover", ['root']],
-            ['a menu label', '.block_compass .compass-line-menulabel', '.block_compass .compass-line-layer', ['root']],
-            ['a suggestion heading', '.block_compass .compass-line-suggesthead', '.block_compass .compass-line-layer', ['root']],
-            ['a suggestion hovered', $hover, $hover, ['root']],
-            ['a suggestion\'s group', '.block_compass .compass-line-optiongroup', $hover, ['root']],
-            ['a suggestion\'s count', '.block_compass .compass-line-optioncount', $hover, ['root']],
-            ['the typed text marked', '.block_compass .compass-line-mark', '.block_compass .compass-line-mark', ['root']],
-            ['a chip', '.block_compass .compass-line-chip', '.block_compass .compass-line-chip', ['root']],
-            // The filter panel (ADR-024): a group's label on the layer, an option and its count, the chosen one and its
-            // count on the brand tone; the full empty state's title and its icon on the neutral disc.
-            ['a panel group\'s label', '.block_compass .compass-fpanel-head', $layer, ['root']],
-            ['a panel option', $option, $option, ['root']],
-            ['a panel option\'s count', '.block_compass .compass-fpanel-count', $option, ['root']],
-            ['the chosen option', $chosen, $chosen, ['root']],
-            ['the chosen option\'s count', "{$chosen} .compass-fpanel-count", $chosen, ['root']],
             ['the empty result\'s title', '.block_compass .compass-noresults-title', $surface, ['root']],
             ['the empty result\'s icon', '.block_compass .compass-noresults-icon', '.block_compass .compass-noresults-icon',
                 ['root']],
-            ['Clear all', '.block_compass .compass-line-clearall', $surface, ['root']],
             // The category index: a link at rest on the surface, hovered on its own ground, the current one on the brand.
             ['an index link', '.block_compass .compass-index-link', $surface, ['root']],
             ['an index link hovered', '.block_compass .compass-index-link:hover', '.block_compass .compass-index-link:hover',
