@@ -37,7 +37,7 @@
  * data and says on stdout whether it got the full line or the compact sentence.
  *
  * The tier 3 shots (explore, filtered, search, filters, organise, preview, phone, narrow) write
- * explore.png and explore-<shot>.png. The filter line remembers its scope, star, fields, sort and
+ * explore.png and explore-<shot>.png. The filter bar remembers its scope, star, fields, sort and
  * panel per user (block_compass_explore): a shot that presses a filter releases it before it ends.
  *
  * @copyright  2026 Anderson Blaine
@@ -54,6 +54,14 @@ const BASE = process.env.COMPASS_BASE || 'http://localhost:8503';
 const OUT = process.env.COMPASS_OUT || join(here, '..');
 const SESSIONS = JSON.parse(readFileSync(process.env.COMPASS_SESSIONS, 'utf8'));
 const DESKTOP = 1200;
+// The bar of All courses is the plugin's copy of the family's filter bar (js/esm/src/dimensionskit).
+const KIT = '.compass-explore .block-compass-kit';
+const BAR = `${KIT}-bar`;
+const FILTERS = `${KIT}-iconbtn[aria-label^="Filters"]`;
+const ORGANISE = `${KIT}-iconbtn[aria-label^="Organise"]`;
+const PANEL = `${KIT}-fpanel:not([hidden])`;
+const SHEET = '.block-compass-kit-fpanel--sheet:not([hidden])';
+const SEARCHBOX = `${KIT}-search`;
 // A width where the Dashboard's column folds the filter bar to its narrow step (the bar folds below about
 // 490 px of its own width; a tablet's 768 px still draws it full).
 const NARROW = 500;
@@ -168,11 +176,13 @@ const press = async(page, key, code) => {
 };
 
 /**
- * Let lazy images, the progress batch and transitions finish.
+ * Let the rows' details, lazy images and transitions finish.
  *
  * @param {object} page The page.
  */
 const settle = async(page) => {
+    await page.until(`[...document.querySelectorAll('.compass-explore .compass-skeleton')]
+        .every((e) => e.getBoundingClientRect().top >= innerHeight)`, 20000);
     await page.until(`[...document.querySelectorAll('img')]
         .filter((i) => i.getBoundingClientRect().top < innerHeight).every((i) => i.complete)`, 15000);
     await sleep(1800);
@@ -229,27 +239,30 @@ const gradingDay = async(page) => {
 };
 
 /**
- * Open tier 3 from the ghost and wait for the filter line's first measure and the rows' details.
+ * Open tier 3 from the ghost and wait for the filter bar and the rows' details.
  *
  * @param {object} page The page.
  * @param {boolean} touch Press the ghost with a tap instead of a click.
- * @returns {Promise<string>} The step the line folded to (s1 to s4).
+ * @returns {Promise<string>} The step the bar folded to (full or narrow).
  */
 const openExplore = async(page, touch = false) => {
-    // A press during the first tier's last layout can be lost: press again until the line is there.
-    for (let i = 0; i < 4 && !(await page.eval(`!!document.querySelector('.compass-line[data-step]')`)); i++) {
-        await (touch ? page.tap('.compass-ghost') : page.click('.compass-ghost'));
+    // A press during the first tier's last layout can be lost: press again until the bar is there.
+    for (let i = 0; i < 4 && !(await page.eval(`!!document.querySelector('${BAR}')`)); i++) {
+        // The ghost leaves with the press, and the bar may come later than the pause on a busy machine.
+        if (await page.eval(`!!document.querySelector('.compass-ghost')`)) {
+            await (touch ? page.tap('.compass-ghost') : page.click('.compass-ghost'));
+        }
         await sleep(1500);
     }
-    await page.until(`document.querySelector('.compass-line[data-step]:not(.compass-line-measuring)') &&
+    await page.until(`document.querySelector('${BAR}') &&
         document.querySelector('.compass-explore-body [data-course-id]')`);
     // The panel's open state is remembered (block_compass_explore's panel): every shot starts from it closed.
-    if (await page.eval(`!!document.querySelector('.compass-filterbtn[aria-expanded="true"]')`)) {
-        await (touch ? page.tap('.compass-filterbtn') : page.click('.compass-filterbtn'));
-        await page.until(`document.querySelector('.compass-filterbtn[aria-expanded="false"]')`);
+    if (await page.eval(`!!document.querySelector('${FILTERS}[aria-expanded="true"]')`)) {
+        await (touch ? page.tap(FILTERS) : page.click(FILTERS));
+        await page.until(`document.querySelector('${FILTERS}[aria-expanded="false"]')`);
     }
     await settle(page);
-    return page.eval(`document.querySelector('.compass-line').dataset.step`);
+    return page.eval(`document.querySelector('${BAR}').matches('.block-compass-kit-bar--narrow') ? 'narrow' : 'full'`);
 };
 
 /**
@@ -289,21 +302,18 @@ const exploreTop = async(page, selectors, below = 12) => {
  * @param {object} page The page.
  */
 const releaseExplore = async(page) => {
-    const open = `!!document.querySelector('.compass-filterbtn[aria-expanded="true"]')`;
+    const open = `!!document.querySelector('${FILTERS}[aria-expanded="true"]')`;
     if (!(await page.eval(open))) {
-        await page.click('.compass-filterbtn');
+        await page.click(FILTERS);
         await sleep(800);
     }
     await page.eval(`(() => {
-        const clear = document.querySelector('.compass-fpanel .compass-clear');
-        if (clear && clear.getAttribute('aria-disabled') !== 'true') {
-            clear.click();
-        }
+        document.querySelector('${PANEL} .block-compass-kit-fpanel-foot .btn-outline-secondary')?.click();
         return true;
     })()`);
     await sleep(800);
     if (await page.eval(open)) {
-        await page.click('.compass-filterbtn');
+        await page.click(FILTERS);
         await sleep(800);
     }
 };
@@ -484,22 +494,22 @@ const SHOTS = {
         const page = await open(browser, 'demo.student', '/my/', {strip: false});
         await page.fit(DESKTOP);
         await openExplore(page);
-        await page.click('.compass-filterbtn');
-        await page.until(`document.querySelector('.compass-fpanel:not([hidden]) .compass-fpanel-opt')`);
+        await page.click(FILTERS);
+        await page.until(`document.querySelector('${PANEL} .block-compass-kit-fpanel-opt')`);
         await sleep(600);
-        await mark(page, '.compass-fpanel .compass-fpanel-opt', 'Hybrid', 'value');
+        await mark(page, `${PANEL} .block-compass-kit-fpanel-opt`, 'Hybrid', 'value');
         await page.click('[data-capture="value"]');
         await sleep(600);
-        await page.click('.compass-fpanel .compass-show');
+        await page.click(`${PANEL} .block-compass-kit-fpanel-foot .btn-primary`);
         await sleep(600);
-        await page.click('.compass-line-searchopen');
-        await page.until(`document.activeElement && document.activeElement.matches('.compass-search-input')`);
+        await page.click(`${SEARCHBOX} button`);
+        await page.until(`document.activeElement && document.activeElement.matches('.block-compass-kit-search-input')`);
         await typeText(page, FILTERED);
         await sleep(600);
         // Escape closes the field whatever it holds, and the text left in force becomes a chip.
         await press(page, 'Escape', 27);
-        await page.until(`document.querySelector('.compass-line-searchopen[aria-expanded="false"]') &&
-            document.querySelector('.compass-line-clearall')`);
+        await page.until(`!document.querySelector('.block-compass-kit-search-input') &&
+            document.querySelector('${KIT}-clearall')`);
         // The keyboard's focus lands on the search button: no focus ring in the picture.
         await page.eval(`document.activeElement && document.activeElement.blur()`);
         await page.fit(DESKTOP);
@@ -514,15 +524,15 @@ const SHOTS = {
         const page = await open(browser, 'demo.student', '/my/', {strip: false});
         await page.fit(DESKTOP);
         await openExplore(page);
-        await page.click('.compass-line-searchopen');
-        await page.until(`document.activeElement && document.activeElement.matches('.compass-search-input')`);
+        await page.click(`${SEARCHBOX} button`);
+        await page.until(`document.activeElement && document.activeElement.matches('.block-compass-kit-search-input')`);
         // Off the field's end before the eraser appears there, under the pointer, with its tooltip.
         await rest(page);
         await typeText(page, SEARCH);
-        await page.until(`document.querySelector('.compass-line-suggest:not([hidden]) [role="option"]')`);
-        await sleep(900);
+        await page.until(`document.querySelector('${KIT}-suggest [role="option"]')`);
+        await settle(page);
         await rest(page);
-        save('explore-search.png', await page.shot(await exploreTop(page, ['.compass-line', '.compass-line-suggest'], 24)));
+        save('explore-search.png', await page.shot(await exploreTop(page, [BAR, `${KIT}-suggest`], 24)));
         await releaseExplore(page);
     },
 
@@ -532,14 +542,14 @@ const SHOTS = {
         const page = await open(browser, 'demo.student', '/blocks/compass/index.php', {strip: false});
         await page.fit(DESKTOP);
         await openExplore(page);
-        await page.click('.compass-filterbtn');
-        await page.until(`document.querySelector('.compass-fpanel:not([hidden]) .compass-fpanel-opt')`);
-        await mark(page, '.compass-fpanel .compass-fpanel-opt', 'Hybrid', 'value');
+        await page.click(FILTERS);
+        await page.until(`document.querySelector('${PANEL} .block-compass-kit-fpanel-opt')`);
+        await mark(page, `${PANEL} .block-compass-kit-fpanel-opt`, 'Hybrid', 'value');
         await page.click('[data-capture="value"]');
         await page.until(`document.querySelector('[data-capture="value"][aria-checked="true"]')`);
         await sleep(900);
         await rest(page);
-        save('explore-filters.png', await page.shot(await exploreTop(page, ['.compass-line', '.compass-fpanel'], 48)));
+        save('explore-filters.png', await page.shot(await exploreTop(page, [BAR, PANEL], 24)));
         await releaseExplore(page);
     },
 
@@ -549,12 +559,12 @@ const SHOTS = {
         const page = await open(browser, 'demo.student', '/blocks/compass/index.php', {strip: false});
         await page.fit(DESKTOP);
         await openExplore(page);
-        await page.click('.compass-line-organisebtn');
-        await page.until(`document.querySelector('.compass-line-organisebtn[aria-expanded="true"]') &&
-            document.querySelector('.compass-line-menu:not([hidden]) [role="menuitemradio"]')`);
+        await page.click(ORGANISE);
+        await page.until(`document.querySelector('${ORGANISE}[aria-expanded="true"]') &&
+            document.querySelector('${KIT}-menu:not([hidden]) [role="menuitemradio"]')`);
         await sleep(700);
         await rest(page);
-        save('explore-organise.png', await page.shot(await exploreTop(page, ['.compass-line', '.compass-line-menu'], 48)));
+        save('explore-organise.png', await page.shot(await exploreTop(page, [BAR, `${KIT}-menu:not([hidden])`], 48)));
         await press(page, 'Escape', 27);
     },
 
@@ -563,11 +573,12 @@ const SHOTS = {
         const page = await open(browser, 'demo.student', '/blocks/compass/index.php', {strip: false});
         await page.fit(DESKTOP);
         await openExplore(page);
-        await page.hover('.compass-scope-cell[data-scope="new"]');
+        await mark(page, `${KIT}-seg-cell`, 'New', 'scope');
+        await page.hover('[data-capture="scope"]');
         await page.until(`document.querySelector('.compass-preview-lit')`);
         await sleep(700);
         // Down to the first group, the one open, whose rows or cards the preview rings or dims.
-        save('explore-preview.png', await page.shot(await exploreTop(page, ['.compass-line', '.compass-group'], 12)));
+        save('explore-preview.png', await page.shot(await exploreTop(page, [BAR, '.compass-group'], 12)));
     },
 
     // A phone: tier 3 from the ghost, Filters pressed, the panel as a bottom sheet over the list.
@@ -577,11 +588,11 @@ const SHOTS = {
         const top = await page.eval(`document.querySelector('.compass-explore').getBoundingClientRect().top + scrollY`);
         await page.eval(`scrollTo(0, ${Math.max(0, top - 70)})`);
         await sleep(500);
-        await page.tap('.compass-filterbtn');
-        await page.until(`document.querySelector('.compass-fpanel-sheet:not([hidden])')`);
+        await page.tap(FILTERS);
+        await page.until(`document.querySelector('${SHEET}')`);
         await sleep(1200);
         save('explore-phone.png', await page.screen());
-        await page.tap('.compass-filterbtn');
+        await page.tap(FILTERS);
         await sleep(600);
     },
 
