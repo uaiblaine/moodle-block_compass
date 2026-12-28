@@ -181,7 +181,7 @@ values in force and the star show as chips on a row under the bar, each with a c
 and *Clear all* from two chips up; a search left in force once its field has closed shows as a chip
 too. The scope stays on the bar and needs no chip.
 
-![The Filters panel open under the bar with Hybrid chosen: each field's label above its values with their counts (Modality: Online, In-person, Hybrid; Level: Intermediate, Advanced), Clear filters and Show 4; Filters carries a badge of 1 and the Hybrid chip sits under the bar](docs/screenshots/explore-filters.png)
+![The Filters panel open under the bar with Hybrid chosen: each field's label above its values with their counts (Modality: Any, Online, In-person, Hybrid; Level: Any, Intermediate, Advanced), Clear filters and Show 4; Filters carries a badge of 1 and the chip Modality: Hybrid sits under the bar](docs/screenshots/explore-filters.png)
 
 ![The Organise menu open under the bar: Group by, with Category and No grouping, then Sort by, with Name and Most recent, the chosen one of each ticked](docs/screenshots/explore-organise.png)
 
@@ -200,7 +200,7 @@ scope on a line of its own under the controls, its choices sharing the width (a 
 drawer, a narrow column). There, while the search is open, its field takes the first line. The chips
 wrap to further lines rather than scrolling.
 
-![All courses on the Dashboard, a search and a filter in force: only All with its count of 3, the result count, the star, Filters with a badge of 1, Organise, View and the search icon; under it the chips instruction and Hybrid with Clear all, and the three courses left as two-line rows](docs/screenshots/explore-filtered.png)
+![All courses on the Dashboard, a search and a filter in force: only All with its count of 3, the result count, the star, Filters with a badge of 1, Organise, View and the search icon; under it the chips Modality: Hybrid and Search: instruction with Clear all, and the three courses left as two-line rows](docs/screenshots/explore-filtered.png)
 
 ![All courses on the Dashboard at 500 px, the narrow step: the result count, the star, Filters, Organise, View and the search icon on the first line, the scope on a line of its own after them, the group's rows two lines each](docs/screenshots/explore-narrow.png)
 
@@ -214,7 +214,7 @@ combined with the filters already in force, and dims the others. The dim changes
 transparency, and its text is checked for contrast in light and dark mode. A finger has no hover
 and previews nothing, and a control that would only widen the list previews nothing either.
 
-![The mouse on the New scope: Financial Accounting, the new course of the open group, ringed; Leadership and Team Dynamics and Project Management Fundamentals dimmed](docs/screenshots/explore-preview.png)
+![The mouse on the New scope: Financial Accounting and Leadership and Team Dynamics, the new courses of the open group, ringed; Project Management Fundamentals dimmed](docs/screenshots/explore-preview.png)
 
 An enrolment that starts later is a row with an *Access from {date}* status label; an application through
 *Enrolment on application* (`enrol_apply`) is a row with an *Application under review* or *On the
