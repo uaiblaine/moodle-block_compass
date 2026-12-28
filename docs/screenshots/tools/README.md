@@ -79,7 +79,8 @@ by sections), `preview` (the mouse on the New scope, the open group ringed and d
 phone, the panel as a bottom sheet) and `narrow` (the Dashboard at 500 px, the narrow step: the
 scope on a line of its own after the controls; a tablet's 768 px still draws the bar full, and the
 shot fails if the bar is not at its narrow step). `filtered`, `search` and `filters` release what
-they pressed through *Clear filters* and every shot closes what it opened; the panel's remembered
+they pressed through *Clear filters* and every shot closes what it opened; they press the value *Hybrid*, so the
+site's Modality and Level course fields must carry English names and options while they run; the panel's remembered
 state still changes, so put `block_compass_explore` back after a run.
 
 Node 22 or later, no npm package, Google Chrome at its macOS path or `CHROME_BIN`. The card
