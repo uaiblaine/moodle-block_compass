@@ -556,10 +556,19 @@ Capabilities
   to the default Dashboard). Default: authenticated user. The block lives on the Dashboard only,
   so there is no `addinstance` capability.
 
-The block also reads one core capability, `moodle/course:viewhiddencourses`: in *All courses* and
-for the cards' details, per hidden course at that course's context, as core's own course lists do.
-The first strips and their counts list visible courses only, for every viewer: a hidden course is
-in *Hidden* alone, and the ghost's line counts it there.
+The block also asks core's own capabilities, each at the context core asks it at:
+
+- `moodle/course:viewhiddencourses`: a hidden course in *All courses* and in the cards' details, as in
+  core's own course lists. The first strips and their counts list visible courses only, for every
+  viewer: a hidden course is in *Hidden* alone, and the ghost's line counts it there.
+- `moodle/category:viewcourselist` and `moodle/category:viewhiddencategories`: whether a category may
+  head a group of *All courses* or of the open-for-enrolment line, and whether its events are in the
+  calendar strip.
+- `mod/assign:grade`, each activity's own view capability, `moodle/course:viewhiddenactivities`,
+  `moodle/course:ignoreavailabilityrestrictions`, `moodle/site:accessallgroups` and
+  `moodle/course:viewhiddengroups`: what the calendar strip counts and lists, for a learner and for a
+  teacher.
+- `moodle/course:isincompletionreports`, with the exemptions above: a card's progress, by core's rule.
 
 
 Web services
