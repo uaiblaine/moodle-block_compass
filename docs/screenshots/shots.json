@@ -3,8 +3,8 @@
    "viewport": "1440x1110", "actions": [{"wait-for": ".block_compass .compass-card"}, {"wait": 2500}]},
   {"name": "all-courses", "user": "demo.student", "theme": "boost", "url": "/blocks/compass/index.php", "caption": "All courses on the block's own page: category index, one filter line and two-line rows with progress", "camp": true,
    "viewport": "1440x1400", "clip": ".compass-explore", "pad": 12,
-   "actions": [{"wait-for": ".compass-ghost"}, {"click": ".compass-ghost"}, {"wait-for": ".compass-line[data-step]:not(.compass-line-measuring)"}, {"wait-for": ".compass-explore-body [data-course-id]"}, {"wait": 2500}]},
+   "actions": [{"wait-for": ".compass-ghost"}, {"click": ".compass-ghost"}, {"wait-for": ".compass-explore .block-compass-kit-bar"}, {"wait-for": ".compass-explore-body [data-course-id]"}, {"wait": 2500}]},
   {"name": "search", "user": "demo.student", "theme": "boost", "url": "/blocks/compass/index.php", "caption": "The search suggests filters and courses as you type, each filter with the number of courses it leaves", "camp": true,
    "viewport": "1440x900", "clip": ".compass-explore", "pad": 12,
-   "actions": [{"wait-for": ".compass-ghost"}, {"click": ".compass-ghost"}, {"wait-for": ".compass-explore-body [data-course-id]"}, {"wait": 1500}, {"click": ".compass-line-searchopen"}, {"wait-for": ".compass-search-input"}, {"type": ".compass-search-input", "text": "on"}, {"wait-for": ".compass-line-suggest:not([hidden]) [role=\"option\"]"}, {"wait": 1200}]}
+   "actions": [{"wait-for": ".compass-ghost"}, {"click": ".compass-ghost"}, {"wait-for": ".compass-explore-body [data-course-id]"}, {"wait": 1500}, {"click": ".compass-explore .block-compass-kit-search button"}, {"wait-for": ".block-compass-kit-search-input"}, {"type": ".block-compass-kit-search-input", "text": "on"}, {"wait-for": ".block-compass-kit-suggest [role=\"option\"]"}, {"wait": 1200}]}
 ]
