@@ -4573,6 +4573,7 @@ body[data-bs-theme="dark"] .block_compass .compass-news-crestbox,
     --block-compass-kit-motion-base: var(--dimensions-motion-base, 250ms);
     --block-compass-kit-motion-ease: var(--dimensions-motion-ease, cubic-bezier(.4, 0, .2, 1));
     --block-compass-kit-bar-inner: 2rem;
+    --block-compass-kit-menu-least: min(13.75rem, 100%);
 }
 
 /* The dark mode's shadows, the only values of the kit's own that it must undo. */
@@ -5093,7 +5094,7 @@ body[data-bs-theme="dark"] .block_compass .compass-news-crestbox,
     box-shadow: var(--block-compass-kit-elevation-md);
     color: var(--block-compass-kit-ink);
     inset-inline-end: 0;
-    max-height: 70vh;
+    max-height: var(--block-compass-kit-room, 70vh);
     position: absolute;
     top: calc(100% + 0.375rem);
     z-index: 20;
@@ -5424,8 +5425,10 @@ body[data-bs-theme="dark"] .block_compass .compass-news-crestbox,
     position: static;
 }
 
+/* At least its usual width, or the line's in a column narrower than that: a minimum wins over a maximum. */
 .block-compass-kit-bar--narrow .block-compass-kit-menu {
     max-width: 100%;
+    min-width: var(--block-compass-kit-menu-least);
 }
 
 /* The line's width, which in a side column is less than the list's and the panel's own. */
@@ -5458,6 +5461,7 @@ body[data-bs-theme="dark"] .block_compass .compass-news-crestbox,
     bottom: 0;
     inset-inline: 0;
     max-height: 80vh;
+    min-width: 0;
     position: fixed;
     top: auto;
     width: auto;
