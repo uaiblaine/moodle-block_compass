@@ -11,6 +11,18 @@ namespace of its Moodle version: `main` (identical to `MOODLE_503_STABLE`) is Mo
 The design behind each feature is in [`docs/adr/`](docs/adr/README.md) and the measurements in
 [`docs/perf/`](docs/perf/).
 
+## Unreleased (2026100566)
+
+### Fixed
+
+- **The filter bar is the family's kit 2026100508** (2026100566). A menu, a panel or a download whose button goes away or is held
+  while it is open is closed: it took the page's next Escape and came back open by itself. A filter whose values all list
+  nothing says so, instead of an empty panel. On a phone a panel left open inside a dialogue opens in it and not behind
+  it, and in a narrow column a menu keeps to the column. A menu's link leads to web addresses alone, and one that is off
+  leads nowhere and says why. The search no longer stays open for good after a press the page never saw end.
+  An open panel or menu ends inside the window, a press outside gives the keyboard back to the button it came from, and `/`
+  pressed in a dialogue opens no search behind it.
+
 ## Unreleased (2026100565)
 
 ### Changed
