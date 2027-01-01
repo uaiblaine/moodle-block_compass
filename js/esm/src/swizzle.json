@@ -179,6 +179,10 @@
     "eject": "prohibited",
     "wrap": "prohibited"
   },
+  "dimensionskit/useRoom": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
+  },
   "dimensionskit/useSearch": {
     "eject": "prohibited",
     "wrap": "prohibited"
